@@ -13,6 +13,8 @@ dependencies {
     implementation(project(":core-remote"))
     implementation(project(":core-llm-anthropic"))
     implementation(project(":core-llm-openai"))
+    implementation(project(":core-llm-google"))
+    implementation(project(":core-llm-groq"))
     testImplementation(kotlin("test"))
 }
 
