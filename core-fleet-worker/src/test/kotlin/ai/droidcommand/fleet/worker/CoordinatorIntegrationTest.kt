@@ -46,6 +46,14 @@ class CoordinatorIntegrationTest {
         assertEquals(0, p.exitValue(), "victor-fleet ${a.toList()} failed: $out")
         return out
     }
+    private fun cliIn(stdin: String, vararg a: String): String {
+        val p = ProcessBuilder(listOf("python3", "$lib/bin/victor-fleet") + a).redirectErrorStream(true).also { it.environment().putAll(env()) }.start()
+        p.outputStream.use { it.write(stdin.toByteArray()) }
+        val out = p.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertTrue(p.waitFor(60, TimeUnit.SECONDS))
+        assertEquals(0, p.exitValue(), "victor-fleet ${a.toList()} failed: $out")
+        return out
+    }
     private fun jsonOf(s: String) = FleetProtocol.json.parseToJsonElement(s)
 
     private fun startCoordinator(sharePlan: Boolean = false) {
@@ -67,7 +75,7 @@ class CoordinatorIntegrationTest {
     private fun pairing(): JsonObject = jsonOf(cli("pair")) as JsonObject
     private fun s(o: JsonObject, k: String) = (o[k] as JsonPrimitive).content
 
-    private fun phone(name: String, sourceTmp: File, pair: JsonObject, wrap: (ToolRunner) -> ToolRunner = { it }, batch: BatchApprovals? = null, batchable: Boolean = false): Pair<FleetWorker, InMemoryWorkerStateStore> {
+    private fun phone(name: String, sourceTmp: File, pair: JsonObject, wrap: (ToolRunner) -> ToolRunner = { it }, batch: BatchApprovals? = null, batchable: Boolean = false, onNode: (String, String, JsonObject) -> Unit = { _, _, _ -> }): Pair<FleetWorker, InMemoryWorkerStateStore> {
         val transport = HttpsFleetTransport(s(pair, "coordinator_url"), s(pair, "coordinator_spki_sha256"))
         val store = InMemoryWorkerStateStore()
         val reg = ToolRegistry().also { it.register(HashFilesOperation().tool()) }
@@ -84,10 +92,40 @@ class CoordinatorIntegrationTest {
         val w = FleetWorker(
             SoftwareWorkerIdentity(), transport, probe, runner, store, listOf(op), File(sourceTmp, name).apply { mkdirs() },
             WorkerConfig(name, "it-1", longPollSeconds = 1, activePollSeconds = 1), executor = { it.run() }, batch = batch,
+            onNodeMessage = onNode,
         )
         val r = w.enroll(PairingPayload(s(pair, "coordinator_url"), s(pair, "coordinator_fingerprint_sha256"), s(pair, "coordinator_spki_sha256"), s(pair, "pairing_secret")))
         assertTrue(r is FleetWorker.PairingResult.Paired, "enrollment must succeed against the real coordinator: $r")
         return w to store
+    }
+
+    @Test fun `a microphone offer sent by the coordinator reaches only the target phone's inbox and is never stored by the coordinator`() {
+        assumeTrue(lib.isNotBlank() && File("$lib/bin/victor-fleet").exists(), "VICTOR_FLEET_LIB not set: real-coordinator integration test NOT RUN")
+        startCoordinator()
+        val tmp = createTempDirectory("wk").toFile()
+        val inboxA = ai.droidcommand.phonemic.MicOfferInbox()
+        val inboxB = ai.droidcommand.phonemic.MicOfferInbox()
+        fun feed(box: ai.droidcommand.phonemic.MicOfferInbox) = { from: String, topic: String, body: JsonObject ->
+            box.onNodeMessage(from, topic, (body["offer"] as? JsonPrimitive)?.takeIf { it.isString }?.content); Unit
+        }
+        val (wA, _) = phone("phoneA", tmp, pairing(), onNode = feed(inboxA))
+        val (wB, _) = phone("phoneB", tmp, pairing(), onNode = feed(inboxB))
+        wA.step(); wB.step()
+        val idA = ((jsonOf(cli("devices")) as JsonArray).map { it as JsonObject }.first { s(it, "name") == "phoneA" }).let { s(it, "id") }
+        val secret = "ab".repeat(32)
+        val offer = listOf("vmic1", "192.168.1.20", "47821", "sess1", secret, "pc1", "nord1", "droidcommand", "cd".repeat(32),
+            (System.currentTimeMillis() / 1000 + 600).toString()).joinToString(";")
+        val reply = cliIn(offer + "\n", "mic-offer", "--device", idA)
+        assertTrue(secret !in reply, "the coordinator must not echo the secret")
+        val deadline = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < deadline && inboxA.pending() == null) { wA.step(); wB.step() }
+        val p = assertNotNull(inboxA.pending(), "the real worker must receive the offer from the real coordinator")
+        assertEquals("pc1", p.pcId)
+        assertEquals(null, inboxB.pending(), "the other phone must not receive it")
+        assertEquals(offer, inboxA.take())
+        // the secret is not on the coordinator's disk in any file (SQLite, WAL, logs, TLS dir)
+        val hits = data.walkTopDown().filter { it.isFile && it.readBytes().toString(Charsets.ISO_8859_1).contains(secret) }.map { it.name }.toList()
+        assertEquals(emptyList(), hits, "the offer's secret must be held in memory only")
     }
 
     @Test fun `two kotlin workers hash a folder through the real coordinator and the combined manifest verifies`() {
