@@ -12,6 +12,7 @@ import ai.droidcommand.communications.CommunicationsAgentTools
 import ai.droidcommand.communications.ConversationQueueStatus
 import ai.droidcommand.communications.Draft
 import ai.droidcommand.communications.ExpansionRequest
+import ai.droidcommand.communications.FileOp
 import ai.droidcommand.communications.FileShareEngine
 import ai.droidcommand.communications.ShareForm
 import ai.droidcommand.communications.ShareForms
@@ -110,6 +111,10 @@ class CommunicationsViewModel @Inject constructor(
             mutable.update { it.copy(message = "Choose an available shared VictorSMS conversation.") }
             return false
         }
+        if (FileOp.SEND in form.ops && form.verifiedRecipient.isNullOrBlank()) {
+            mutable.update { it.copy(message = "Verify the current recipient before granting send access.") }
+            return false
+        }
         val now = System.currentTimeMillis()
         val result = ShareForms.build(form, now) { "s" + now + "-" + java.util.UUID.randomUUID().toString() }
             .mapCatching { shares.grant(it).getOrThrow() }
@@ -117,6 +122,8 @@ class CommunicationsViewModel @Inject constructor(
         mutable.value = read(msg).copy(sharedConversations = choices)
         return result.isSuccess
     }
+
+    suspend fun verifiedMediaRecipient(conversation: String): String? = withContext(Dispatchers.IO) { drafts.verifiedMediaRecipient(conversation) }
 
     /** VictorSMS is reached over a bound service, so every call that touches it runs off the main thread. */
     fun loadConversations() {
