@@ -186,6 +186,7 @@ fun DroidCommandNavHost(
                 QuickAction.CHAT -> navController.navigate(Routes.CHAT) { launchSingleTop = true }
                 QuickAction.TOOLBOX -> navController.navigate(Routes.SYSTEM_TOOLBOX) { launchSingleTop = true }
                 QuickAction.NOTES -> navController.navigate(Routes.NOTES) { launchSingleTop = true }
+                QuickAction.AUTOMATION -> navController.navigate(Routes.AUTOMATION) { launchSingleTop = true }
                 null -> Unit
             }
         }
