@@ -49,8 +49,10 @@ class ContentResolverMediaGateway(private val context: Context) : MediaGateway {
         if (!permission.isReadPermission) return@any false
         val granted = ContentRefs.parse(permission.uri.toString()) ?: return@any false
         granted.canonical == ref.canonical ||
-            (granted.treeId != null && granted.docId == null && ref.treeId == granted.treeId && ref.docId != null &&
-                ContentRefs.within(ref, granted, subfolders = true))
+            (
+                granted.treeId != null && granted.docId == null && ref.treeId == granted.treeId && ref.docId != null &&
+                    ContentRefs.within(ref, granted, subfolders = true)
+            )
     }
 
     override fun readPayload(normalizedPath: String, maxBytes: Int): MediaGateway.Payload? {
