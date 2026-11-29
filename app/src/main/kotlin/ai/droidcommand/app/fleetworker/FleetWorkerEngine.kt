@@ -28,6 +28,7 @@ import ai.droidcommand.security.SecureToolExecutor
 import ai.droidcommand.security.SecurityPolicy
 import ai.droidcommand.security.SecurityPolicyEnforcer
 import ai.droidcommand.security.ToolBatchEligibility
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,6 +90,8 @@ class FleetWorkerEngine(
     deviceName: String,
     appVersion: String,
     operations: List<FleetOperation> = listOf(HashFilesOperation()),
+    /** Optional read-only VictoriousOS telemetry; default off and safe on stock Android. */
+    vosResources: () -> JsonObject? = { null },
 ) {
     private val actor = ActivityActor("fleet:worker", "Fleet jobs on this phone")
     private val runs = ConcurrentHashMap<String, ActivityRun>()
@@ -121,6 +124,7 @@ class FleetWorkerEngine(
             WorkerConfig(deviceName, appVersion),
             batch = approvals,
             onJobEvent = ::onJobEvent,
+            vosResources = vosResources,
         )
         worker.setEnabled(settings.workerEnabled.value)
         refresh()
