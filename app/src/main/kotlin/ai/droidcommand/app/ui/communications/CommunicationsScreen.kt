@@ -206,6 +206,7 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
                                 ui.stopped -> "Emergency stop"
                                 id !in ui.draftsOn -> "Drafting disabled"
                                 q?.processing == true -> "Generating draft"
+                                q?.paused == true -> "Paused"
                                 q != null && q.queued > 0 -> "Queued"
                                 else -> "Waiting for new messages"
                             },
@@ -221,7 +222,7 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
             }
         }
         item {
-            Text(if (selectedDraftConversation == null) "All retained drafts" else "Drafts: " + (titles[selectedDraftConversation].orEmpty().ifBlank { selectedDraftConversation.orEmpty() }), fontWeight = FontWeight.Bold)
+            Text(if (selectedDraftConversation == null) "All retained drafts" else "Drafts: " + (selectedDraftConversation?.let { titles[it] }.orEmpty().ifBlank { selectedDraftConversation.orEmpty() }), fontWeight = FontWeight.Bold)
             if (selectedDraftConversation != null) TextButton(onClick = { selectedDraftConversation = null }) { Text("Show all drafts") }
         }
         if (visibleDrafts.isEmpty()) item { Text("No drafts yet.", style = MaterialTheme.typography.bodySmall) }
