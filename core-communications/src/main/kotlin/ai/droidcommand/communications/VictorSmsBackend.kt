@@ -155,15 +155,15 @@ class VictorSmsCommsBackend(
         }
         return when (val a = ch.call(HandoffWire.FROM_ARCHIVE, params)) {
             is ArchiveAnswer.Ok -> {
-                val state = (a.result["state"] as? JsonPrimitive)?.contentOrNull ?: "received"
+                val state = (a.result["state"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty()
                 BackendResult.Ok(
                     buildJsonObject {
                         put("draft_id", draftId)
                         put("state", plainState(state))
                         put("sent", false)
                         put("awaiting_owner", state == "received")
-                        if (capability == "communications.send_sms") put("queued_for_owner", true)
-                        put("note", "A draft is waiting in VictorSMS. Nothing is sent until the owner reviews it and presses Send.")
+                        if (capability == "communications.send_sms") put("queued_for_owner", state == "received")
+                        put("note", plainDetail(state))
                     }.toString(),
                 )
             }
