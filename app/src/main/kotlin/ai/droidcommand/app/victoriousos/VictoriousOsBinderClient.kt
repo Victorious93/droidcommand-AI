@@ -9,8 +9,6 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -19,6 +17,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import os.victorious.system.IVictoriousSystem
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Best-effort, explicitly bound ROM service. No root request, no autostart.
@@ -34,7 +34,7 @@ class VictoriousOsBinderClient @Inject constructor(
     @Synchronized fun bind(): Boolean {
         if (bound) return true
         val intent = Intent(Contract.ACTION).setClassName(
-            "os.victorious.system", "os.victorious.system.VictoriousSystemService"
+            "os.victorious.system", "os.victorious.system.VictoriousSystemService",
         )
         return runCatching {
             context.bindService(intent, this, Context.BIND_AUTO_CREATE).also { bound = it }
@@ -50,13 +50,24 @@ class VictoriousOsBinderClient @Inject constructor(
     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
         val candidate = IVictoriousSystem.Stub.asInterface(binder)
         service = if (runCatching {
-            candidate != null && Contract.compatible(candidate.contractVersion)
-        }.getOrDefault(false)) candidate else null
+                candidate != null && Contract.compatible(candidate.contractVersion)
+            }.getOrDefault(false)
+        ) {
+            candidate
+        } else {
+            null
+        }
     }
 
-    override fun onServiceDisconnected(name: ComponentName?) { service = null }
-    override fun onBindingDied(name: ComponentName?) { service = null }
-    override fun onNullBinding(name: ComponentName?) { service = null }
+    override fun onServiceDisconnected(name: ComponentName?) {
+        service = null
+    }
+    override fun onBindingDied(name: ComponentName?) {
+        service = null
+    }
+    override fun onNullBinding(name: ComponentName?) {
+        service = null
+    }
 
     override val available: Boolean
         get() = runCatching { service?.let { Contract.compatible(it.contractVersion) } == true }.getOrDefault(false)
@@ -94,7 +105,11 @@ class VictoriousOsBinderClient @Inject constructor(
                 budget == null || budget < 0 || budget > total ||
                 obj["thermal"]?.jsonPrimitive?.content !in setOf("none", "light", "moderate", "severe", "critical", "emergency", "shutdown", "unknown") ||
                 obj["profile"]?.jsonPrimitive?.content !in setOf("balanced", "ai_priority", "dedicated_worker")
-            ) null else obj
+            ) {
+                null
+            } else {
+                obj
+            }
         }.getOrNull()
     }
 

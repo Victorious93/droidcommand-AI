@@ -6,6 +6,7 @@ sealed interface AdmissionOutcome {
     /** Load at [contextTokens] (may be smaller than requested). Evict these resident model ids first. */
     data class Admitted(val contextTokens: Int, val requestedContext: Int, val evict: List<String>, val contextReduced: Boolean) : AdmissionOutcome
     data class Rejected(val code: String, val reason: String) : AdmissionOutcome
+
     /**
      * The privileged service is not there, the contract major does not match, or the bind failed.
      * LocalLlmProvider must keep using its existing RamFit path — DroidCommand-AI works on stock Android.

@@ -311,10 +311,17 @@ class FleetWorker(
         val body = buildJsonObject {
             val capabilities = caps.toJson()
             val resourceReport = runCatching { vosResources() }.getOrNull()
-            put("capabilities", if (resourceReport == null) capabilities else buildJsonObject {
-                capabilities.forEach { (name, value) -> put(name, value) }
-                put("vos_resources", resourceReport)
-            })
+            put(
+                "capabilities",
+                if (resourceReport == null) {
+                    capabilities
+                } else {
+                    buildJsonObject {
+                        capabilities.forEach { (name, value) -> put(name, value) }
+                        put("vos_resources", resourceReport)
+                    }
+                },
+            )
             put("app_version", config.appVersion)
             put(
                 "running",
@@ -333,10 +340,13 @@ class FleetWorker(
         return env(dev, "hello", body)
     }
 
-    private fun heartbeat(dev: String): JsonObject = env(dev, "heartbeat", buildJsonObject {
-        put("device_state", probe.probe().deviceJson())
-        runCatching { vosResources() }.getOrNull()?.let { put("vos_resources", it) }
-    })
+    private fun heartbeat(dev: String): JsonObject = env(
+        dev, "heartbeat",
+        buildJsonObject {
+            put("device_state", probe.probe().deviceJson())
+            runCatching { vosResources() }.getOrNull()?.let { put("vos_resources", it) }
+        },
+    )
 
     private fun env(dev: String, type: String, payload: JsonObject): JsonObject {
         FleetProtocol.validateWorkerPayload(type, payload)

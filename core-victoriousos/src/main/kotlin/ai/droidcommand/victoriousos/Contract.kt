@@ -22,7 +22,8 @@ object Contract {
 enum class ExecutionTarget(val wire: String) {
     PHONE_LOCAL("phone_local"),
     PC_HOSTED("pc_hosted"),
-    FLEET_WORKER("fleet_worker");
+    FLEET_WORKER("fleet_worker"),
+    ;
 
     companion object {
         fun parse(wire: String?): ExecutionTarget? = entries.firstOrNull { it.wire == wire }
