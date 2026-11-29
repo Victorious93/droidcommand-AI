@@ -11,7 +11,6 @@ import java.util.concurrent.CopyOnWriteArrayList
  * starts anything: the owner still opens the app, sees which PC it is, and taps "Use". Pure JVM.
  */
 class MicOfferInbox(private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 }) {
-
     /** What the owner may see. Deliberately has no secret field. */
     data class Pending(val pcId: String, val deviceId: String, val host: String, val expiresAtS: Long)
 
@@ -37,7 +36,10 @@ class MicOfferInbox(private val nowSeconds: () -> Long = { System.currentTimeMil
         val o = MicOffer.parse(text) ?: return Result.Rejected("malformed offer")
         if (o.provider != Provider.DROIDCOMMAND.wire) return Result.Rejected("offer is for a different app")
         if (o.expired(nowSeconds())) return Result.Rejected("offer already expired")
-        synchronized(lock) { line = text; offer = o }
+        synchronized(lock) {
+            line = text
+            offer = o
+        }
         listeners.forEach { it() }
         return Result.Accepted
     }
@@ -45,7 +47,10 @@ class MicOfferInbox(private val nowSeconds: () -> Long = { System.currentTimeMil
     /** The offer waiting for the owner, or null (an expired one is dropped here). */
     fun pending(): Pending? = synchronized(lock) {
         val o = offer ?: return null
-        if (o.expired(nowSeconds())) { clearLocked(); return null }
+        if (o.expired(nowSeconds())) {
+            clearLocked()
+            return null
+        }
         Pending(o.pcId, o.deviceId, o.host, o.expiresAtS)
     }
 
@@ -66,10 +71,17 @@ class MicOfferInbox(private val nowSeconds: () -> Long = { System.currentTimeMil
         listeners.forEach { it() }
     }
 
-    fun addListener(l: () -> Unit) { listeners.add(l) }
-    fun removeListener(l: () -> Unit) { listeners.remove(l) }
+    fun addListener(l: () -> Unit) {
+        listeners.add(l)
+    }
+    fun removeListener(l: () -> Unit) {
+        listeners.remove(l)
+    }
 
-    private fun clearLocked() { line = null; offer = null }
+    private fun clearLocked() {
+        line = null
+        offer = null
+    }
 
     companion object {
         const val TOPIC = "victor.mic.offer"
