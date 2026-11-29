@@ -44,6 +44,19 @@ class FleetCapabilitiesTest {
     }
 
     @Test
+    fun `worker disabled masks live terminal access even if broker is trusted`() {
+        val live = LiveCapabilities.operations(BrokerStatus.ready(root = true), null, null)
+        val report = FleetCapabilities.report(false, 80, false, 0, 1_000_000L, live)
+        val terminal = report.operations.getValue(LiveProtocol.OP_TERMINAL)
+        val oneShot = report.operations.getValue(LiveProtocol.OP_ONESHOT)
+        assertFalse(terminal.available)
+        assertFalse(terminal.granted)
+        assertFalse(oneShot.available)
+        assertFalse(oneShot.granted)
+        assertFalse(report.root.available)
+    }
+
+    @Test
     fun `external live status cannot override hash files or worker permission`() {
         val attack = mapOf(FleetCapabilities.HASH_FILES to OperationState(available = false, granted = true))
         val report = FleetCapabilities.report(false, 80, true, null, null, attack)
