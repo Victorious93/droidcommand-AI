@@ -1,6 +1,7 @@
 package ai.droidcommand.app.ui.automation
 
 import ai.droidcommand.app.automation.AutomationAction
+import ai.droidcommand.app.automation.AutomationKey
 import ai.droidcommand.app.ui.components.DroidCard
 import ai.droidcommand.app.ui.components.ScreenTitle
 import ai.droidcommand.app.ui.components.SectionLabel
@@ -44,15 +45,42 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenTitle("Automation keys")
+        ScreenTitle("VictorTasker · Automation Center")
         Text(
-            "A key runs one shell command or sends one prompt to a cloud AI provider. Each run asks you to approve it first.",
+            "Build multi-step workflows from approved automation keys. Each step still goes through the existing approval and security checks. Workflows run manually in this version.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         state.message?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
+
+        SectionLabel("Workflows")
+        DroidCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (state.workflows.isEmpty()) {
+                    Text("No workflows yet. Create one below.", style = MaterialTheme.typography.bodySmall)
+                }
+                state.workflows.forEach { workflow ->
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(workflow.label, style = MaterialTheme.typography.titleSmall)
+                        Text(workflow.stepIds.mapIndexed { index, id ->
+                            (index + 1).toString() + ". " +
+                                (state.keys.firstOrNull { it.id == id }?.label ?: "Missing key")
+                        }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DroidPrimaryButton(onClick = { viewModel.runWorkflow(workflow.id) }, enabled = !state.running) {
+                                Text("Run workflow")
+                            }
+                            DroidSecondaryButton(onClick = { viewModel.deleteWorkflow(workflow.id) }) {
+                                Text("Delete")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        NewWorkflowCard(keys = state.keys, onSave = viewModel::addWorkflow)
 
         SectionLabel("Keys")
         DroidCard {
@@ -113,6 +141,46 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
             onAdd = viewModel::addAllowedExecutable,
             onRemove = viewModel::removeAllowedExecutable,
         )
+    }
+}
+
+@Composable
+private fun NewWorkflowCard(keys: List<AutomationKey>, onSave: (String, List<String>) -> Unit) {
+    var label by rememberSaveable { mutableStateOf("") }
+    var steps by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    DroidCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("New workflow", style = MaterialTheme.typography.titleSmall)
+            OutlinedTextField(
+                value = label, onValueChange = { label = it }, label = { Text("Workflow name") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Tap keys in the order they should run (maximum 32).", style = MaterialTheme.typography.bodySmall)
+            keys.forEach { key ->
+                DroidSecondaryButton(onClick = {
+                    if (steps.size < 32) steps = steps + key.id
+                }, modifier = Modifier.fillMaxWidth()) { Text("Add step: " + key.label) }
+            }
+            Text(
+                if (steps.isEmpty()) "No steps selected"
+                else steps.mapIndexed { index, id ->
+                    (index + 1).toString() + ". " + (keys.firstOrNull { it.id == id }?.label ?: "Missing key")
+                }.joinToString(" → "),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (steps.isNotEmpty()) {
+                DroidTextButton(onClick = { steps = steps.dropLast(1) }) { Text("Remove last step") }
+            }
+            DroidPrimaryButton(
+                onClick = {
+                    onSave(label, steps)
+                    label = ""
+                    steps = emptyList()
+                },
+                enabled = label.isNotBlank() && steps.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Save workflow") }
+        }
     }
 }
 
