@@ -1,11 +1,14 @@
 package ai.droidcommand.app
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -100,6 +103,26 @@ class StartupResilienceTest {
             openTab("nav_settings", "Look")
             openTab("nav_advanced", "These tools can change this phone")
             openTab("nav_chat", "AI Chat")
+        }
+    }
+
+    @Test
+    fun inAppBackReturnsToPreviousScreenWithoutExitingAtRoot() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            skipFirstRunIfShown()
+            compose.waitForIdle()
+            compose.onNodeWithTag("nav_back").assertIsNotEnabled()
+            openTab("nav_advanced", "These tools can change this phone")
+            compose.onNodeWithTag("advanced_system_settings", useUnmergedTree = true).performScrollTo().performClick()
+            compose.waitUntil(30_000) {
+                compose.onAllNodesWithTag("system_settings_screen").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("nav_back").assertIsEnabled().performClick()
+            waitForText("These tools can change this phone")
+            compose.onNodeWithTag("nav_back").assertIsEnabled().performClick()
+            waitForText("Refresh")
+            compose.onNodeWithTag("nav_back").assertIsNotEnabled()
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
         }
     }
 
