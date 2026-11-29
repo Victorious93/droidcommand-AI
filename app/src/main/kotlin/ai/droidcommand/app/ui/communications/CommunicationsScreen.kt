@@ -217,8 +217,9 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
             onRefresh = vm::loadConversations,
             onDismiss = { sharing = false },
             onShare = { f ->
-                vm.createShare(f)
-                sharing = false
+                val saved = vm.createShare(f)
+                if (saved) sharing = false
+                saved
             },
         )
     }
@@ -299,7 +300,7 @@ private fun ShareDialog(
     conversations: List<Pair<String, String>>,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
-    onShare: (ShareForm) -> Unit,
+    onShare: (ShareForm) -> Boolean,
 ) {
     var conversation by remember { mutableStateOf("") }
     var searchConversation by remember { mutableStateOf("") }
@@ -310,7 +311,6 @@ private fun ShareDialog(
     var pickedLabel by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val ledger = remember { PickedAccessLedger(context) }
-    fun keepAccess(uri: android.net.Uri) = ledger.keep(uri) // read access that survives a restart, released again when the share stops
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             val alreadyPickingFolders = kind == ShareKind.TREE || kind == ShareKind.TREE_WITH_SUBFOLDERS
@@ -443,8 +443,17 @@ private fun ShareDialog(
                     if (validation.isFailure) {
                         error = validation.exceptionOrNull()?.message ?: "Invalid sharing selection."
                     } else {
-                        if (picked) path.lines().filter { it.isNotBlank() }.forEach { keepAccess(android.net.Uri.parse(it)) }
-                        onShare(form)
+                        val access = if (picked) {
+                            ledger.keepAll(path.lines().filter { it.isNotBlank() }.map { android.net.Uri.parse(it) })
+                        } else {
+                            Result.success(emptySet<String>())
+                        }
+                        if (access.isFailure) {
+                            error = "Could not retain read permission for every selected file or folder. Choose them again."
+                        } else if (!onShare(form)) {
+                            ledger.release(access.getOrThrow())
+                            error = "Could not create sharing permission. Refresh the conversation and try again."
+                        }
                     }
                 },
             ) { Text("Share") }
