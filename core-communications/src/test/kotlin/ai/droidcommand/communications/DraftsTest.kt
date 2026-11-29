@@ -215,4 +215,59 @@ class DraftsTest {
         assertEquals(null, inbox.addIfEligible("c1", "m2", 40_000, "duplicate", null))
         assertEquals(1, inbox.drafts().size)
     }
+
+    @Test fun `owner enabled 20 50 and 100 live archives produce isolated review drafts with shared inference`() {
+        for (count in listOf(20, 50, 100)) {
+            val source = FakeArchive()
+            val ids = (1..count).map { "contact-" + it.toString().padStart(3, '0') }
+            source.shared = ids.toMutableList()
+            val inbox = DraftInbox(clock = { now })
+            for (id in ids) {
+                inbox.enable(id)
+                // Message IDs deliberately overlap across all archives. Historical imports must never generate replies.
+                source.messages[id] = mutableListOf(msg(1, 20_000, origin = "import"), msg(2, 20_001, body = "Message for $id"))
+            }
+            val contextCalls = CopyOnWriteArrayList<String>()
+            val prompts = CopyOnWriteArrayList<String>()
+            val backend = object : CommsBackend {
+                override fun availability(capability: String): String? = null
+                override fun call(capability: String, args: Map<String, String>, ctx: BackendContext): BackendResult =
+                    error("Draft-only mode must not execute a communications tool")
+
+                override fun context(conversation: String, query: String, maxChars: Int): ConversationContext {
+                    contextCalls.add(conversation)
+                    return ConversationContext(
+                        messages = listOf(CtxMessage(false, "Context marker $conversation", 20_001, false)),
+                        facts = emptyList(),
+                        summary = null,
+                        ownerExamples = emptyList(),
+                    )
+                }
+            }
+            val model = object : ReplyModel {
+                override fun generate(feature: String, prompt: String): ModelResult {
+                    prompts.add(prompt)
+                    val markers = ids.filter { prompt.contains("Context marker $it") }
+                    check(markers.size == 1) { "Conversation context crossed an archive boundary" }
+                    return ModelResult.Text("reply for " + markers.single())
+                }
+            }
+            val output = CopyOnWriteArrayList<String>()
+            val orch = ConversationOrchestrator(pool, 2, DraftTurnEngine(ReplyService(model), backend, inbox), { c, t -> output.add("$c:$t") })
+            val poller = ArchivePoller(source, inbox, orch)
+            val report = poller.poll()
+            assertEquals(count, report.submitted)
+            assertEquals(count, report.skipped)
+            assertTrue(orch.awaitProcessed(count.toLong(), 15_000))
+            val pending = inbox.pending()
+            assertEquals(count, pending.size)
+            assertEquals(ids.toSet(), contextCalls.toSet())
+            assertEquals(count, contextCalls.size)
+            assertEquals(count, prompts.size)
+            assertTrue(pending.all { it.messageId == "m2" && it.text == "reply for " + it.conversation })
+            assertTrue(orch.maxConcurrent.get() <= 2)
+            assertTrue(output.isEmpty())
+            assertEquals(0, poller.poll().submitted)
+        }
+    }
 }
