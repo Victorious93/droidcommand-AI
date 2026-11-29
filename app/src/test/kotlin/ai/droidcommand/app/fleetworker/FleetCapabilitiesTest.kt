@@ -10,7 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Only capabilities backed by a live broker may reach VictorLinux. */
-class FleetCapabilitiesTest {
+class FleetLiveCapabilitiesTest {
     @Test
     fun `no broker does not advertise a terminal`() {
         val report = FleetCapabilities.report(true, 80, true, 0, 1_000_000L)
