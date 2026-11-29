@@ -1,5 +1,6 @@
 package ai.droidcommand.app.fleetworker
 
+import ai.droidcommand.app.victoriousos.VictoriousOsBinderClient
 import ai.droidcommand.activity.ActivityLog
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.fleet.worker.HttpsFleetTransport
@@ -35,6 +36,7 @@ class FleetWorkerController @Inject constructor(
     private val activityLog: ActivityLog,
     private val vault: EncryptedSecretsVault,
     private val offers: ComposeBatchOfferPrompt,
+    private val victoriousOs: VictoriousOsBinderClient,
 ) {
     val identity: KeystoreWorkerIdentity by lazy { KeystoreWorkerIdentity() }
 
@@ -53,6 +55,7 @@ class FleetWorkerController @Inject constructor(
             workRoot = File(context.filesDir, "fleet-worker"),
             deviceName = Build.MODEL?.take(60) ?: "Android phone",
             appVersion = "droidcommand-${versionName()}".take(60),
+            vosResources = { if (settings.workerEnabled.value) victoriousOs.fleetResourcesOrNull() else null },
         )
     }
 
@@ -96,6 +99,8 @@ class FleetWorkerController @Inject constructor(
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "unknown"
 
     private fun startService() {
+        // Bind only for an owner-enabled Fleet worker; stock ROMs safely return unavailable.
+        victoriousOs.bind()
         try {
             ContextCompat.startForegroundService(context, Intent(context, FleetWorkerService::class.java))
         } catch (e: Exception) {
@@ -107,5 +112,6 @@ class FleetWorkerController @Inject constructor(
 
     private fun stopService() {
         context.stopService(Intent(context, FleetWorkerService::class.java))
+        victoriousOs.unbind()
     }
 }

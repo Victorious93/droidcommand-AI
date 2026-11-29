@@ -5,6 +5,8 @@
     <!-- Every LLM provider call and web-search lookup goes over HTTPS via core-remote's
          HttpUrlConnectionTransport (JdkHttpTransport needs java.net.http, which Android does not ship). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Granted only to an allowlisted privileged DroidCommand build in VictoriousOS; stock Android ignores it. -->
+    <uses-permission android:name="os.victorious.permission.BIND_SYSTEM" />
 
     <!-- Normal-protection permission: lets the embedding-model download ask whether the active network is
          metered, so it can confirm before using mobile data. It reveals nothing beyond that flag. -->
