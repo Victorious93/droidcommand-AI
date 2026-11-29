@@ -27,7 +27,7 @@ class CommunicationsTool(private val cap: CommsCapability, private val broker: C
             CommsRisk.READ, CommsRisk.DRAFT, CommsRisk.SAFE -> SecurityLevel.NORMAL
             else -> SecurityLevel.SENSITIVE
         },
-        requiresConfirmation = cap.risk == CommsRisk.SEND || cap.risk == CommsRisk.CALL || (cap.risk == CommsRisk.ADMIN && cap.safeWhen == null),
+        requiresConfirmation = cap.id == "communications.list_shared_files" || cap.risk == CommsRisk.SEND || cap.risk == CommsRisk.CALL || (cap.risk == CommsRisk.ADMIN && cap.safeWhen == null),
         permissionCategory = if (cap.risk == CommsRisk.READ || cap.risk == CommsRisk.DRAFT) PermissionCategory.VIEW else PermissionCategory.REMOTE_CONTROL,
     )
 
