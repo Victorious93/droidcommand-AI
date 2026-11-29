@@ -106,19 +106,26 @@ class CoordinatorIntegrationTest {
         val inboxA = ai.droidcommand.phonemic.MicOfferInbox()
         val inboxB = ai.droidcommand.phonemic.MicOfferInbox()
         fun feed(box: ai.droidcommand.phonemic.MicOfferInbox) = { from: String, topic: String, body: JsonObject ->
-            box.onNodeMessage(from, topic, (body["offer"] as? JsonPrimitive)?.takeIf { it.isString }?.content); Unit
+            box.onNodeMessage(from, topic, (body["offer"] as? JsonPrimitive)?.takeIf { it.isString }?.content)
+            Unit
         }
         val (wA, _) = phone("phoneA", tmp, pairing(), onNode = feed(inboxA))
         val (wB, _) = phone("phoneB", tmp, pairing(), onNode = feed(inboxB))
-        wA.step(); wB.step()
+        wA.step()
+        wB.step()
         val idA = ((jsonOf(cli("devices")) as JsonArray).map { it as JsonObject }.first { s(it, "name") == "phoneA" }).let { s(it, "id") }
         val secret = "ab".repeat(32)
-        val offer = listOf("vmic1", "192.168.1.20", "47821", "sess1", secret, "pc1", "nord1", "droidcommand", "cd".repeat(32),
-            (System.currentTimeMillis() / 1000 + 600).toString()).joinToString(";")
+        val offer = listOf(
+            "vmic1", "192.168.1.20", "47821", "sess1", secret, "pc1", "nord1", "droidcommand", "cd".repeat(32),
+            (System.currentTimeMillis() / 1000 + 600).toString(),
+        ).joinToString(";")
         val reply = cliIn(offer + "\n", "mic-offer", "--device", idA)
         assertTrue(secret !in reply, "the coordinator must not echo the secret")
         val deadline = System.currentTimeMillis() + 20_000
-        while (System.currentTimeMillis() < deadline && inboxA.pending() == null) { wA.step(); wB.step() }
+        while (System.currentTimeMillis() < deadline && inboxA.pending() == null) {
+            wA.step()
+            wB.step()
+        }
         val p = assertNotNull(inboxA.pending(), "the real worker must receive the offer from the real coordinator")
         assertEquals("pc1", p.pcId)
         assertEquals(null, inboxB.pending(), "the other phone must not receive it")

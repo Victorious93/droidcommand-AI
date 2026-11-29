@@ -47,10 +47,12 @@ class MicOfferInboxTest {
         val i = inbox()
         i.onNodeMessage("coordinator", "victor.mic.offer", line())
         assertEquals(line(), i.take())
-        assertNull(i.take()); assertNull(i.pending())
+        assertNull(i.take())
+        assertNull(i.pending())
         i.onNodeMessage("coordinator", "victor.mic.offer", line())
         now += 601
-        assertNull(i.pending()); assertNull(i.take())
+        assertNull(i.pending())
+        assertNull(i.take())
     }
 
     @Test fun aNewerOfferReplacesTheOlderAndDismissClears() {
@@ -58,15 +60,24 @@ class MicOfferInboxTest {
         i.onNodeMessage("coordinator", "victor.mic.offer", line(pc = "old"))
         i.onNodeMessage("coordinator", "victor.mic.offer", line(pc = "new"))
         assertEquals("new", i.pending()?.pcId)
-        i.dismiss(); assertNull(i.pending())
+        i.dismiss()
+        assertNull(i.pending())
     }
 
     @Test fun listenersAreToldOnAcceptTakeAndDismiss() {
-        val i = inbox(); var n = 0
-        val l = { n++; Unit }
+        val i = inbox()
+        var n = 0
+        val l = {
+            n++
+            Unit
+        }
         i.addListener(l)
-        i.onNodeMessage("coordinator", "victor.mic.offer", line()); i.take(); i.dismiss()
+        i.onNodeMessage("coordinator", "victor.mic.offer", line())
+        i.take()
+        i.dismiss()
         assertEquals(3, n)
-        i.removeListener(l); i.dismiss(); assertEquals(3, n)
+        i.removeListener(l)
+        i.dismiss()
+        assertEquals(3, n)
     }
 }
