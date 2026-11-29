@@ -191,7 +191,7 @@ class ArchivePoller(
                 )
                 val result = (read as? ArchiveAnswer.Ok)?.result
                 val msgs = result?.get("messages") as? JsonArray
-                if (msgs == null || msgs.size > MAX_PAGE_RECORDS) {
+                if (result == null || msgs == null || msgs.size > MAX_PAGE_RECORDS) {
                     problems.add("Could not read conversation $conv completely.")
                     break
                 }
