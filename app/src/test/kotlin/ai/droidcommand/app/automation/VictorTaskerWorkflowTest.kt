@@ -39,9 +39,11 @@ class VictorTaskerWorkflowTest {
         assertNull(VictorTaskerWorkflowCodec.decode("v1\tid\tname"))
         assertNull(VictorTaskerWorkflowCodec.decode("v1\tid\tname\t%XX"))
         assertFalse(VictorTaskerWorkflowCodec.valid(VictorTaskerWorkflow("x", "x", emptyList())))
-        assertFalse(VictorTaskerWorkflowCodec.valid(
-            VictorTaskerWorkflow("x", "x", List(VictorTaskerWorkflowCodec.MAX_STEPS + 1) { "k1" })
-        ))
+        assertFalse(
+            VictorTaskerWorkflowCodec.valid(
+                VictorTaskerWorkflow("x", "x", List(VictorTaskerWorkflowCodec.MAX_STEPS + 1) { "k1" }),
+            ),
+        )
     }
 
     private fun runner(shell: FakeShell, approval: RecordingApproval): VictorTaskerWorkflowRunner {
