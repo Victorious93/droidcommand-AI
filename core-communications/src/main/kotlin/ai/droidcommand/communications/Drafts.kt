@@ -98,6 +98,14 @@ class DraftInbox(private val store: DraftStore = InMemoryDraftStore(), private v
 
     @Synchronized fun isHandled(conversation: String, messageId: String) = key(conversation, messageId) in state.handled
 
+    /** Recheck current owner consent, not the snapshot taken when a turn was queued. */
+    @Synchronized fun eligible(conversation: String, messageId: String, timestamp: Long): Boolean =
+        state.enabledAt[conversation]?.let { timestamp >= it && !isHandled(conversation, messageId) } ?: false
+
+    /** Consent and deduplication are checked under the same lock as the write. */
+    @Synchronized fun addIfEligible(conversation: String, messageId: String, timestamp: Long, text: String, needsInfo: String?, state_: String = "pending"): Draft? =
+        if (eligible(conversation, messageId, timestamp)) add(conversation, messageId, text, needsInfo, state_) else null
+
     @Synchronized fun markHandled(conversation: String, messageId: String) {
         state = state.copy(handled = (state.handled + key(conversation, messageId)).takeLast(handledCap))
         persist()
@@ -105,7 +113,7 @@ class DraftInbox(private val store: DraftStore = InMemoryDraftStore(), private v
 
     /** Records the outcome and marks the message handled in one write, so a crash cannot leave a draft that would be made twice. */
     @Synchronized fun add(conversation: String, messageId: String, text: String, needsInfo: String?, state_: String = "pending"): Draft {
-        val d = Draft("d" + clock() + "-" + (state.drafts.size + 1), conversation, messageId, text, needsInfo, clock(), state_)
+        val d = Draft("d-" + java.util.UUID.randomUUID().toString(), conversation, messageId, text, needsInfo, clock(), state_)
         state = state.copy(drafts = (state.drafts + d).takeLast(draftCap), handled = (state.handled + key(conversation, messageId)).takeLast(handledCap))
         persist()
         return d
@@ -156,6 +164,8 @@ class ArchivePoller(
         var skipped = 0
         val problems = ArrayList<String>()
         for ((conv, since) in enabled) {
+            if (stopped()) return PollReport(stopped = true, submitted = submitted, duplicates = dup, skipped = skipped, problems = problems)
+            if (inbox.enabledAt()[conv] != since) continue
             if (conv !in shared) {
                 problems.add("Conversation $conv is no longer shared with the assistant.")
                 continue
@@ -177,6 +187,7 @@ class ArchivePoller(
                 continue
             }
             for (el in msgs) {
+                if (stopped()) return PollReport(stopped = true, submitted = submitted, duplicates = dup, skipped = skipped, problems = problems)
                 val m = el as? JsonObject ?: continue
                 val id = (m["id"] as? JsonPrimitive)?.contentOrNull ?: continue
                 val ts = (m["ts"] as? JsonPrimitive)?.longOrNull ?: continue
@@ -206,20 +217,22 @@ class DraftTurnEngine(
     override fun run(scope: TurnScope): TurnResult {
         val conv = scope.conversation
         val mid = scope.message.messageId
-        if (stopped()) return TurnResult(null) // not marked handled: a later poll after the stop is released will draft it
+        val ts = scope.message.ts
+        if (stopped() || !inbox.eligible(conv, mid, ts)) return TurnResult(null)
         val r = runCatching {
             replies.generateReply(mapOf("conversation" to conv, "instruction" to "Reply to the newest message.", "max_messages" to "1"), null, backend)
         }.getOrElse { BackendResult.Failed("Drafting failed (${it.javaClass.simpleName}).") }
+        if (stopped()) return TurnResult(null)
         when (r) {
             is BackendResult.Ok -> {
                 val o = runCatching { Json.parseToJsonElement(r.json).jsonObject }.getOrNull()
                 val text = (o?.get("messages") as? JsonArray)?.joinToString("\n") { (it as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
                 val need = (o?.get("needs_info") as? JsonPrimitive)?.contentOrNull
-                if (text.isBlank() && need == null) inbox.add(conv, mid, "No draft was produced.", null, "failed") else inbox.add(conv, mid, text, need)
+                if (text.isBlank() && need == null) inbox.addIfEligible(conv, mid, ts, "No draft was produced.", null, "failed") else inbox.addIfEligible(conv, mid, ts, text, need)
             }
-            is BackendResult.Refused -> inbox.add(conv, mid, "No draft: ${r.message}".take(300), null, "failed")
-            is BackendResult.Failed -> inbox.add(conv, mid, "No draft: ${r.message}".take(300), null, "failed")
-            else -> inbox.add(conv, mid, "No draft was produced.", null, "failed")
+            is BackendResult.Refused -> inbox.addIfEligible(conv, mid, ts, "No draft: ${r.message}".take(300), null, "failed")
+            is BackendResult.Failed -> inbox.addIfEligible(conv, mid, ts, "No draft: ${r.message}".take(300), null, "failed")
+            else -> inbox.addIfEligible(conv, mid, ts, "No draft was produced.", null, "failed")
         }
         return TurnResult(null) // never a reply to deliver: drafts wait for the owner
     }
