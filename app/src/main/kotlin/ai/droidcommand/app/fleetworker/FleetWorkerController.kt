@@ -1,7 +1,7 @@
 package ai.droidcommand.app.fleetworker
 
-import ai.droidcommand.app.victoriousos.VictoriousOsBinderClient
 import ai.droidcommand.activity.ActivityLog
+import ai.droidcommand.app.victoriousos.VictoriousOsBinderClient
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.fleet.worker.HttpsFleetTransport
 import ai.droidcommand.fleet.worker.PairingPayload

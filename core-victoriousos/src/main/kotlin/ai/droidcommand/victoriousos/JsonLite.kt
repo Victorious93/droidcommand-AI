@@ -27,8 +27,10 @@ internal object JsonLite {
         if (it in Int.MIN_VALUE..Int.MAX_VALUE) it.toInt() else throw ContractException("$k out of int range")
     }
     fun boolOrNull(m: Map<String, Any?>, k: String): Boolean? = m[k]?.let { it as? Boolean ?: throw ContractException("expected boolean $k") }
+
     @Suppress("UNCHECKED_CAST")
     fun mapOrNull(m: Map<String, Any?>, k: String): Map<String, Any?>? = m[k]?.let { it as? Map<String, Any?> ?: throw ContractException("expected object $k") }
+
     @Suppress("UNCHECKED_CAST")
     fun listOrNull(m: Map<String, Any?>, k: String): List<Any?>? = m[k]?.let { it as? List<Any?> ?: throw ContractException("expected array $k") }
 
@@ -52,13 +54,25 @@ internal object JsonLite {
                 sb.append('"')
             }
             is Map<*, *> -> {
-                sb.append('{'); var first = true
-                for ((k, x) in v) { if (!first) sb.append(','); first = false; w(sb, k.toString()); sb.append(':'); w(sb, x) }
+                sb.append('{')
+                var first = true
+                for ((k, x) in v) {
+                    if (!first) sb.append(',')
+                    first = false
+                    w(sb, k.toString())
+                    sb.append(':')
+                    w(sb, x)
+                }
                 sb.append('}')
             }
             is Iterable<*> -> {
-                sb.append('['); var first = true
-                for (x in v) { if (!first) sb.append(','); first = false; w(sb, x) }
+                sb.append('[')
+                var first = true
+                for (x in v) {
+                    if (!first) sb.append(',')
+                    first = false
+                    w(sb, x)
+                }
                 sb.append(']')
             }
             else -> throw ContractException("cannot encode ${v::class.java.simpleName}")
@@ -67,7 +81,9 @@ internal object JsonLite {
 
     private class P(val s: String) {
         var i = 0
-        fun ws() { while (i < s.length && s[i] in " \t\r\n") i++ }
+        fun ws() {
+            while (i < s.length && s[i] in " \t\r\n") i++
+        }
         fun value(depth: Int): Any? {
             if (depth > MAX_DEPTH) throw ContractException("JSON too deep")
             ws()
@@ -82,34 +98,66 @@ internal object JsonLite {
                 else -> if (c == '-' || c.isDigit()) number() else throw ContractException("unexpected '$c'")
             }
         }
-        fun lit(word: String, v: Any?): Any? { if (!s.startsWith(word, i)) throw ContractException("bad literal"); i += word.length; return v }
+        fun lit(word: String, v: Any?): Any? {
+            if (!s.startsWith(word, i)) throw ContractException("bad literal")
+            i += word.length
+            return v
+        }
         fun obj(d: Int): Map<String, Any?> {
-            i++; val m = LinkedHashMap<String, Any?>(); ws()
-            if (i < s.length && s[i] == '}') { i++; return m }
+            i++
+            val m = LinkedHashMap<String, Any?>()
+            ws()
+            if (i < s.length && s[i] == '}') {
+                i++
+                return m
+            }
             while (true) {
-                ws(); val k = string(); ws()
-                if (i >= s.length || s[i] != ':') throw ContractException("expected ':'"); i++
+                ws()
+                val k = string()
+                ws()
+                if (i >= s.length || s[i] != ':') throw ContractException("expected ':'")
+                i++
                 if (m.containsKey(k)) throw ContractException("duplicate $k")
-                m[k] = value(d + 1); ws()
+                m[k] = value(d + 1)
+                ws()
                 if (i >= s.length) throw ContractException("unterminated object")
-                if (s[i] == ',') { i++; continue }
-                if (s[i] == '}') { i++; return m }
+                if (s[i] == ',') {
+                    i++
+                    continue
+                }
+                if (s[i] == '}') {
+                    i++
+                    return m
+                }
                 throw ContractException("expected ',' or '}'")
             }
         }
         fun arr(d: Int): List<Any?> {
-            i++; val l = ArrayList<Any?>(); ws()
-            if (i < s.length && s[i] == ']') { i++; return l }
+            i++
+            val l = ArrayList<Any?>()
+            ws()
+            if (i < s.length && s[i] == ']') {
+                i++
+                return l
+            }
             while (true) {
-                l += value(d + 1); ws()
+                l += value(d + 1)
+                ws()
                 if (i >= s.length) throw ContractException("unterminated array")
-                if (s[i] == ',') { i++; continue }
-                if (s[i] == ']') { i++; return l }
+                if (s[i] == ',') {
+                    i++
+                    continue
+                }
+                if (s[i] == ']') {
+                    i++
+                    return l
+                }
                 throw ContractException("expected ',' or ']'")
             }
         }
         fun string(): String {
-            if (s[i] != '"') throw ContractException("expected string"); i++
+            if (s[i] != '"') throw ContractException("expected string")
+            i++
             val sb = StringBuilder()
             while (true) {
                 if (i >= s.length) throw ContractException("unterminated string")
@@ -119,8 +167,14 @@ internal object JsonLite {
                         if (i >= s.length) throw ContractException("bad escape")
                         when (val e = s[i++]) {
                             '"', '\\', '/' -> sb.append(e)
-                            'n' -> sb.append('\n'); 'r' -> sb.append('\r'); 't' -> sb.append('\t'); 'b' -> sb.append('\b')
-                            'u' -> { sb.append(s.substring(i, i + 4).toInt(16).toChar()); i += 4 }
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'b' -> sb.append('\b')
+                            'u' -> {
+                                sb.append(s.substring(i, i + 4).toInt(16).toChar())
+                                i += 4
+                            }
                             else -> throw ContractException("bad escape")
                         }
                     }
