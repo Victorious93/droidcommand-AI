@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
+import android.os.Looper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -17,6 +18,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import os.victorious.system.IVictoriousSystem
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,20 +34,38 @@ class VictoriousOsBinderClient @Inject constructor(
     @Volatile private var service: IVictoriousSystem? = null
     private var bound = false
 
+    @Volatile private var connectionLatch = CountDownLatch(0)
+
     @Synchronized fun bind(): Boolean {
         if (bound) return true
+        connectionLatch = CountDownLatch(1)
         val intent = Intent(Contract.ACTION).setClassName(
             "os.victorious.system", "os.victorious.system.VictoriousSystemService",
         )
-        return runCatching {
+        val succeeded = runCatching {
             context.bindService(intent, this, Context.BIND_AUTO_CREATE).also { bound = it }
         }.getOrDefault(false)
+        if (!succeeded) connectionLatch.countDown()
+        return succeeded
+    }
+
+    /**
+     * Used only from the background GGUF load path. The service connects asynchronously
+     * on the main looper; a bounded wait avoids treating every first model load as stock Android.
+     */
+    fun awaitReady(timeoutMs: Long = 1_200): Boolean {
+        if (available) return true
+        if (!bind()) return false
+        if (Looper.myLooper() == Looper.getMainLooper()) return available
+        runCatching { connectionLatch.await(timeoutMs, TimeUnit.MILLISECONDS) }
+        return available
     }
 
     @Synchronized fun unbind() {
         if (bound) runCatching { context.unbindService(this) }
         bound = false
         service = null
+        connectionLatch.countDown()
     }
 
     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -57,16 +78,18 @@ class VictoriousOsBinderClient @Inject constructor(
         } else {
             null
         }
+        connectionLatch.countDown()
     }
 
     override fun onServiceDisconnected(name: ComponentName?) {
         service = null
+        connectionLatch.countDown()
     }
     override fun onBindingDied(name: ComponentName?) {
-        service = null
+        unbind()
     }
     override fun onNullBinding(name: ComponentName?) {
-        service = null
+        unbind()
     }
 
     override val available: Boolean

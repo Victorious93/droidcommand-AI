@@ -54,7 +54,8 @@ class GovernorGate(
             )
             "rejected" -> AdmissionOutcome.Rejected(JsonLite.strOrNull(m, "code") ?: "rejected", JsonLite.strOrNull(m, "reason") ?: "rejected")
             "denied" -> when (JsonLite.strOrNull(m, "code")) {
-                "unavailable", "unauthenticated" -> AdmissionOutcome.ServiceUnavailable(JsonLite.strOrNull(m, "reason") ?: "denied")
+                "unavailable" -> AdmissionOutcome.ServiceUnavailable(JsonLite.strOrNull(m, "reason") ?: "denied")
+                "unauthenticated" -> AdmissionOutcome.Rejected("unauthenticated", JsonLite.strOrNull(m, "reason") ?: "caller not trusted")
                 else -> AdmissionOutcome.Rejected(JsonLite.strOrNull(m, "code") ?: "denied", JsonLite.strOrNull(m, "reason") ?: "denied")
             }
             else -> AdmissionOutcome.Rejected("bad_request", "unexpected admission decision")
