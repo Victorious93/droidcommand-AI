@@ -49,25 +49,30 @@ class SharedFolderBackend(
         }
 
         // Filter grants by subject BEFORE looking at scopes. Every returned ref is also checked by the share engine.
-        val roots = shares.grants().filter {
-            !it.revoked && it.subject.conversation == conversation &&
-                (it.subject.botId == null || it.subject.botId == ctx.botId) &&
-                (it.subject.contact == null || it.subject.contact == recipient) &&
-                it.subject.account == null && FileOp.BROWSE in it.ops &&
-                (it.allowedRecipients?.contains(recipient) ?: true)
-        }.flatMap { it.scopes.filterIsInstance<ShareScope.Tree>().map { scope -> scope.uri } }
-            .filter(::supportedTree).distinct().sorted()
+        val roots = shares.grants()
+            .filter {
+                !it.revoked && it.subject.conversation == conversation &&
+                    (it.subject.botId == null || it.subject.botId == ctx.botId) &&
+                    (it.subject.contact == null || it.subject.contact == recipient) &&
+                    it.subject.account == null && FileOp.BROWSE in it.ops &&
+                    (it.allowedRecipients?.contains(recipient) ?: true)
+            }
+            .flatMap { it.scopes.filterIsInstance<ShareScope.Tree>().map { scope -> scope.uri } }
+            .filter(::supportedTree)
+            .distinct()
+            .sorted()
         val folder = args["folder_ref"]
         if (folder == null) {
-            val visible = roots.filter(::allowed)
+            val visible = roots.asSequence().filter(::allowed).take(limit + 1).toList()
+            val entries = visible.take(limit).map { ref ->
+                buildJsonObject {
+                    put("ref", ref)
+                    put("directory", true)
+                }
+            }
             val result = buildJsonObject {
                 put("conversation", conversation)
-                put("entries", JsonArray(visible.take(limit).map { ref ->
-                    buildJsonObject {
-                        put("ref", ref)
-                        put("directory", true)
-                    }
-                }))
+                put("entries", JsonArray(entries))
                 put("truncated", visible.size > limit)
             }
             return BackendResult.Ok(result.toString())
