@@ -212,4 +212,75 @@ class OrchestratorTest {
         assertEquals(1L, o.failed.get())
         pool.shutdown()
     }
+
+    @Test fun `pause while waiting for inference preserves queued turn`() {
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val threads = CopyOnWriteArrayList<Thread>()
+        val pool = Executors.newFixedThreadPool(2) { task -> Thread(task).also { threads.add(it) } }
+        val ran = CopyOnWriteArrayList<String>()
+        val o = ConversationOrchestrator(pool, 1, { s ->
+            ran.add(s.conversation)
+            if (s.conversation == "first") {
+                firstStarted.countDown()
+                releaseFirst.await()
+            }
+            TurnResult(null)
+        }, { _, _ -> })
+        try {
+            assertEquals(Submit.ACCEPTED, o.submit(InboundMessage("first", "1", "a", 1)))
+            assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
+            assertEquals(Submit.ACCEPTED, o.submit(InboundMessage("second", "2", "b", 2)))
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (threads.getOrNull(1)?.state != Thread.State.WAITING && System.nanoTime() < end) Thread.sleep(5)
+            assertEquals(Thread.State.WAITING, threads.getOrNull(1)?.state)
+            assertEquals(listOf("2"), o.snapshot().single { it.conversation == "second" }.pending.map { it.messageId })
+            o.pause("second")
+            releaseFirst.countDown()
+            assertTrue(o.awaitProcessed(1, 5_000))
+            assertEquals(listOf("2"), o.snapshot().single { it.conversation == "second" }.pending.map { it.messageId })
+            assertEquals(listOf("first"), ran.toList())
+            o.resume("second")
+            assertTrue(o.awaitProcessed(2, 5_000))
+            assertEquals(listOf("first", "second"), ran.toList())
+        } finally {
+            releaseFirst.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun `stop while waiting for inference preserves work without starting another model call`() {
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val threads = CopyOnWriteArrayList<Thread>()
+        val pool = Executors.newFixedThreadPool(2) { task -> Thread(task).also { threads.add(it) } }
+        val ran = CopyOnWriteArrayList<String>()
+        val delivered = CopyOnWriteArrayList<String>()
+        val o = ConversationOrchestrator(pool, 1, { s ->
+            ran.add(s.conversation)
+            if (s.conversation == "first") {
+                firstStarted.countDown()
+                releaseFirst.await()
+            }
+            TurnResult("reply")
+        }, { c, _ -> delivered.add(c) })
+        try {
+            o.submit(InboundMessage("first", "1", "a", 1))
+            assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
+            o.submit(InboundMessage("second", "2", "b", 2))
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (threads.getOrNull(1)?.state != Thread.State.WAITING && System.nanoTime() < end) Thread.sleep(5)
+            assertEquals(Thread.State.WAITING, threads.getOrNull(1)?.state)
+            o.stopAll()
+            releaseFirst.countDown()
+            pool.shutdown()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            assertEquals(listOf("first"), ran.toList())
+            assertTrue(delivered.isEmpty())
+            assertEquals(listOf("2"), o.snapshot().single { it.conversation == "second" }.pending.map { it.messageId })
+        } finally {
+            releaseFirst.countDown()
+            pool.shutdownNow()
+        }
+    }
 }

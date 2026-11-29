@@ -89,27 +89,34 @@ class ConversationOrchestrator(
 
     /** One message, then back to the end of the pool's queue: this is what makes the lanes fair. */
     private fun step(l: Lane) {
-        val m: InboundMessage
-        val mem: List<String>
-        synchronized(l) {
-            if (stopped || l.paused || l.queue.isEmpty()) {
-                l.scheduled = false
-                return
-            }
-            m = l.queue.removeFirst()
-            mem = l.memory.toList()
-        }
         try {
+            // Keep the message in its lane until an inference slot is actually available.
+            // A pause or stop while waiting must leave it visible in a restart snapshot.
             slots.acquire()
-            val now = active.incrementAndGet()
-            maxConcurrent.accumulateAndGet(now, ::maxOf)
             try {
-                val r = engine.run(TurnScope(l.id, mem, m))
-                synchronized(l) { l.memory.addAll(r.newFacts) }
-                if (!stopped && !l.paused) r.reply?.let { deliver(l.id, it) }
-                handled.incrementAndGet()
+                val m: InboundMessage
+                val mem: List<String>
+                synchronized(l) {
+                    if (stopped || l.paused || l.queue.isEmpty()) {
+                        l.scheduled = false
+                        return
+                    }
+                    m = l.queue.removeFirst()
+                    mem = l.memory.toList()
+                }
+                val now = active.incrementAndGet()
+                maxConcurrent.accumulateAndGet(now, ::maxOf)
+                try {
+                    val r = engine.run(TurnScope(l.id, mem, m))
+                    synchronized(l) {
+                        l.memory.addAll(r.newFacts)
+                        if (!stopped && !l.paused) r.reply?.let { deliver(l.id, it) }
+                    }
+                    handled.incrementAndGet()
+                } finally {
+                    active.decrementAndGet()
+                }
             } finally {
-                active.decrementAndGet()
                 slots.release()
             }
         } catch (e: InterruptedException) {
@@ -118,7 +125,7 @@ class ConversationOrchestrator(
             failed.incrementAndGet()
         }
         synchronized(l) {
-            if (l.queue.isEmpty() || stopped || l.paused) l.scheduled = false else schedule(l)
+            if (l.queue.isEmpty() || stopped || l.paused || Thread.currentThread().isInterrupted) l.scheduled = false else schedule(l)
         }
     }
 
