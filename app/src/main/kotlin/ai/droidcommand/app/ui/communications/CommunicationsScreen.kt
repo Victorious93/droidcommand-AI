@@ -275,6 +275,7 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
         ShareDialog(
             conversations = ui.sharedConversations,
             onRefresh = vm::loadConversations,
+            verifyRecipient = vm::verifiedMediaRecipient,
             onDismiss = { sharing = false },
             onShare = { f ->
                 val saved = vm.createShare(f)
@@ -359,12 +360,30 @@ private val KIND_LABELS = listOf(
 private fun ShareDialog(
     conversations: List<Pair<String, String>>,
     onRefresh: () -> Unit,
+    verifyRecipient: suspend (String) -> String?,
     onDismiss: () -> Unit,
     onShare: (ShareForm) -> Boolean,
 ) {
     var conversation by remember { mutableStateOf("") }
     var searchConversation by remember { mutableStateOf("") }
     val selected = conversations.singleOrNull { it.first == conversation }
+    var verifiedRecipient by remember(conversation) { mutableStateOf<String?>(null) }
+    var verifying by remember(conversation) { mutableStateOf(false) }
+    var verifyAttempt by remember(conversation) { mutableStateOf(0) }
+    LaunchedEffect(selected?.first, verifyAttempt) {
+        verifiedRecipient = null
+        val id = selected?.first ?: return@LaunchedEffect
+        verifying = true
+        try {
+            verifiedRecipient = verifyRecipient(id)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            verifiedRecipient = null
+        } finally {
+            verifying = false
+        }
+    }
     var bot by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(ShareKind.FOLDER) }
     var path by remember { mutableStateOf("") }
@@ -390,7 +409,6 @@ private fun ShareDialog(
     val picked = kind == ShareKind.TREE || kind == ShareKind.TREE_WITH_SUBFOLDERS || kind == ShareKind.PICKED
     var ops by remember { mutableStateOf(setOf(FileOp.SEARCH, FileOp.PREVIEW, FileOp.SEND)) }
     var hours by remember { mutableStateOf<Long?>(24) }
-    var recipients by remember { mutableStateOf("") }
     var approval by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
@@ -479,7 +497,20 @@ private fun ShareDialog(
                         Text(op.name.lowercase().replace('_', ' '))
                     }
                 }
-                item { OutlinedTextField(recipients, { recipients = it }, label = { Text("Allowed recipients (blank = this conversation's contact only)") }) }
+                if (FileOp.SEND in ops) {
+                    item {
+                        Text("Verified MMS recipient", fontWeight = FontWeight.Bold)
+                        Text(
+                            when {
+                                verifying -> "Checking VictorSMS…"
+                                verifiedRecipient != null -> verifiedRecipient.orEmpty()
+                                else -> "Recipient unavailable. Update and pair VictorSMS, share the conversation, then verify again."
+                            },
+                        )
+                        TextButton(enabled = selected != null && !verifying, onClick = { verifyAttempt++ }) { Text("Verify again") }
+                        Text("Send access is pinned to this exact recipient. A changed recipient needs a new grant.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 item {
                     Text("For how long:", fontWeight = FontWeight.Bold)
                     listOf<Pair<String, Long?>>("1 hour" to 1L, "1 day" to 24L, "1 week" to 168L, "Until I remove it" to null).forEach { (label, h) ->
@@ -495,10 +526,10 @@ private fun ShareDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = selected != null && path.isNotBlank() && ops.isNotEmpty(),
+                enabled = selected != null && path.isNotBlank() && ops.isNotEmpty() && (FileOp.SEND !in ops || (!verifying && verifiedRecipient != null)),
                 onClick = {
                     val target = selected ?: return@TextButton
-                    val form = ShareForm(target.first, bot, kind, path, ops, hours, recipients, approval)
+                    val form = ShareForm(target.first, bot, kind, path, ops, hours, requireApproval = approval, verifiedRecipient = verifiedRecipient)
                     val validation = ShareForms.build(form, System.currentTimeMillis()) { "preview" }
                     if (validation.isFailure) {
                         error = validation.exceptionOrNull()?.message ?: "Invalid sharing selection."
