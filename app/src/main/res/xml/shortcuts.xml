@@ -33,4 +33,15 @@
             android:targetPackage="ai.droidcommand.app"
             android:targetClass="ai.droidcommand.app.MainActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="automation"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_automation"
+        android:shortcutLongLabel="@string/shortcut_automation">
+        <intent
+            android:action="ai.droidcommand.app.action.OPEN_AUTOMATION"
+            android:targetPackage="ai.droidcommand.app"
+            android:targetClass="ai.droidcommand.app.MainActivity" />
+    </shortcut>
 </shortcuts>
