@@ -114,8 +114,8 @@ fun ToolsScreen(navController: NavHostController) {
             )
             DroidRowDivider()
             DroidListRow(
-                title = "Automation keys",
-                subtitle = "Saved shell commands and AI prompts. Each run asks for your approval first.",
+                title = "VictorTasker",
+                subtitle = "Manual multi-step workflows and approved automation keys.",
                 icon = Icons.Filled.Key,
                 onClick = { navController.navigate(Routes.AUTOMATION) },
             )

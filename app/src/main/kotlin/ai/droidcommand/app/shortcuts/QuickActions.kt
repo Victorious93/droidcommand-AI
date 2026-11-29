@@ -12,6 +12,7 @@ enum class QuickAction(val intentAction: String, val shortcutId: String, val lab
     CHAT("ai.droidcommand.app.action.OPEN_CHAT", "chat", "Chat"),
     TOOLBOX("ai.droidcommand.app.action.OPEN_TOOLBOX", "toolbox", "Toolbox"),
     NOTES("ai.droidcommand.app.action.OPEN_NOTES", "notes", "Notes"),
+    AUTOMATION("ai.droidcommand.app.action.OPEN_AUTOMATION", "automation", "VictorTasker"),
     ;
 
     companion object {
