@@ -27,7 +27,7 @@ class BrokerTest {
         assertTrue(ids.all { it.startsWith("communications.") })
         listOf(
             "list_contacts", "search_contacts", "list_conversations", "read_conversation", "search_messages", "get_unread_messages", "generate_reply", "create_draft", "send_sms",
-            "send_mms", "send_voice_message", "send_attachment", "send_email", "schedule_message", "place_call", "get_call_status", "get_call_history", "get_delivery_status",
+            "send_mms", "send_voice_message", "list_shared_files", "send_attachment", "send_email", "schedule_message", "place_call", "get_call_status", "get_call_history", "get_delivery_status",
             "import_conversation", "update_conversation", "get_style_profile", "update_style_profile", "summarize_conversation", "set_auto_reply", "pause_agent", "cancel_job", "list_providers",
         )
             .forEach { assertTrue("communications.$it" in ids, it) }
