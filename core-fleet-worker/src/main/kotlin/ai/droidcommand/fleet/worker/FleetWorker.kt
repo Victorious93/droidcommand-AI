@@ -129,6 +129,8 @@ class FleetWorker(
     private val onJobEvent: (FleetJobEvent) -> Unit = {},
     /** Protocol 1.1 terminal / draft handler. Null = this build does not offer those features (it then reports none of them). */
     liveFactory: ((sendStatus: (String, JsonObject) -> Unit, relay: TerminalRelay) -> LiveFeatures)? = null,
+    /** Optional read-only VictoriousOS resources. Default OFF; no binder or network access is performed by this module. */
+    private val vosResources: () -> JsonObject? = { null },
 ) {
     private val ops = operations.associateBy { it.op }
     private val running = ConcurrentHashMap<String, RunningInfo>()
@@ -307,7 +309,12 @@ class FleetWorker(
         val rep = probe.probe()
         val caps = if (st.paused || !enabled) rep.copy(operations = rep.operations.mapValues { it.value.copy(available = false, reason = "worker paused/disabled by owner") }) else rep
         val body = buildJsonObject {
-            put("capabilities", caps.toJson())
+            val capabilities = caps.toJson()
+            val resourceReport = runCatching { vosResources() }.getOrNull()
+            put("capabilities", if (resourceReport == null) capabilities else buildJsonObject {
+                capabilities.forEach { (name, value) -> put(name, value) }
+                put("vos_resources", resourceReport)
+            })
             put("app_version", config.appVersion)
             put(
                 "running",
@@ -326,7 +333,10 @@ class FleetWorker(
         return env(dev, "hello", body)
     }
 
-    private fun heartbeat(dev: String): JsonObject = env(dev, "heartbeat", buildJsonObject { put("device_state", probe.probe().deviceJson()) })
+    private fun heartbeat(dev: String): JsonObject = env(dev, "heartbeat", buildJsonObject {
+        put("device_state", probe.probe().deviceJson())
+        runCatching { vosResources() }.getOrNull()?.let { put("vos_resources", it) }
+    })
 
     private fun env(dev: String, type: String, payload: JsonObject): JsonObject {
         FleetProtocol.validateWorkerPayload(type, payload)
