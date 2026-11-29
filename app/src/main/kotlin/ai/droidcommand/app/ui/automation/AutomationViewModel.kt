@@ -10,6 +10,7 @@ import ai.droidcommand.app.automation.VictorTaskerWorkflow
 import ai.droidcommand.app.automation.VictorTaskerWorkflowCodec
 import ai.droidcommand.app.automation.VictorTaskerWorkflowRegistry
 import ai.droidcommand.app.automation.VictorTaskerWorkflowRunner
+import ai.droidcommand.app.automation.VictorTaskerTaskerSettings
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.llm.factory.AiSlashCommands
 import android.content.Context
@@ -32,6 +33,8 @@ import javax.inject.Inject
 data class AutomationUiState(
     val keys: List<AutomationKey> = emptyList(),
     val workflows: List<VictorTaskerWorkflow> = emptyList(),
+    val taskerRequestsEnabled: Boolean = false,
+    val pendingTaskerWorkflowId: String? = null,
     val allowedExecutables: Set<String> = emptySet(),
     /** True from the moment a run starts until it finishes, including while the approval dialog is open. */
     val running: Boolean = false,
@@ -51,6 +54,7 @@ class AutomationViewModel @Inject constructor(
     toolRunner: ToolRunner,
     private val advanced: AdvancedPrefs,
 ) : ViewModel() {
+    private val appContext = context.applicationContext
     private val registry = AutomationKeyRegistry(File(context.filesDir, "automation"))
     private val keyRunner = AutomationRunner(toolRunner) { advanced.shellAllowlist() }
     private val workflowRegistry = VictorTaskerWorkflowRegistry(File(context.filesDir, "automation"))
@@ -59,7 +63,13 @@ class AutomationViewModel @Inject constructor(
     // Saves take turns, so two quick edits cannot each write over the other's list.
     private val storage = Mutex()
 
-    private val mutableState = MutableStateFlow(AutomationUiState(allowedExecutables = advanced.shellAllowlist()))
+    private val mutableState = MutableStateFlow(
+        AutomationUiState(
+            allowedExecutables = advanced.shellAllowlist(),
+            taskerRequestsEnabled = VictorTaskerTaskerSettings.isEnabled(appContext),
+            pendingTaskerWorkflowId = VictorTaskerTaskerSettings.pendingRequest(appContext),
+        ),
+    )
     val state: StateFlow<AutomationUiState> = mutableState.asStateFlow()
 
     init {
@@ -93,6 +103,41 @@ class AutomationViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             storage.withLock { persist(mutableState.value.keys + key, message = "Saved '${key.label}'.") }
         }
+    }
+
+    /**
+     * External Tasker requests are off by default. The plugin receiver stores a
+     * pending request and can only post a notification; it never executes code.
+     */
+    fun setTaskerRequestsEnabled(enabled: Boolean) {
+        VictorTaskerTaskerSettings.setEnabled(appContext, enabled)
+        if (!enabled) VictorTaskerTaskerSettings.clearPending(appContext)
+        mutableState.update {
+            it.copy(taskerRequestsEnabled = enabled, pendingTaskerWorkflowId = if (enabled) it.pendingTaskerWorkflowId else null)
+        }
+    }
+
+    fun refreshTaskerRequest() {
+        mutableState.update {
+            it.copy(pendingTaskerWorkflowId = VictorTaskerTaskerSettings.pendingRequest(appContext))
+        }
+    }
+
+    fun dismissTaskerRequest() {
+        VictorTaskerTaskerSettings.clearPending(appContext)
+        mutableState.update { it.copy(pendingTaskerWorkflowId = null) }
+    }
+
+    fun runPendingTaskerWorkflow() {
+        val current = mutableState.value
+        if (current.running) return
+        val id = current.pendingTaskerWorkflowId ?: return
+        if (current.workflows.none { it.id == id }) {
+            dismissTaskerRequest()
+            return refuse("Requested workflow no longer exists.")
+        }
+        dismissTaskerRequest()
+        runWorkflow(id)
     }
 
     /** A workflow references existing keys; deleting a key safely invalidates its dependent workflows. */
