@@ -93,7 +93,7 @@ class ShareFormTest {
         val recipient = "+15551230001"
         val g = build(base.copy(verifiedRecipient = recipient, requireApproval = false)).getOrThrow()
         assertEquals(setOf(recipient), g.allowedRecipients)
-        val e = FileShareEngine()
+        val e = FileShareEngine(clock = { 1_000L })
         e.grant(g).getOrThrow()
         val file = "/sdcard/DCIM/Cats/a.jpg"
         val request = ShareRequest(ShareSubject("conv-A", contact = recipient), FileOp.SEND, file, recipient)
