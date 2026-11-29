@@ -64,10 +64,13 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
                 state.workflows.forEach { workflow ->
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(workflow.label, style = MaterialTheme.typography.titleSmall)
-                        Text(workflow.stepIds.mapIndexed { index, id ->
-                            (index + 1).toString() + ". " +
-                                (state.keys.firstOrNull { it.id == id }?.label ?: "Missing key")
-                        }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            workflow.stepIds.mapIndexed { index, id ->
+                                (index + 1).toString() + ". " +
+                                    (state.keys.firstOrNull { it.id == id }?.label ?: "Missing key")
+                            }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DroidPrimaryButton(onClick = { viewModel.runWorkflow(workflow.id) }, enabled = !state.running) {
                                 Text("Run workflow")
@@ -162,10 +165,13 @@ private fun NewWorkflowCard(keys: List<AutomationKey>, onSave: (String, List<Str
                 }, modifier = Modifier.fillMaxWidth()) { Text("Add step: " + key.label) }
             }
             Text(
-                if (steps.isEmpty()) "No steps selected"
-                else steps.mapIndexed { index, id ->
-                    (index + 1).toString() + ". " + (keys.firstOrNull { it.id == id }?.label ?: "Missing key")
-                }.joinToString(" → "),
+                if (steps.isEmpty()) {
+                    "No steps selected"
+                } else {
+                    steps.mapIndexed { index, id ->
+                        (index + 1).toString() + ". " + (keys.firstOrNull { it.id == id }?.label ?: "Missing key")
+                    }.joinToString(" → ")
+                },
                 style = MaterialTheme.typography.bodySmall,
             )
             if (steps.isNotEmpty()) {
