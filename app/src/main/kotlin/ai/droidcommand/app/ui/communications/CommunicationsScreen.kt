@@ -115,11 +115,14 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
             }
         }
         item { Text("Files you shared", fontWeight = FontWeight.Bold) }
-        item { Button(onClick = { sharing = true }) { Text("Share files with a conversation…") } }
+        item { Button(onClick = { sharing = true; vm.loadConversations() }) { Text("Share files with a conversation…") } }
         if (ui.shares.isEmpty()) item { Text("No files are shared with any conversation.", style = MaterialTheme.typography.bodySmall) }
         items(ui.shares, key = { it.id }) { g ->
             Column(Modifier.fillMaxWidth()) {
-                Text("Conversation ${g.subject.conversation}", fontWeight = FontWeight.Bold)
+                val name = ui.sharedConversations.firstOrNull { it.first == g.subject.conversation }?.second
+                Text(name?.takeIf { it.isNotBlank() } ?: "Conversation ${g.subject.conversation}", fontWeight = FontWeight.Bold)
+                if (!name.isNullOrBlank()) Text("ID: ${g.subject.conversation}", style = MaterialTheme.typography.bodySmall)
+                g.subject.botId?.let { Text("Bot: $it", style = MaterialTheme.typography.bodySmall) }
                 Text(g.scopes.joinToString { sc -> shareScopeLabel(sc) }, style = MaterialTheme.typography.bodySmall)
                 Text(
                     g.ops.joinToString { it.name.lowercase().replace('_', ' ') } + (if (g.readOnly) " · read-only" else "") + (if (g.requireApproval) " · asks each time" else "") +
@@ -204,10 +207,15 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
         }
     }
     if (sharing) {
-        ShareDialog(onDismiss = { sharing = false }, onShare = { f ->
-            vm.createShare(f)
-            sharing = false
-        })
+        ShareDialog(
+            conversations = ui.sharedConversations,
+            onRefresh = vm::loadConversations,
+            onDismiss = { sharing = false },
+            onShare = { f ->
+                vm.createShare(f)
+                sharing = false
+            },
+        )
     }
     if (adding) {
         AllowDialog(onDismiss = { adding = false }, onAllow = { app, perms, bot, hours, once ->
@@ -282,8 +290,15 @@ private val KIND_LABELS = listOf(
 )
 
 @Composable
-private fun ShareDialog(onDismiss: () -> Unit, onShare: (ShareForm) -> Unit) {
+private fun ShareDialog(
+    conversations: List<Pair<String, String>>,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit,
+    onShare: (ShareForm) -> Unit,
+) {
     var conversation by remember { mutableStateOf("") }
+    var searchConversation by remember { mutableStateOf("") }
+    val selected = conversations.singleOrNull { it.first == conversation }
     var bot by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(ShareKind.FOLDER) }
     var path by remember { mutableStateOf("") }
@@ -320,7 +335,37 @@ private fun ShareDialog(onDismiss: () -> Unit, onShare: (ShareForm) -> Unit) {
             LazyColumn {
                 item { Text("Nothing else is shared. Other conversations never inherit this.", style = MaterialTheme.typography.bodySmall) }
                 error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
-                item { OutlinedTextField(conversation, { conversation = it }, label = { Text("Conversation id") }, singleLine = true) }
+                item {
+                    Text("Choose one conversation from VictorSMS", fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onRefresh) { Text("Refresh shared conversations") }
+                    if (conversations.isEmpty()) {
+                        Text("No shared conversations available. Enable assistant access in VictorSMS, then refresh.")
+                    }
+                    if (selected != null) {
+                        Text("Selected: " + selected.second.ifBlank { "(untitled)" })
+                        Text(selected.first, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { conversation = "" }) { Text("Change conversation") }
+                    } else {
+                        OutlinedTextField(
+                            searchConversation,
+                            { searchConversation = it },
+                            label = { Text("Search by name or conversation ID") },
+                            singleLine = true,
+                        )
+                    }
+                }
+                if (selected == null) {
+                    items(conversations.filter { (id, name) ->
+                        id.contains(searchConversation, ignoreCase = true) || name.contains(searchConversation, ignoreCase = true)
+                    }.distinctBy { it.first }, key = { "share-target-" + it.first }) { (id, name) ->
+                        TextButton(onClick = { conversation = id }) {
+                            Column {
+                                Text(name.ifBlank { "(untitled)" })
+                                Text(id, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
                 item { OutlinedTextField(bot, { bot = it }, label = { Text("Only for this bot id (optional)") }, singleLine = true) }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -384,9 +429,10 @@ private fun ShareDialog(onDismiss: () -> Unit, onShare: (ShareForm) -> Unit) {
         },
         confirmButton = {
             TextButton(
-                enabled = conversation.isNotBlank() && path.isNotBlank() && ops.isNotEmpty(),
+                enabled = selected != null && path.isNotBlank() && ops.isNotEmpty(),
                 onClick = {
-                    val form = ShareForm(conversation, bot, kind, path, ops, hours, recipients, approval)
+                    val target = selected ?: return@TextButton
+                    val form = ShareForm(target.first, bot, kind, path, ops, hours, recipients, approval)
                     val validation = ShareForms.build(form, System.currentTimeMillis()) { "preview" }
                     if (validation.isFailure) {
                         error = validation.exceptionOrNull()?.message ?: "Invalid sharing selection."
