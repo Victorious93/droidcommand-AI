@@ -62,8 +62,12 @@ class VictorTaskerWorkflowRegistry(private val directory: File) {
         val temporary = File(directory, "$FILE_NAME.tmp")
         try {
             temporary.writeText(workflows.joinToString("") { VictorTaskerWorkflowCodec.encode(it) + "\n" })
-            Files.move(temporary.toPath(), target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            Files.move(
+                temporary.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
         } finally {
             temporary.delete()
         }
@@ -86,13 +90,19 @@ class VictorTaskerWorkflowRunner(private val keyRunner: AutomationRunner) {
         }
         val byId = keys.associateBy { it.id }
         for (id in workflow.stepIds) {
-            if (id !in byId) return AutomationRunResult(false, "Missing automation key '" + id + "'; no steps were executed.")
+            if (id !in byId) {
+                return AutomationRunResult(false, "Missing automation key '$id'; no steps were executed.")
+            }
         }
         for ((index, stepId) in workflow.stepIds.withIndex()) {
             val step = byId.getValue(stepId)
             val result = keyRunner.run(step)
-            if (!result.succeeded) return AutomationRunResult(false,
-                "Step " + (index + 1) + "/" + workflow.stepIds.size + " (" + step.label + ") failed: " + result.text)
+            if (!result.succeeded) {
+                return AutomationRunResult(
+                    false,
+                    "Step " + (index + 1) + "/" + workflow.stepIds.size + " (" + step.label + ") failed: " + result.text,
+                )
+            }
         }
         return AutomationRunResult(true, "Completed " + workflow.stepIds.size + " approved step(s).")
     }
