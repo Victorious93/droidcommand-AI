@@ -183,11 +183,13 @@ class ManifestPolicyTest {
             .map { it.androidAttr("name") }
         assertEquals(
             listOf(
+                ".automation.VictorTaskerPluginEditorActivity",
                 ".MainActivity",
                 ".codeassist.CodeAssistActivity",
                 ".companionassist.CompanionAssistActivity",
                 ".companionexec.CompanionExecActivity",
                 ".communications.CompanionCommsService",
+                ".automation.VictorTaskerPluginReceiver",
                 ".widget.StatusWidgetProvider",
                 ".fleet.FleetThemeChangedReceiver",
                 "rikka.shizuku.ShizukuProvider",
