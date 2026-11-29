@@ -38,7 +38,7 @@ import ai.droidcommand.app.ui.tools.setoolkit.SetToolScreen
 import ai.droidcommand.app.ui.update.ApkDownloadBar
 import ai.droidcommand.app.ui.update.rememberInstalledVersionLabel
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -49,12 +49,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -69,6 +71,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -124,7 +127,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 /**
  * App shell. Five tabs: Fleet, AI Chat, Models, Settings, Advanced.
  * First-run setup covers the whole window until it is finished or skipped.
- * The top bar is the APK download chip plus this install's version.
+ * The top bar provides history-based Back navigation and the APK download chip.
  * Pilot, plans, memory, logs, and extra tools live on Advanced.
  */
 @Composable
@@ -147,12 +150,23 @@ fun DroidCommandNavHost(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 ),
             ) {
+                IconButton(
+                    enabled = backStack != null && navController.previousBackStackEntry != null,
+                    onClick = {
+                        if (navController.previousBackStackEntry != null) navController.popBackStack()
+                    },
+                    modifier = Modifier.testTag("nav_back"),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
                 ApkDownloadBar(
+                    modifier = Modifier.weight(1f),
                     versionLabel = versionLabel,
                     onCopied = { scope.launch { snackbar.showSnackbar("Link copied") } },
                 )
