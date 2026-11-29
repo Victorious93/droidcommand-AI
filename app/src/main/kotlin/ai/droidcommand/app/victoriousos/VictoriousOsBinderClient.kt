@@ -9,8 +9,6 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.Looper
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -20,6 +18,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import os.victorious.system.IVictoriousSystem
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,6 +33,7 @@ class VictoriousOsBinderClient @Inject constructor(
 ) : VictoriousOsClient, ServiceConnection {
     @Volatile private var service: IVictoriousSystem? = null
     private var bound = false
+
     @Volatile private var connectionLatch = CountDownLatch(0)
 
     @Synchronized fun bind(): Boolean {
