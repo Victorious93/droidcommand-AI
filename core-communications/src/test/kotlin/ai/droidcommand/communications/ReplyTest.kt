@@ -135,12 +135,13 @@ class ReplyTest {
     @Test fun agentToolsMirrorTheCatalogueAndRequireConfirmationExactlyWhereItMatters() {
         val r = ready()
         val tools = CommunicationsTools.all(r.broker).associateBy { it.spec.name }
-        assertEquals(27, tools.size)
+        assertEquals(28, tools.size)
         assertTrue(tools.keys.all { it.startsWith("communications_") })
         for (t in listOf("communications_send_sms", "communications_place_call", "communications_send_email")) {
             assertTrue(t, tools.getValue(t).spec.requiresConfirmation)
             assertEquals(SecurityLevel.SENSITIVE, tools.getValue(t).spec.securityLevel)
         }
+        assertTrue(tools.getValue("communications_list_shared_files").spec.requiresConfirmation)
         assertFalse(tools.getValue("communications_list_contacts").spec.requiresConfirmation)
         assertFalse(tools.getValue("communications_pause_agent").spec.requiresConfirmation)
     }
