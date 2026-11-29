@@ -5,6 +5,7 @@ import ai.droidcommand.communications.CommsPermission
 import ai.droidcommand.communications.ContentRefs
 import ai.droidcommand.communications.FileOp
 import ai.droidcommand.communications.ShareForm
+import ai.droidcommand.communications.ShareForms
 import ai.droidcommand.communications.ShareKind
 import ai.droidcommand.communications.ShareScope
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -292,15 +293,15 @@ private fun ShareDialog(onDismiss: () -> Unit, onShare: (ShareForm) -> Unit) {
     fun keepAccess(uri: android.net.Uri) = ledger.keep(uri) // read access that survives a restart, released again when the share stops
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            keepAccess(uri)
-            kind = ShareKind.TREE
-            path = uri.toString()
-            pickedLabel = "Folder chosen with the Android folder picker"
+            val alreadyPickingFolders = kind == ShareKind.TREE || kind == ShareKind.TREE_WITH_SUBFOLDERS
+            val folders = (if (alreadyPickingFolders) path.lines() else emptyList()) + uri.toString()
+            if (!alreadyPickingFolders) kind = ShareKind.TREE
+            path = folders.distinct().joinToString("\n")
+            pickedLabel = "${folders.distinct().size} folder(s) chosen with the Android folder picker"
         }
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            uris.forEach(::keepAccess)
             kind = ShareKind.PICKED
             path = uris.joinToString("\n") { it.toString() }
             pickedLabel = "${uris.size} file(s) chosen with the Android file picker"
@@ -311,17 +312,19 @@ private fun ShareDialog(onDismiss: () -> Unit, onShare: (ShareForm) -> Unit) {
     var hours by remember { mutableStateOf<Long?>(24) }
     var recipients by remember { mutableStateOf("") }
     var approval by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Share files with one conversation") },
         text = {
             LazyColumn {
                 item { Text("Nothing else is shared. Other conversations never inherit this.", style = MaterialTheme.typography.bodySmall) }
+                error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
                 item { OutlinedTextField(conversation, { conversation = it }, label = { Text("Conversation id") }, singleLine = true) }
                 item { OutlinedTextField(bot, { bot = it }, label = { Text("Only for this bot id (optional)") }, singleLine = true) }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { folderPicker.launch(null) }) { Text("Pick a folder…") }
+                        OutlinedButton(onClick = { folderPicker.launch(null) }) { Text("Add a folder…") }
                         OutlinedButton(onClick = { filePicker.launch(arrayOf("*/*")) }) { Text("Pick files…") }
                     }
                     Text("The system picker lets this app read only what you choose. No storage permission is requested.", style = MaterialTheme.typography.bodySmall)
@@ -330,9 +333,19 @@ private fun ShareDialog(onDismiss: () -> Unit, onShare: (ShareForm) -> Unit) {
                     item {
                         pickedLabel?.let { Text(it, fontWeight = FontWeight.Bold) }
                         if (kind != ShareKind.PICKED) {
+                            path.lines().forEach { selected ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(pickedName(selected), modifier = Modifier.weight(1f))
+                                    TextButton(onClick = {
+                                        val remaining = path.lines().filter { it != selected }
+                                        path = remaining.joinToString("\n")
+                                        pickedLabel = "${remaining.size} folder(s) chosen with the Android folder picker"
+                                    }) { Text("Remove") }
+                                }
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(kind == ShareKind.TREE_WITH_SUBFOLDERS, { on -> kind = if (on) ShareKind.TREE_WITH_SUBFOLDERS else ShareKind.TREE })
-                                Text("Include subfolders")
+                                Text("Include subfolders of all selected folders")
                             }
                         }
                         TextButton(onClick = {
@@ -346,7 +359,7 @@ private fun ShareDialog(onDismiss: () -> Unit, onShare: (ShareForm) -> Unit) {
                         KIND_LABELS.filter { it.first == ShareKind.FOLDER || it.first == ShareKind.FOLDER_WITH_SUBFOLDERS || it.first == ShareKind.FILE }
                             .forEach { (k, label) -> TextButton(onClick = { kind = k }) { Text((if (kind == k) "● " else "○ ") + label) } }
                     }
-                    item { OutlinedTextField(path, { path = it }, label = { Text("Full path, e.g. /storage/emulated/0/DCIM/Cats") }, singleLine = true) }
+                    item { OutlinedTextField(path, { path = it }, label = { Text("Full paths, one folder per line") }, singleLine = kind == ShareKind.FILE) }
                 }
                 item { Text("The bot may:", fontWeight = FontWeight.Bold) }
                 items(FileOp.entries.toList()) { op ->
@@ -372,7 +385,16 @@ private fun ShareDialog(onDismiss: () -> Unit, onShare: (ShareForm) -> Unit) {
         confirmButton = {
             TextButton(
                 enabled = conversation.isNotBlank() && path.isNotBlank() && ops.isNotEmpty(),
-                onClick = { onShare(ShareForm(conversation, bot, kind, path, ops, hours, recipients, approval)) },
+                onClick = {
+                    val form = ShareForm(conversation, bot, kind, path, ops, hours, recipients, approval)
+                    val validation = ShareForms.build(form, System.currentTimeMillis()) { "preview" }
+                    if (validation.isFailure) {
+                        error = validation.exceptionOrNull()?.message ?: "Invalid sharing selection."
+                    } else {
+                        if (picked) path.lines().filter { it.isNotBlank() }.forEach { keepAccess(android.net.Uri.parse(it)) }
+                        onShare(form)
+                    }
+                },
             ) { Text("Share") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
