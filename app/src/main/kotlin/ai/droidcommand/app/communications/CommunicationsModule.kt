@@ -27,7 +27,7 @@ import ai.droidcommand.communications.Owner
 import ai.droidcommand.communications.ReceiptStore
 import ai.droidcommand.communications.ReplyModel
 import ai.droidcommand.communications.ReplyService
-import ai.droidcommand.communications.ShareGatedBackend
+import ai.droidcommand.communications.ReviewedMediaBackend
 import ai.droidcommand.communications.VictorSmsCommsBackend
 import ai.droidcommand.fleet.messenger.FleetMessengerController
 import ai.droidcommand.fleet.messenger.MutablePairedNodeStore
@@ -120,13 +120,13 @@ object CommunicationsModule {
     fun provideMediaGateway(@ApplicationContext context: Context): MediaGateway = ContentResolverMediaGateway(context)
 
     /**
-     * Attachment sends pass through [ShareGatedBackend]. The gateway reads only what the owner picked with Android's pickers; File-Manager's bridge is still a stub. Until a conversation's contact
-     * can be resolved, every attachment send is refused: the gate fails closed rather than guessing.
+     * Media requests create review drafts only, using a verified recipient and a scoped Android picker reference.
+     * Plain filesystem paths and other provider routes remain unavailable.
      */
     @Provides
     @Singleton
     fun provideCommsBackend(archive: ArchiveChannel, @Named("handoff") handoff: ArchiveChannel, shares: FileShareEngine, gateway: MediaGateway): CommsBackend =
-        ShareGatedBackend(CompositeBackend(mapOf(Owner.VICTORSMS to VictorSmsCommsBackend(archive, handoff = handoff))), shares, gateway)
+        ReviewedMediaBackend(CompositeBackend(mapOf(Owner.VICTORSMS to VictorSmsCommsBackend(archive, handoff = handoff))), handoff, shares, gateway)
 
     /**
      * What the bots' text and respond capabilities go through: VictorSMS's conversation-addressed draft hand-off, so the owner
