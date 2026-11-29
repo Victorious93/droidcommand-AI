@@ -65,8 +65,10 @@ class AutomationViewModel @Inject constructor(
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val (keys, flows) = storage.withLock {
-                Pair(runCatching { registry.load() }.getOrDefault(emptyList()),
-                    runCatching { workflowRegistry.load() }.getOrDefault(emptyList()))
+                Pair(
+                    runCatching { registry.load() }.getOrDefault(emptyList()),
+                    runCatching { workflowRegistry.load() }.getOrDefault(emptyList()),
+                )
             }
             mutableState.update { it.copy(keys = keys, workflows = flows) }
         }
@@ -123,8 +125,11 @@ class AutomationViewModel @Inject constructor(
             val result = runCatching { workflowRunner.run(workflow, current.keys) }
                 .getOrElse { AutomationRunResult(false, it.message ?: "Workflow failed.") }
             mutableState.update {
-                it.copy(running = false, lastRunLabel = workflow.label,
-                    lastRun = result.copy(text = result.text.take(MAX_RESULT_CHARS)))
+                it.copy(
+                    running = false,
+                    lastRunLabel = workflow.label,
+                    lastRun = result.copy(text = result.text.take(MAX_RESULT_CHARS)),
+                )
             }
         }
     }
@@ -132,8 +137,11 @@ class AutomationViewModel @Inject constructor(
     private fun persistWorkflows(workflows: List<VictorTaskerWorkflow>, message: String) {
         val saved = runCatching { workflowRegistry.save(workflows) }.isSuccess
         mutableState.update {
-            if (saved) it.copy(workflows = workflows, message = message)
-            else it.copy(message = "The workflows could not be saved.")
+            if (saved) {
+                it.copy(workflows = workflows, message = message)
+            } else {
+                it.copy(message = "The workflows could not be saved.")
+            }
         }
     }
 
