@@ -2,6 +2,8 @@ package ai.droidcommand.app.fleetworker
 
 import ai.droidcommand.activity.ActivityLog
 import ai.droidcommand.app.victoriousos.VictoriousOsBinderClient
+import ai.droidcommand.app.fleet.VictorSuiteBrokerClient
+import ai.droidcommand.fleet.worker.LiveFeatures
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.fleet.worker.HttpsFleetTransport
 import ai.droidcommand.fleet.worker.PairingPayload
@@ -39,13 +41,15 @@ class FleetWorkerController @Inject constructor(
     private val victoriousOs: VictoriousOsBinderClient,
 ) {
     val identity: KeystoreWorkerIdentity by lazy { KeystoreWorkerIdentity() }
+    private val stateStore by lazy { VaultWorkerStateStore(vault) }
+    private val shellBroker by lazy { VictorSuiteBrokerClient(context) }
 
     private val engine: FleetWorkerEngine by lazy {
         FleetWorkerEngine(
             settings = settings,
-            store = VaultWorkerStateStore(vault),
+            store = stateStore,
             identity = identity,
-            probe = AndroidCapabilityProbe(context) { settings.workerEnabled.value },
+            probe = AndroidCapabilityProbe(context, { settings.workerEnabled.value }, shellBroker),
             transportFor = { url, spki -> HttpsFleetTransport(url, spki) },
             appPrompt = appPrompt,
             policy = policy,
@@ -55,6 +59,15 @@ class FleetWorkerController @Inject constructor(
             workRoot = File(context.filesDir, "fleet-worker"),
             deviceName = Build.MODEL?.take(60) ?: "Android phone",
             appVersion = "droidcommand-${versionName()}".take(60),
+            liveFactory = { send, relay ->
+                LiveFeatures(
+                    deviceId = { stateStore.load().deviceId },
+                    broker = shellBroker,
+                    drafts = null,
+                    relay = relay,
+                    sendStatus = send,
+                )
+            },
             vosResources = { if (settings.workerEnabled.value) victoriousOs.fleetResourcesOrNull() else null },
         )
     }
