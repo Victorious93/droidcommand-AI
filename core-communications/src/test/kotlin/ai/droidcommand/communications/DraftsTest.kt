@@ -172,4 +172,47 @@ class DraftsTest {
         s.poller.poll()
         assertTrue(archive.calls.isEmpty())
     }
+
+    @Test fun `draft identifiers remain unique after reaching the cap at the same clock tick`() {
+        val inbox = DraftInbox(clock = { now }, draftCap = 2)
+        val ids = (1..10).map { inbox.add("c1", "m$it", "draft", null).id }
+        assertEquals(10, ids.toSet().size)
+        assertEquals(ids.takeLast(2), inbox.drafts().map { it.id })
+    }
+
+    @Test fun `queued work cannot draft after its conversation is disabled`() {
+        val inbox = DraftInbox(clock = { now })
+        inbox.enable("c1")
+        inbox.disable("c1")
+        val engine = DraftTurnEngine(ReplyService(rig.model), rig.backend, inbox)
+        engine.run(TurnScope("c1", emptyList(), InboundMessage("c1", "m7", "hi", 20_000)))
+        assertTrue(rig.model.prompts.isEmpty())
+        assertTrue(inbox.drafts().isEmpty())
+    }
+
+    @Test fun `revocation during inference discards the generated draft`() {
+        val s = sys()
+        s.inbox.enable("c1")
+        rig.model.reply = {
+            s.inbox.disable("c1")
+            ModelResult.Failure("discard this result")
+        }
+        archive.messages["c1"] = mutableListOf(msg(7, 20_000))
+        s.poller.poll()
+        settle(s, 1)
+        assertTrue(s.inbox.drafts().isEmpty())
+        assertTrue(!s.inbox.isHandled("c1", "m7"))
+    }
+
+    @Test fun `new consent does not authorize old messages and duplicate writes are refused`() {
+        val inbox = DraftInbox(clock = { now })
+        inbox.enable("c1")
+        inbox.disable("c1")
+        now = 30_000
+        inbox.enable("c1")
+        assertEquals(null, inbox.addIfEligible("c1", "m1", 20_000, "old", null))
+        assertTrue(inbox.addIfEligible("c1", "m2", 40_000, "new", null) != null)
+        assertEquals(null, inbox.addIfEligible("c1", "m2", 40_000, "duplicate", null))
+        assertEquals(1, inbox.drafts().size)
+    }
 }
