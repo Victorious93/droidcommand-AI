@@ -19,8 +19,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,6 +43,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 @Composable
 fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refreshTaskerRequest() }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -53,6 +56,47 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
         )
         state.message?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
+
+        SectionLabel("External Tasker")
+        DroidCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Allow Tasker review requests", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = state.taskerRequestsEnabled,
+                        onCheckedChange = viewModel::setTaskerRequestsEnabled,
+                    )
+                }
+                Text(
+                    "Tasker actions can ask DroidCommand to review a saved workflow. " +
+                        "They cannot run shell commands automatically; you must approve each step. " +
+                        "Android notification access is needed to display background requests.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                state.pendingTaskerWorkflowId?.let { id ->
+                    val workflow = state.workflows.firstOrNull { it.id == id }
+                    Text(
+                        "Tasker requested: " + (workflow?.label ?: "Unknown workflow"),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DroidPrimaryButton(
+                            onClick = viewModel::runPendingTaskerWorkflow,
+                            enabled = !state.running && workflow != null,
+                        ) { Text("Review and run") }
+                        DroidSecondaryButton(onClick = viewModel::dismissTaskerRequest) { Text("Dismiss") }
+                    }
+                }
+                DroidSecondaryButton(onClick = viewModel::refreshTaskerRequest) {
+                    Text("Check pending requests")
+                }
+            }
         }
 
         SectionLabel("Workflows")
