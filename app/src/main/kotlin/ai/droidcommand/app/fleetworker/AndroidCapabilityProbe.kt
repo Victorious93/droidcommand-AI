@@ -35,14 +35,23 @@ class AndroidCapabilityProbe(
             null
         }
         val free = runCatching { StatFs(context.filesDir.absolutePath).availableBytes }.getOrNull()
-        // Never advertise terminal/oneshot without a live, authenticated VictorSuite
-        // broker. An absent, disabled or outdated broker remains unavailable.
-        val shellStatus = shellBroker?.let { broker ->
-            runCatching { broker.status() }.getOrElse {
-                BrokerStatus.of("unavailable", "VictorSuite broker probe failed")
+        // Do not bind or probe another app while the owner has disabled fleet
+        // work. Otherwise advertise only a broker whose live state is verified.
+        val enabled = workerEnabled()
+        val shellStatus = if (enabled) {
+            shellBroker?.let { broker ->
+                runCatching { broker.status() }.getOrElse {
+                    BrokerStatus.of("unavailable", "VictorSuite broker probe failed")
+                }
             }
+        } else {
+            null
         }
-        val live = if (shellBroker == null) emptyMap() else LiveCapabilities.operations(shellStatus, null, null)
-        return FleetCapabilities.report(workerEnabled(), percent, charging, thermal, free, live)
+        val live = if (enabled && shellBroker != null) {
+            LiveCapabilities.operations(shellStatus, null, null)
+        } else {
+            emptyMap()
+        }
+        return FleetCapabilities.report(enabled, percent, charging, thermal, free, live)
     }
 }
