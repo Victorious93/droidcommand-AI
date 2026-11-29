@@ -163,6 +163,7 @@ dependencies {
     // BridgeRequest/FailureKind). The Android Messenger plumbing is app/.../fleet/AndroidMessengerChannel.kt.
     implementation(project(":core-fleet-messenger"))
     implementation(project(":core-fleet-worker")) // protocol 1.1 live features (terminal/draft) adapters: fleet/LiveBridges.kt
+    implementation(project(":core-victoriousos")) // optional Binder contract / read-only AI resource reports
     implementation(project(":core-fleet-tools"))
     implementation(project(":core-fleet-update"))
 
