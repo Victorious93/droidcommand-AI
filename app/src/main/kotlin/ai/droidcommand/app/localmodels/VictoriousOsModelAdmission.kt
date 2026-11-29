@@ -35,11 +35,13 @@ internal class VictoriousOsModelAdmission(
             headCountKv = metadata?.headCountKv,
             trainedContextLength = metadata?.contextLength,
         )
-        return when (val answer = gate.requestLoad(
-            model,
-            LoadSettings(contextTokens = requestedContextTokens),
-            WorkloadPriority.INTERACTIVE,
-        )) {
+        return when (
+            val answer = gate.requestLoad(
+                model,
+                LoadSettings(contextTokens = requestedContextTokens),
+                WorkloadPriority.INTERACTIVE,
+            )
+        ) {
             is AdmissionOutcome.Admitted -> {
                 if (answer.evict.isNotEmpty()) {
                     // The device may have models in another process. Never evict them
