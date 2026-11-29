@@ -115,7 +115,12 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
             }
         }
         item { Text("Files you shared", fontWeight = FontWeight.Bold) }
-        item { Button(onClick = { sharing = true; vm.loadConversations() }) { Text("Share files with a conversation…") } }
+        item {
+            Button(onClick = {
+                sharing = true
+                vm.loadConversations()
+            }) { Text("Share files with a conversation…") }
+        }
         if (ui.shares.isEmpty()) item { Text("No files are shared with any conversation.", style = MaterialTheme.typography.bodySmall) }
         items(ui.shares, key = { it.id }) { g ->
             Column(Modifier.fillMaxWidth()) {
@@ -355,9 +360,10 @@ private fun ShareDialog(
                     }
                 }
                 if (selected == null) {
-                    items(conversations.filter { (id, name) ->
+                    val matches = conversations.filter { (id, name) ->
                         id.contains(searchConversation, ignoreCase = true) || name.contains(searchConversation, ignoreCase = true)
-                    }.distinctBy { it.first }, key = { "share-target-" + it.first }) { (id, name) ->
+                    }.distinctBy { it.first }
+                    items(matches, key = { "share-target-" + it.first }) { (id, name) ->
                         TextButton(onClick = { conversation = id }) {
                             Column {
                                 Text(name.ifBlank { "(untitled)" })
