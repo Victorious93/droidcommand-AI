@@ -24,10 +24,12 @@ class SharedFolderBackendTest {
         var contact = recipient
 
         override fun call(operation: String, params: JsonObject): ArchiveAnswer =
-            ArchiveAnswer.Ok(buildJsonObject {
-                put("conversation", params.getValue("conversation"))
-                put("recipient", contact)
-            })
+            ArchiveAnswer.Ok(
+                buildJsonObject {
+                    put("conversation", params.getValue("conversation"))
+                    put("recipient", contact)
+                },
+            )
     }
 
     private inner class Gateway(private val onList: () -> Unit = {}) : MediaGateway {
