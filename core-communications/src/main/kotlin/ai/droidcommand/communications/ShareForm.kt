@@ -43,8 +43,12 @@ object ShareForms {
         val picked = form.kind == ShareKind.TREE || form.kind == ShareKind.TREE_WITH_SUBFOLDERS || form.kind == ShareKind.PICKED
         // The system pickers give this app READ access only, so a picked scope must not promise a write it cannot perform.
         if (picked && form.ops.any { it in WRITING_OPS }) return fail("Folders and files chosen with the Android picker are read-only. Remove upload, save and modify.")
-        val paths = if (picked) emptyList() else form.path.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            .map { SharePaths.normalize(it) ?: return fail("Enter full paths starting with /, with no “..”.") }.distinct()
+        val paths = if (picked) {
+            emptyList()
+        } else {
+            form.path.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                .map { SharePaths.normalize(it) ?: return fail("Enter full paths starting with /, with no “..”.") }.distinct()
+        }
         if (!picked && paths.isEmpty()) return fail("Choose at least one path.")
         if (paths.size > MAX_FOLDERS) return fail("At most $MAX_FOLDERS folders at once.")
         if ("/" in paths) return fail("Sharing the whole storage root is not allowed. Pick a folder.")
