@@ -159,4 +159,17 @@ class CommunicationsViewModelTest {
         assertFalse(s.vm.ui.value.agentTools)
         assertTrue(s.registry.list().isEmpty())
     }
+
+    @Test
+    fun `folder assignment refuses a conversation that is not shared`() {
+        val s = Setup()
+        val form = ai.droidcommand.communications.ShareForm(
+            conversation = "0123456789abcdef0123456789abcdef",
+            path = "/storage/emulated/0/Pictures",
+            ops = setOf(ai.droidcommand.communications.FileOp.SEND),
+        )
+        assertFalse(s.vm.createShare(form))
+        assertTrue(s.vm.ui.value.shares.isEmpty())
+        assertTrue(s.vm.ui.value.message.orEmpty().contains("shared VictorSMS conversation"))
+    }
 }
