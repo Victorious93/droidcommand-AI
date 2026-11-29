@@ -41,8 +41,10 @@ class LocalLlmProvider(
     private val backend: InferenceBackend,
     override val config: LlmConfig = LlmConfig(provider = "local", model = modelId),
     private val memory: DeviceMemory? = null,
+    private val admission: ModelLoadAdmission? = null,
 ) : StreamingLlmProvider {
     private var loaded = false
+    private var reportedAdmission = false
 
     /** The file's own metadata, read once per load cycle. `null` inside means unreadable or not parseable. */
     private var inspected: Inspection? = null
@@ -80,8 +82,8 @@ class LocalLlmProvider(
         if (gguf != null) GgufCompatibility.problem(gguf)?.let { return LlmResponse.Error(LlmError.ModelUnavailable(it)) }
         val contextTokens = GgufCompatibility.contextTokens(meta.contextTokens, gguf)
         // Decided before the model is loaded: loading a multi-gigabyte file only to refuse the message would be wasted work.
-        val maxTokens = ContextFit.replyBudget(contextTokens, request.maxOutputTokens ?: config.maxOutputTokens ?: DEFAULT_MAX_TOKENS)
-        val prompt = ContextFit.fit(systemPrompt, history, ContextFit.promptBudget(contextTokens, maxTokens))
+        var maxTokens = ContextFit.replyBudget(contextTokens, request.maxOutputTokens ?: config.maxOutputTokens ?: DEFAULT_MAX_TOKENS)
+        var prompt = ContextFit.fit(systemPrompt, history, ContextFit.promptBudget(contextTokens, maxTokens))
         if (!prompt.fits) {
             return LlmResponse.Error(
                 LlmError.ModelUnavailable(
@@ -94,13 +96,6 @@ class LocalLlmProvider(
         try {
             if (!loaded) {
                 val size = meta.sizeBytes
-                if (memory != null && size != null) {
-                    val snap = memory.snapshot()
-                    val fit = RamFit.assess(size, contextTokens, snap.totalBytes, snap.availableBytes, gguf?.kvBytesPerToken())
-                    if (fit.verdict == RamFitVerdict.TOO_BIG) {
-                        return LlmResponse.Error(LlmError.ModelUnavailable(fit.reason))
-                    }
-                }
                 when (val check = repository.verify(modelId)) {
                     is ModelCheck.Missing -> return LlmResponse.Error(
                         LlmError.ModelUnavailable(
@@ -118,14 +113,81 @@ class LocalLlmProvider(
                     )
                     is ModelCheck.Verified -> {
                         if (cancelled()) return LlmResponse.Text("")
+                        val actualBytes = java.io.File(check.path).length().coerceAtLeast(0)
+                        val decision = admission?.let { policy ->
+                            runCatching {
+                                policy.decide(modelId, size ?: actualBytes, GgufQuant.fromFileName(meta.fileName), gguf, contextTokens)
+                            }.getOrElse { ModelLoadDecision.Refused("Memory admission failed: ${it.message ?: "unknown error"}") }
+                        } ?: ModelLoadDecision.Unavailable
+
+                        var approved = false
+                        var contextForLoad = contextTokens
+                        when (decision) {
+                            is ModelLoadDecision.Refused -> return LlmResponse.Error(LlmError.ModelUnavailable(decision.reason))
+                            is ModelLoadDecision.Accepted -> {
+                                approved = true
+                                if (decision.contextTokens !in 1..contextTokens) {
+                                    reportFailed("CANCELLED", "Memory governor returned an invalid context window")
+                                    return LlmResponse.Error(LlmError.ModelUnavailable("Invalid memory-governor context decision"))
+                                }
+                                contextForLoad = decision.contextTokens
+                                if (contextForLoad != contextTokens) {
+                                    val smallerReply = ContextFit.replyBudget(
+                                        contextForLoad,
+                                        request.maxOutputTokens ?: config.maxOutputTokens ?: DEFAULT_MAX_TOKENS,
+                                    )
+                                    val smallerPrompt = ContextFit.fit(
+                                        systemPrompt,
+                                        history,
+                                        ContextFit.promptBudget(contextForLoad, smallerReply),
+                                    )
+                                    if (!smallerPrompt.fits) {
+                                        reportFailed("CANCELLED", "Latest message will not fit the granted context window")
+                                        return LlmResponse.Error(
+                                            LlmError.ModelUnavailable(
+                                                "The model's safe context was reduced to $contextForLoad tokens; shorten the message.",
+                                            ),
+                                        )
+                                    }
+                                    maxTokens = smallerReply
+                                    prompt = smallerPrompt
+                                }
+                            }
+                            ModelLoadDecision.Unavailable -> Unit
+                        }
+
+                        if (memory != null && size != null) {
+                            val snap = memory.snapshot()
+                            val fit = RamFit.assess(size, contextForLoad, snap.totalBytes, snap.availableBytes, gguf?.kvBytesPerToken())
+                            if (fit.verdict == RamFitVerdict.TOO_BIG) {
+                                if (approved) reportFailed("CANCELLED", "Stock memory safety check refused the load")
+                                return LlmResponse.Error(LlmError.ModelUnavailable(fit.reason))
+                            }
+                        }
+                        if (cancelled()) {
+                            if (approved) reportFailed("CANCELLED", "Owner cancelled before model load")
+                            return LlmResponse.Text("")
+                        }
+                        val loadStarted = System.currentTimeMillis()
                         try {
-                            backend.load(check.path, contextTokens)
+                            backend.load(check.path, contextForLoad)
                         } catch (e: InferenceException) {
+                            if (approved) reportFailed("ALLOC_FAILED", e.message ?: "model load failed")
                             return LlmResponse.Error(LlmError.ModelUnavailable(loadFailure(meta, gguf, e)))
+                        }
+                        loaded = true
+                        reportedAdmission = approved
+                        if (approved) {
+                            runCatching {
+                                admission?.onLoaded(
+                                    modelId,
+                                    size ?: actualBytes,
+                                    System.currentTimeMillis() - loadStarted,
+                                )
+                            }
                         }
                     }
                 }
-                loaded = true
             }
             val sb = StringBuilder()
             // With tools offered, text is held back until the reply can no longer be a tool call, so a call is never shown as text.
@@ -180,9 +242,17 @@ class LocalLlmProvider(
     /** Releases the native context; the next call reloads (and re-verifies) the model. */
     @Synchronized
     fun close() {
-        if (loaded) backend.unload()
+        if (loaded) {
+            backend.unload()
+            if (reportedAdmission) runCatching { admission?.onUnloaded(modelId) }
+        }
         loaded = false
+        reportedAdmission = false
         inspected = null
+    }
+
+    private fun reportFailed(outcome: String, detail: String) {
+        runCatching { admission?.onLoadFailed(modelId, outcome, detail.take(256)) }
     }
 
     private fun inspect(): GgufMetadata? {
@@ -228,6 +298,7 @@ class LocalLlmProvider(
 class LocalProviderPool(
     private val repository: ModelRepository,
     private val memory: DeviceMemory? = null,
+    private val admission: ModelLoadAdmission? = null,
     private val backendFactory: () -> InferenceBackend,
 ) {
     private val providers = LinkedHashMap<String, LocalLlmProvider>()
@@ -236,7 +307,7 @@ class LocalProviderPool(
     @Synchronized
     fun provider(modelId: String): LocalLlmProvider {
         providers.filterKeys { it != modelId }.values.forEach { it.close() }
-        return providers.getOrPut(modelId) { LocalLlmProvider(modelId, repository, backendFactory(), memory = memory) }
+        return providers.getOrPut(modelId) { LocalLlmProvider(modelId, repository, backendFactory(), memory = memory, admission = admission) }
     }
 
     /** Unloads [modelId] if it is loaded, e.g. before its file is deleted. */
