@@ -285,11 +285,13 @@ class DraftsTest {
                     20_004L -> listOf(msg(2, 20_002), msg(3, 20_003)) to 20_002L
                     else -> listOf(msg(1, 9_000)) to null
                 }
-                return ArchiveAnswer.Ok(buildJsonObject {
-                    put("messages", JsonArray(rows))
-                    put("has_more", next != null)
-                    next?.let { put("next_before_ts", it) }
-                })
+                return ArchiveAnswer.Ok(
+                    buildJsonObject {
+                        put("messages", JsonArray(rows))
+                        put("has_more", next != null)
+                        next?.let { put("next_before_ts", it) }
+                    },
+                )
             }
         }
         val processed = CopyOnWriteArrayList<String>()
@@ -312,11 +314,13 @@ class DraftsTest {
         val source = object : ArchiveChannel {
             override fun call(operation: String, params: JsonObject): ArchiveAnswer {
                 if (operation == ArchiveWire.LIST) return archive.call(operation, params)
-                return ArchiveAnswer.Ok(buildJsonObject {
-                    put("messages", JsonArray(listOf(msg(2, 20_000))))
-                    put("has_more", true)
-                    put("next_before_ts", 20_001L)
-                })
+                return ArchiveAnswer.Ok(
+                    buildJsonObject {
+                        put("messages", JsonArray(listOf(msg(2, 20_000))))
+                        put("has_more", true)
+                        put("next_before_ts", 20_001L)
+                    },
+                )
             }
         }
         val orch = ConversationOrchestrator(pool, 1, { error("Incomplete scan must not generate drafts") }, { _, _ -> })
