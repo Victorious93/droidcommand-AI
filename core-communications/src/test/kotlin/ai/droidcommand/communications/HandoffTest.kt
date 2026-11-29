@@ -41,6 +41,18 @@ class HandoffTest {
         assertEquals(HandoffWire.FROM_ARCHIVE, handoff.calls.single().first)
     }
 
+    @Test fun `missing or terminal handoff states never claim a draft is queued`() {
+        for (state in listOf(null, "submitted", "declined", "failed", "unknown", "unexpected")) {
+            handoff.answer = { _, _ -> if (state == null) ok() else ok("state" to state) }
+            val j = json(backend.call("communications.send_sms", mapOf("conversation" to uid, "body" to "hi"), ctx()))
+            assertEquals("false", j["queued_for_owner"]!!.jsonPrimitive.content)
+            assertEquals("false", j["awaiting_owner"]!!.jsonPrimitive.content)
+            assertEquals("false", j["sent"]!!.jsonPrimitive.content)
+            assertFalse(j["note"]!!.jsonPrimitive.content.contains("Waiting for the owner"))
+            if (state == null) assertEquals("unknown", j["state"]!!.jsonPrimitive.content)
+        }
+    }
+
     @Test fun `a phone number is refused and never reaches VictorSMS`() {
         val r = backend.call("communications.send_sms", mapOf("to" to "+15551230001", "body" to "hi"), ctx())
         assertTrue(r is BackendResult.Refused && r.code == "send_by_conversation")
