@@ -89,7 +89,9 @@ class SharedFolderBackend(
             val child = ContentRefs.parse(entry.ref) ?: return@mapNotNull null
             if (child.treeId != tree.treeId || child.docId == null || child.docId == tree.treeId ||
                 !ContentRefs.within(child, tree, subfolders = false)
-            ) return@mapNotNull null
+            ) {
+                return@mapNotNull null
+            }
             if (!allowed(child.canonical)) return@mapNotNull null
             buildJsonObject {
                 put("ref", child.canonical)
