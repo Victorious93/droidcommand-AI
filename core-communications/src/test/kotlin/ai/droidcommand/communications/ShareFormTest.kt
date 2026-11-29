@@ -88,4 +88,18 @@ class ShareFormTest {
         assertTrue(build(form.copy(ops = setOf(FileOp.MODIFY))).isFailure)
         assertTrue(build(form.copy(path = "$a\ninvalid")).isFailure)
     }
+
+    @Test fun `verified recipient is pinned at grant creation`() {
+        val recipient = "+15551230001"
+        val g = build(base.copy(verifiedRecipient = recipient, requireApproval = false)).getOrThrow()
+        assertEquals(setOf(recipient), g.allowedRecipients)
+        val e = FileShareEngine()
+        e.grant(g).getOrThrow()
+        val file = "/sdcard/DCIM/Cats/a.jpg"
+        val request = ShareRequest(ShareSubject("conv-A", contact = recipient), FileOp.SEND, file, recipient)
+        assertIs<ShareDecision.Allow>(e.decide(request))
+        val changed = "+15551230002"
+        assertIs<ShareDecision.Deny>(e.decide(request.copy(subject = request.subject.copy(contact = changed), recipient = changed)))
+        assertTrue(build(base.copy(verifiedRecipient = recipient, recipients = changed)).isFailure)
+    }
 }
