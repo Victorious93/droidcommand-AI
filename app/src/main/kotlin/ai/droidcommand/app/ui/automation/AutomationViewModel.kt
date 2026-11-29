@@ -6,6 +6,11 @@ import ai.droidcommand.app.automation.AutomationKey
 import ai.droidcommand.app.automation.AutomationKeyRegistry
 import ai.droidcommand.app.automation.AutomationRunResult
 import ai.droidcommand.app.automation.AutomationRunner
+import ai.droidcommand.app.automation.VictorTaskerTaskerSettings
+import ai.droidcommand.app.automation.VictorTaskerWorkflow
+import ai.droidcommand.app.automation.VictorTaskerWorkflowCodec
+import ai.droidcommand.app.automation.VictorTaskerWorkflowRegistry
+import ai.droidcommand.app.automation.VictorTaskerWorkflowRunner
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.llm.factory.AiSlashCommands
 import android.content.Context
@@ -27,6 +32,9 @@ import javax.inject.Inject
 
 data class AutomationUiState(
     val keys: List<AutomationKey> = emptyList(),
+    val workflows: List<VictorTaskerWorkflow> = emptyList(),
+    val taskerRequestsEnabled: Boolean = false,
+    val pendingTaskerWorkflowId: String? = null,
     val allowedExecutables: Set<String> = emptySet(),
     /** True from the moment a run starts until it finishes, including while the approval dialog is open. */
     val running: Boolean = false,
@@ -46,19 +54,33 @@ class AutomationViewModel @Inject constructor(
     toolRunner: ToolRunner,
     private val advanced: AdvancedPrefs,
 ) : ViewModel() {
+    private val appContext = context.applicationContext
     private val registry = AutomationKeyRegistry(File(context.filesDir, "automation"))
     private val keyRunner = AutomationRunner(toolRunner) { advanced.shellAllowlist() }
+    private val workflowRegistry = VictorTaskerWorkflowRegistry(File(context.filesDir, "automation"))
+    private val workflowRunner = VictorTaskerWorkflowRunner(keyRunner)
 
     // Saves take turns, so two quick edits cannot each write over the other's list.
     private val storage = Mutex()
 
-    private val mutableState = MutableStateFlow(AutomationUiState(allowedExecutables = advanced.shellAllowlist()))
+    private val mutableState = MutableStateFlow(
+        AutomationUiState(
+            allowedExecutables = advanced.shellAllowlist(),
+            taskerRequestsEnabled = VictorTaskerTaskerSettings.isEnabled(appContext),
+            pendingTaskerWorkflowId = VictorTaskerTaskerSettings.pendingRequest(appContext),
+        ),
+    )
     val state: StateFlow<AutomationUiState> = mutableState.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val keys = storage.withLock { runCatching { registry.load() }.getOrDefault(emptyList()) }
-            mutableState.update { it.copy(keys = keys) }
+            val (keys, flows) = storage.withLock {
+                Pair(
+                    runCatching { registry.load() }.getOrDefault(emptyList()),
+                    runCatching { workflowRegistry.load() }.getOrDefault(emptyList()),
+                )
+            }
+            mutableState.update { it.copy(keys = keys, workflows = flows) }
         }
     }
 
@@ -80,6 +102,91 @@ class AutomationViewModel @Inject constructor(
         val key = AutomationKey(UUID.randomUUID().toString(), cleanLabel, action)
         viewModelScope.launch(Dispatchers.IO) {
             storage.withLock { persist(mutableState.value.keys + key, message = "Saved '${key.label}'.") }
+        }
+    }
+
+    /**
+     * External Tasker requests are off by default. The plugin receiver stores a
+     * pending request and can only post a notification; it never executes code.
+     */
+    fun setTaskerRequestsEnabled(enabled: Boolean) {
+        VictorTaskerTaskerSettings.setEnabled(appContext, enabled)
+        if (!enabled) VictorTaskerTaskerSettings.clearPending(appContext)
+        mutableState.update {
+            it.copy(taskerRequestsEnabled = enabled, pendingTaskerWorkflowId = if (enabled) it.pendingTaskerWorkflowId else null)
+        }
+    }
+
+    fun refreshTaskerRequest() {
+        mutableState.update {
+            it.copy(pendingTaskerWorkflowId = VictorTaskerTaskerSettings.pendingRequest(appContext))
+        }
+    }
+
+    fun dismissTaskerRequest() {
+        VictorTaskerTaskerSettings.clearPending(appContext)
+        mutableState.update { it.copy(pendingTaskerWorkflowId = null) }
+    }
+
+    fun runPendingTaskerWorkflow() {
+        val current = mutableState.value
+        if (current.running) return
+        val id = current.pendingTaskerWorkflowId ?: return
+        if (current.workflows.none { it.id == id }) {
+            dismissTaskerRequest()
+            return refuse("Requested workflow no longer exists.")
+        }
+        dismissTaskerRequest()
+        runWorkflow(id)
+    }
+
+    /** A workflow references existing keys; deleting a key safely invalidates its dependent workflows. */
+    fun addWorkflow(label: String, stepIds: List<String>) {
+        val cleanLabel = label.trim()
+        val workflow = VictorTaskerWorkflow(UUID.randomUUID().toString(), cleanLabel, stepIds.toList())
+        if (!VictorTaskerWorkflowCodec.valid(workflow)) {
+            return refuse("Enter a workflow name and 1–32 steps.")
+        }
+        if (stepIds.any { id -> mutableState.value.keys.none { it.id == id } }) {
+            return refuse("At least one selected automation key is no longer available.")
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            storage.withLock { persistWorkflows(mutableState.value.workflows + workflow, "Saved workflow '" + cleanLabel + "'.") }
+        }
+    }
+
+    fun deleteWorkflow(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            storage.withLock { persistWorkflows(mutableState.value.workflows.filterNot { it.id == id }, "Removed workflow.") }
+        }
+    }
+
+    fun runWorkflow(id: String) {
+        val current = mutableState.value
+        if (current.running) return
+        val workflow = current.workflows.firstOrNull { it.id == id } ?: return
+        mutableState.update { it.copy(running = true, message = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching { workflowRunner.run(workflow, current.keys) }
+                .getOrElse { AutomationRunResult(false, it.message ?: "Workflow failed.") }
+            mutableState.update {
+                it.copy(
+                    running = false,
+                    lastRunLabel = workflow.label,
+                    lastRun = result.copy(text = result.text.take(MAX_RESULT_CHARS)),
+                )
+            }
+        }
+    }
+
+    private fun persistWorkflows(workflows: List<VictorTaskerWorkflow>, message: String) {
+        val saved = runCatching { workflowRegistry.save(workflows) }.isSuccess
+        mutableState.update {
+            if (saved) {
+                it.copy(workflows = workflows, message = message)
+            } else {
+                it.copy(message = "The workflows could not be saved.")
+            }
         }
     }
 

@@ -38,7 +38,7 @@ import ai.droidcommand.app.ui.tools.setoolkit.SetToolScreen
 import ai.droidcommand.app.ui.update.ApkDownloadBar
 import ai.droidcommand.app.ui.update.rememberInstalledVersionLabel
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -49,12 +49,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -69,6 +71,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -112,6 +115,7 @@ object Routes {
     const val N8N = "advanced/n8n"
     const val SYSTEM_TOOLBOX = "advanced/toolbox"
     const val SYSTEM_SETTINGS = "advanced/system-settings"
+    const val COMMUNICATIONS = "advanced/communications"
     const val NOTES_STUDIO = "advanced/notes-studio"
     const val BOT_MAKER = "advanced/bot-maker"
     const val SKILL_FILES = "advanced/skill-files"
@@ -123,7 +127,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 /**
  * App shell. Five tabs: Fleet, AI Chat, Models, Settings, Advanced.
  * First-run setup covers the whole window until it is finished or skipped.
- * The top bar is the APK download chip plus this install's version.
+ * The top bar provides history-based Back navigation and the APK download chip.
  * Pilot, plans, memory, logs, and extra tools live on Advanced.
  */
 @Composable
@@ -146,12 +150,23 @@ fun DroidCommandNavHost(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 ),
             ) {
+                IconButton(
+                    enabled = backStack != null && navController.previousBackStackEntry != null,
+                    onClick = {
+                        if (navController.previousBackStackEntry != null) navController.popBackStack()
+                    },
+                    modifier = Modifier.testTag("nav_back"),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
                 ApkDownloadBar(
+                    modifier = Modifier.weight(1f),
                     versionLabel = versionLabel,
                     onCopied = { scope.launch { snackbar.showSnackbar("Link copied") } },
                 )
@@ -171,6 +186,7 @@ fun DroidCommandNavHost(
                 QuickAction.CHAT -> navController.navigate(Routes.CHAT) { launchSingleTop = true }
                 QuickAction.TOOLBOX -> navController.navigate(Routes.SYSTEM_TOOLBOX) { launchSingleTop = true }
                 QuickAction.NOTES -> navController.navigate(Routes.NOTES) { launchSingleTop = true }
+                QuickAction.AUTOMATION -> navController.navigate(Routes.AUTOMATION) { launchSingleTop = true }
                 null -> Unit
             }
         }
@@ -227,16 +243,19 @@ fun DroidCommandNavHost(
                     onOpenN8n = { navController.navigate(Routes.N8N) },
                     onOpenToolbox = { navController.navigate(Routes.SYSTEM_TOOLBOX) },
                     onOpenSystemSettings = { navController.navigate(Routes.SYSTEM_SETTINGS) },
+                    onOpenCommunications = { navController.navigate(Routes.COMMUNICATIONS) },
                     onOpenStudio = { navController.navigate(Routes.NOTES_STUDIO) },
                     onOpenBotMaker = { navController.navigate(Routes.BOT_MAKER) },
                     onOpenSkillFiles = { navController.navigate(Routes.SKILL_FILES) },
                     onOpenStatus = { navController.navigate(Routes.STATUS_BACKUP) },
+                    onOpenFleet = { navController.navigate(Routes.FLEET) { launchSingleTop = true } },
                     onCopiedLink = { scope.launch { snackbar.showSnackbar("Link copied") } },
                 )
             }
             composable(Routes.N8N) { N8nScreen() }
             composable(Routes.SYSTEM_TOOLBOX) { SystemToolboxScreen() }
             composable(Routes.SYSTEM_SETTINGS) { SystemSettingsScreen() }
+            composable(Routes.COMMUNICATIONS) { ai.droidcommand.app.ui.communications.CommunicationsScreen() }
             composable(Routes.NOTES_STUDIO) { NotesStudioScreen() }
             composable(Routes.BOT_MAKER) {
                 BotMakerScreen(onRunInChat = {
@@ -352,6 +371,7 @@ private val advancedChildRoutes = setOf(
     Routes.N8N,
     Routes.SYSTEM_TOOLBOX,
     Routes.SYSTEM_SETTINGS,
+    Routes.COMMUNICATIONS,
     Routes.NOTES_STUDIO,
     Routes.BOT_MAKER,
     Routes.SKILL_FILES,

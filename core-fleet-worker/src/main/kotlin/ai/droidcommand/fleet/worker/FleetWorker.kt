@@ -127,6 +127,10 @@ class FleetWorker(
     private val onRevoked: () -> Unit = {},
     private val batch: BatchApprovals? = null,
     private val onJobEvent: (FleetJobEvent) -> Unit = {},
+    /** Protocol 1.1 terminal / draft handler. Null = this build does not offer those features (it then reports none of them). */
+    liveFactory: ((sendStatus: (String, JsonObject) -> Unit, relay: TerminalRelay) -> LiveFeatures)? = null,
+    /** Optional read-only VictoriousOS resources. Default OFF; no binder or network access is performed by this module. */
+    private val vosResources: () -> JsonObject? = { null },
 ) {
     private val ops = operations.associateBy { it.op }
     private val running = ConcurrentHashMap<String, RunningInfo>()
@@ -134,6 +138,17 @@ class FleetWorker(
     private val currentJob = ThreadLocal<RunningInfo?>()
 
     @Volatile private var helloSent = false
+
+    // Live (non-durable) status messages for terminals/drafts. Held in memory, retried only until acknowledged or 60 s old; never persisted,
+    // so a restart can never revive an approval or a session.
+    private val liveOutbound = java.util.ArrayList<Pair<Long, JsonObject>>()
+    private val live: LiveFeatures? = liveFactory?.invoke(
+        { type, payload ->
+            val dev = store.load().deviceId
+            if (dev != null) synchronized(liveOutbound) { liveOutbound += clock() + 60_000 to env(dev, type, payload) }
+        },
+        TerminalRelay { sid, body -> transport.terminalExchange(store.load().credential ?: throw FleetTransportException(401, "unauthorized", "not paired"), sid, body) },
+    )
 
     @Volatile var enabled = true
         private set
@@ -185,6 +200,7 @@ class FleetWorker(
     fun setEnabled(on: Boolean) {
         enabled = on
         if (!on) {
+            live?.shutdown("worker access disabled by the owner")
             batch?.revokeAll("fleet worker switched off by the owner")
             cancelAll("worker access disabled by the owner")
         }
@@ -198,6 +214,7 @@ class FleetWorker(
 
     /** Local, owner-initiated forget (the coordinator copy is revoked from VictorLinux). Credentials are wiped. */
     fun unpair() {
+        live?.shutdown("unpaired by the owner")
         batch?.revokeAll("unpaired from the coordinator by the owner")
         cancelAll("unpaired by the owner")
         store.save(WorkerPersisted(seenInbound = emptyList()))
@@ -225,7 +242,11 @@ class FleetWorker(
             out += heartbeat(dev)
         }
         val pending = synchronized(outboundLock) { store.load().pendingOutbound.map { FleetProtocol.json.parseToJsonElement(it) as JsonObject } }
-        val batch = (out + pending).take(FleetProtocol.MAX_BATCH)
+        val liveMsgs = synchronized(liveOutbound) {
+            liveOutbound.removeAll { it.first < now }
+            liveOutbound.map { it.second }
+        }
+        val batch = (out + pending + liveMsgs).take(FleetProtocol.MAX_BATCH)
         val acks = synchronized(pendingAcks) { pendingAcks.toList() }
         val wait = if (running.isEmpty() && pending.isEmpty()) config.longPollSeconds else config.activePollSeconds
         val resp = try {
@@ -249,6 +270,7 @@ class FleetWorker(
         if (out.isNotEmpty() && out.first()["type"].toString().contains("hello")) helloSent = true
         if (out.isNotEmpty()) lastHeartbeat = now
         reconcileOutbound(batch, resp["results"] as? JsonArray)
+        reconcileLive(liveMsgs, resp["results"] as? JsonArray)
         val inbound = (resp["messages"] as? JsonArray) ?: JsonArray(emptyList())
         for (m in inbound) handleInbound(m as JsonObject)
         return StepResult.Ok(inbound.size)
@@ -275,6 +297,7 @@ class FleetWorker(
     }
 
     private fun handleRevoked() {
+        live?.shutdown("device revoked by the coordinator") // a revoked phone ends any live shell at once
         batch?.revokeAll("this phone was revoked by the coordinator")
         cancelAll("device revoked by the coordinator")
         store.save(WorkerPersisted(revoked = true))
@@ -286,7 +309,19 @@ class FleetWorker(
         val rep = probe.probe()
         val caps = if (st.paused || !enabled) rep.copy(operations = rep.operations.mapValues { it.value.copy(available = false, reason = "worker paused/disabled by owner") }) else rep
         val body = buildJsonObject {
-            put("capabilities", caps.toJson())
+            val capabilities = caps.toJson()
+            val resourceReport = runCatching { vosResources() }.getOrNull()
+            put(
+                "capabilities",
+                if (resourceReport == null) {
+                    capabilities
+                } else {
+                    buildJsonObject {
+                        capabilities.forEach { (name, value) -> put(name, value) }
+                        put("vos_resources", resourceReport)
+                    }
+                },
+            )
             put("app_version", config.appVersion)
             put(
                 "running",
@@ -305,7 +340,13 @@ class FleetWorker(
         return env(dev, "hello", body)
     }
 
-    private fun heartbeat(dev: String): JsonObject = env(dev, "heartbeat", buildJsonObject { put("device_state", probe.probe().deviceJson()) })
+    private fun heartbeat(dev: String): JsonObject = env(
+        dev, "heartbeat",
+        buildJsonObject {
+            put("device_state", probe.probe().deviceJson())
+            runCatching { vosResources() }.getOrNull()?.let { put("vos_resources", it) }
+        },
+    )
 
     private fun env(dev: String, type: String, payload: JsonObject): JsonObject {
         FleetProtocol.validateWorkerPayload(type, payload)
@@ -361,6 +402,12 @@ class FleetWorker(
         }
     }
 
+    private fun reconcileLive(sent: List<JsonObject>, results: JsonArray?) {
+        val ids = results?.mapNotNull { it as? JsonObject }?.filter { (it["ok"] as? JsonPrimitive)?.contentOrNull == "true" || it["error"] != null }
+            ?.mapNotNull { (it["msg_id"] as? JsonPrimitive)?.contentOrNull }?.toSet() ?: return
+        synchronized(liveOutbound) { liveOutbound.removeAll { (it.second["msg_id"] as JsonPrimitive).content in ids } }
+    }
+
     // -------------------------------------------------------------- inbound
     private fun handleInbound(m: JsonObject) {
         val id = (m["msg_id"] as? JsonPrimitive)?.contentOrNull ?: return
@@ -380,6 +427,7 @@ class FleetWorker(
             "assignment" -> onAssignment(p)
             "cancel" -> onCancel(p)
             "revoke" -> handleRevoked()
+            "terminal_open", "terminal_close", "draft_deliver", "mic_offer" -> live?.onInbound((m["type"] as JsonPrimitive).content, p)
             "node_message" -> runCatching { onNodeMessage((p["from_device"] as JsonPrimitive).content, (p["topic"] as JsonPrimitive).content, p["body"] as JsonObject) }
         }
     }

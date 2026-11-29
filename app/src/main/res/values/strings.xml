@@ -7,4 +7,5 @@
     <string name="shortcut_chat">Chat</string>
     <string name="shortcut_toolbox">Toolbox</string>
     <string name="shortcut_notes">Notes</string>
+    <string name="shortcut_automation">VictorTasker</string>
 </resources>
