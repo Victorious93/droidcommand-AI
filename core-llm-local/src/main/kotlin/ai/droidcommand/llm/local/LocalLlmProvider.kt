@@ -96,6 +96,16 @@ class LocalLlmProvider(
         try {
             if (!loaded) {
                 val size = meta.sizeBytes
+                // Preserve the pre-existing stock-Android RAM rejection order. With an
+                // active OS governor, let it propose a smaller context first; RamFit
+                // still checks the final approved context before native allocation.
+                if (admission == null && memory != null && size != null) {
+                    val snap = memory.snapshot()
+                    val fit = RamFit.assess(size, contextTokens, snap.totalBytes, snap.availableBytes, gguf?.kvBytesPerToken())
+                    if (fit.verdict == RamFitVerdict.TOO_BIG) {
+                        return LlmResponse.Error(LlmError.ModelUnavailable(fit.reason))
+                    }
+                }
                 when (val check = repository.verify(modelId)) {
                     is ModelCheck.Missing -> return LlmResponse.Error(
                         LlmError.ModelUnavailable(
@@ -306,6 +316,11 @@ class LocalProviderPool(
     private val admission: ModelLoadAdmission? = null,
     private val backendFactory: () -> InferenceBackend,
 ) {
+    // Legacy positional call sites (repository, memory, factory) predate
+    // the optional OS-governor parameter. Keep their exact constructor valid.
+    constructor(repository: ModelRepository, memory: DeviceMemory?, backendFactory: () -> InferenceBackend) :
+        this(repository, memory, null, backendFactory)
+
     private val providers = LinkedHashMap<String, LocalLlmProvider>()
 
     /** The provider for [modelId], created on first use. Throws what [backendFactory] throws (e.g. no native library). */
