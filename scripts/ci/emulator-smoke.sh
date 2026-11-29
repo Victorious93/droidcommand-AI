@@ -32,6 +32,7 @@ REQUIRED=(
   "ai.droidcommand.app.StartupResilienceTest#survivesCorruptPersistedState"
   "ai.droidcommand.app.StartupResilienceTest#survivesRecreationAndBackgroundResume"
   "ai.droidcommand.app.StartupResilienceTest#everyPrimaryTabOpensAndStaysUsable"
+  "ai.droidcommand.app.StartupResilienceTest#inAppBackReturnsToPreviousScreenWithoutExitingAtRoot"
   "ai.droidcommand.app.StartupResilienceTest#noTrustHintCoversTheTabBarWithoutVictorLaunch"
   "ai.droidcommand.app.StartupResilienceTest#repeatedActivityLaunchesStayAlive"
 )
