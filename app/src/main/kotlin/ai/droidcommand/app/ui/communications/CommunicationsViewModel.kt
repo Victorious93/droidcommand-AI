@@ -8,6 +8,7 @@ import ai.droidcommand.communications.CommsAdmin
 import ai.droidcommand.communications.CommsBroker
 import ai.droidcommand.communications.CommsGrant
 import ai.droidcommand.communications.CommsPermission
+import ai.droidcommand.communications.ConversationQueueStatus
 import ai.droidcommand.communications.CommunicationsAgentTools
 import ai.droidcommand.communications.Draft
 import ai.droidcommand.communications.ExpansionRequest
@@ -42,6 +43,7 @@ data class CommunicationsUi(
     val fileHistory: List<AccessRecord> = emptyList(),
     val drafts: List<Draft> = emptyList(),
     val draftsOn: Set<String> = emptySet(),
+    val conversationQueues: List<ConversationQueueStatus> = emptyList(),
     val autoCheck: Boolean = false,
     val sharedConversations: List<Pair<String, String>> = emptyList(),
     val stopped: Boolean = false,
@@ -67,10 +69,20 @@ class CommunicationsViewModel @Inject constructor(
     private val mutable = MutableStateFlow(read(null))
     val ui: StateFlow<CommunicationsUi> = mutable.asStateFlow()
     private val mutableReviewing = MutableStateFlow(false)
+    private val mutableChecking = MutableStateFlow(false)
+    val checking: StateFlow<Boolean> = mutableChecking.asStateFlow()
     val reviewing: StateFlow<Boolean> = mutableReviewing.asStateFlow()
 
     fun refresh() {
-        mutable.value = read(null)
+        mutable.value = read(null).copy(sharedConversations = mutable.value.sharedConversations)
+    }
+
+    /** Refresh only local counters and review drafts; no archive polling or inference is triggered. */
+    fun refreshQueueStatus() {
+        val queues = drafts.queueStatus()
+        val entries = drafts.inbox.drafts().filter { it.state != "dismissed" }.asReversed()
+        val enabled = drafts.inbox.enabledAt().keys
+        mutable.update { it.copy(conversationQueues = queues, drafts = entries, draftsOn = enabled) }
     }
 
     fun approve(id: String) {
@@ -120,14 +132,24 @@ class CommunicationsViewModel @Inject constructor(
     }
 
     fun checkNow() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val r = drafts.checkNow()
-            val msg = when {
-                r.stopped -> "Emergency stop is on, so nothing was checked."
-                r.unavailable != null -> "Could not check: ${r.unavailable}"
-                else -> "Checked. ${r.submitted} new message(s) sent for drafting; drafts appear as the model finishes, so press Check now again to refresh." + (if (r.problems.isNotEmpty()) " " + r.problems.first() else "")
+        if (!mutableChecking.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { drafts.checkNow() }
+                val msg = when {
+                    r.stopped -> "Emergency stop is on, so nothing was checked."
+                    r.unavailable != null -> "Could not check: ${r.unavailable}"
+                    else -> "Checked. ${r.submitted} new message(s) queued for drafting; drafts appear as the model finishes." + (if (r.problems.isNotEmpty()) " " + r.problems.first() else "")
+                }
+                mutable.update { it.copy(message = msg) }
+                refreshQueueStatus()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutable.update { it.copy(message = "Could not check conversations. Try again.") }
+            } finally {
+                mutableChecking.value = false
             }
-            mutable.value = read(msg).copy(sharedConversations = mutable.value.sharedConversations)
         }
     }
 
@@ -215,7 +237,8 @@ class CommunicationsViewModel @Inject constructor(
             shares = shares.grants().filter { !it.revoked },
             fileRequests = shares.pendingRequests(),
             fileHistory = shares.history().takeLast(30).reversed(),
-            drafts = drafts.inbox.drafts().filter { it.state != "dismissed" }.takeLast(30).reversed(),
+            drafts = drafts.inbox.drafts().filter { it.state != "dismissed" }.asReversed(),
+            conversationQueues = drafts.queueStatus(),
             draftsOn = drafts.inbox.enabledAt().keys,
             autoCheck = scheduler.isOn(),
             stopped = admin.killEngaged,

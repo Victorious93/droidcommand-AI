@@ -36,6 +36,9 @@ class DraftRuntime(
         }.getOrDefault(emptyList())
     }
 
+    /** Local counters, without copying message content or making a remote request. */
+    fun queueStatus() = orchestrator.queueStatus()
+
     /** Blocking: call off the main thread. Returns as soon as messages are queued; drafts finish on their own threads. */
     fun checkNow(): PollReport = poller.poll()
 
