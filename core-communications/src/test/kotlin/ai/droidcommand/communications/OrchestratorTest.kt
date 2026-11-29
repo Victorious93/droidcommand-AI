@@ -283,4 +283,34 @@ class OrchestratorTest {
             pool.shutdownNow()
         }
     }
+
+    @Test fun `queue status distinguishes active work from queued and paused conversations`() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val o = ConversationOrchestrator(pool, 1, {
+            started.countDown()
+            release.await()
+            TurnResult(null)
+        }, { _, _ -> })
+        try {
+            assertEquals(Submit.ACCEPTED, o.submit(InboundMessage("active", "1", "private content", 1)))
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            assertEquals(Submit.ACCEPTED, o.submit(InboundMessage("active", "2", "more content", 2)))
+            assertEquals(Submit.ACCEPTED, o.submit(InboundMessage("waiting", "1", "another secret", 1)))
+            o.pause("paused")
+            val status = o.queueStatus().associateBy { it.conversation }
+            assertEquals(ConversationQueueStatus("active", 1, true, false), status["active"])
+            assertEquals(ConversationQueueStatus("waiting", 1, false, false), status["waiting"])
+            assertEquals(ConversationQueueStatus("paused", 0, false, true), status["paused"])
+            assertTrue(!status.toString().contains("private content"))
+            release.countDown()
+            assertTrue(o.awaitProcessed(3, 5_000))
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertTrue(o.queueStatus().all { !it.processing && it.queued == 0 })
+    }
 }
