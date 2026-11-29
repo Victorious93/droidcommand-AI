@@ -47,8 +47,8 @@ class CommunicationsAgentTools(
 
     init {
         val caps = offered.map { id -> requireNotNull(CommsCatalog.get(id)) { "Unknown capability $id" } }
-        val unsafe = caps.filter { it.risk != CommsRisk.READ && it.risk != CommsRisk.DRAFT }
-        require(unsafe.isEmpty()) { "The agent switch offers reads and drafts only, not ${unsafe.joinToString { it.id }}." }
+        val unsafe = caps.filter { (it.risk != CommsRisk.READ && it.risk != CommsRisk.DRAFT) || it.approval != Approval.NEVER }
+        require(unsafe.isEmpty()) { "The agent switch offers reads and drafts without per-call approval only, not ${unsafe.joinToString { it.id }}." }
         tools = caps.map { GatedCommunicationsTool(CommunicationsTool(it, broker), enabled) }
     }
 
@@ -94,6 +94,6 @@ class CommunicationsAgentTools(
     companion object {
         /** Capabilities the wired connectors can serve: VictorSMS's archive reads, plus the two the app itself answers with its model. */
         fun offeredByDefault(): Set<String> =
-            VictorSmsCommsBackend.SERVED_CAPABILITIES + CommsCatalog.ALL.filter { it.owner == Owner.DROIDCOMMAND }.map { it.id }
+            VictorSmsCommsBackend.SERVED_CAPABILITIES + setOf("communications.generate_reply", "communications.summarize_conversation")
     }
 }

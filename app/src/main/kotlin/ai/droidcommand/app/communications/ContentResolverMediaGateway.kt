@@ -5,6 +5,7 @@ import ai.droidcommand.communications.ContentRefs
 import ai.droidcommand.communications.MediaGateway
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import java.io.ByteArrayOutputStream
 
@@ -94,6 +95,45 @@ class ContentResolverMediaGateway(private val context: Context) : MediaGateway {
             } ?: return null
             if (bytes.isEmpty() || !hasPersistedRead(ref)) return null
             MediaGateway.Payload(name, mime, bytes)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override fun listChildren(treeRef: String, limit: Int): MediaGateway.Listing? {
+        if (limit !in 1..20) return null
+        val tree = ContentRefs.parse(treeRef) ?: return null
+        val id = tree.treeId ?: return null
+        if (tree.authority != "com.android.externalstorage.documents" || tree.docId != null || ContentRefs.isRoot(tree)) return null
+        return try {
+            if (!hasPersistedRead(tree)) return null
+            val uri = Uri.parse(tree.canonical)
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, id)
+            val columns = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+            )
+            val entries = mutableListOf<MediaGateway.Entry>()
+            var truncated = false
+            context.contentResolver.query(children, columns, null, null, null)?.use { cursor ->
+                var scanned = 0
+                while (cursor.moveToNext()) {
+                    if (++scanned > limit || entries.size >= limit) {
+                        truncated = true
+                        break
+                    }
+                    val childId = cursor.getString(0) ?: continue
+                    val child = ContentRefs.parse(DocumentsContract.buildDocumentUriUsingTree(uri, childId).toString()) ?: continue
+                    if (child.docId == id || child.treeId != id || !ContentRefs.within(child, tree, subfolders = false)) continue
+                    val mime = cursor.getString(2)
+                    val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                    entries.add(MediaGateway.Entry(child.canonical, cursor.getString(1).orEmpty(), mime, if (cursor.isNull(3)) null else cursor.getLong(3), directory))
+                }
+            } ?: return null
+            if (!hasPersistedRead(tree)) return null
+            MediaGateway.Listing(entries, truncated)
         } catch (_: Exception) {
             null
         }

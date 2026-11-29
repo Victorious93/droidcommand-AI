@@ -28,6 +28,7 @@ import ai.droidcommand.communications.ReceiptStore
 import ai.droidcommand.communications.ReplyModel
 import ai.droidcommand.communications.ReplyService
 import ai.droidcommand.communications.ReviewedMediaBackend
+import ai.droidcommand.communications.SharedFolderBackend
 import ai.droidcommand.communications.VictorSmsCommsBackend
 import ai.droidcommand.fleet.messenger.FleetMessengerController
 import ai.droidcommand.fleet.messenger.MutablePairedNodeStore
@@ -126,7 +127,12 @@ object CommunicationsModule {
     @Provides
     @Singleton
     fun provideCommsBackend(archive: ArchiveChannel, @Named("handoff") handoff: ArchiveChannel, shares: FileShareEngine, gateway: MediaGateway): CommsBackend =
-        ReviewedMediaBackend(CompositeBackend(mapOf(Owner.VICTORSMS to VictorSmsCommsBackend(archive, handoff = handoff))), handoff, shares, gateway)
+        SharedFolderBackend(
+            ReviewedMediaBackend(CompositeBackend(mapOf(Owner.VICTORSMS to VictorSmsCommsBackend(archive, handoff = handoff))), handoff, shares, gateway),
+            handoff,
+            shares,
+            gateway,
+        )
 
     /**
      * What the bots' text and respond capabilities go through: VictorSMS's conversation-addressed draft hand-off, so the owner
