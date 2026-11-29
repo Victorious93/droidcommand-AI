@@ -125,6 +125,9 @@ class FleetWorkerController @Inject constructor(
 
     private fun stopService() {
         context.stopService(Intent(context, FleetWorkerService::class.java))
+        // The FleetWorker already stopped its live terminal sessions before
+        // this is called. Release the AIDL binding to avoid leaking it.
+        shellBroker.disconnect()
         victoriousOs.unbind()
     }
 }
