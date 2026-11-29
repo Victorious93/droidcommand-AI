@@ -92,12 +92,18 @@ class CommunicationsViewModel @Inject constructor(
     }
 
     /** Owner action from the form. The grant is built and validated by [ShareForms]; a refusal is shown as-is. */
-    fun createShare(form: ShareForm) {
+    fun createShare(form: ShareForm): Boolean {
+        val choices = mutable.value.sharedConversations
+        if (choices.count { it.first == form.conversation } != 1) {
+            mutable.update { it.copy(message = "Choose an available shared VictorSMS conversation.") }
+            return false
+        }
         val now = System.currentTimeMillis()
-        val msg = ShareForms.build(form, now) { "s" + now + "-" + java.util.UUID.randomUUID().toString().take(6) }
+        val result = ShareForms.build(form, now) { "s" + now + "-" + java.util.UUID.randomUUID().toString() }
             .mapCatching { shares.grant(it).getOrThrow() }
-            .fold({ "Sharing set up. Everything else stays denied." }, { it.message ?: "Could not share." })
-        mutable.value = read(msg)
+        val msg = result.fold({ "Sharing set up. Everything else stays denied." }, { it.message ?: "Could not share." })
+        mutable.value = read(msg).copy(sharedConversations = choices)
+        return result.isSuccess
     }
 
     /** VictorSMS is reached over a bound service, so every call that touches it runs off the main thread. */
