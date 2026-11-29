@@ -104,8 +104,8 @@ class FleetWorkerTest {
         return SecureToolExecutor(reg, ToolExecutor(reg, sm, sleep = { }), sm, SecurityPolicyEnforcer(policy), prompt)
     }
 
-    private fun worker(runner: ToolRunner, ops: List<FleetOperation> = listOf(HashFilesOperation()), gate: ForegroundGate = SemaphoreForegroundGate(), cfg: WorkerConfig = WorkerConfig("Test phone", "test-1")) =
-        FleetWorker(SoftwareWorkerIdentity(), t, probe, runner, store, ops, tmp, cfg, clock = { now[0] }, executor = { it.run() }, gate = gate)
+    private fun worker(runner: ToolRunner, ops: List<FleetOperation> = listOf(HashFilesOperation()), gate: ForegroundGate = SemaphoreForegroundGate(), cfg: WorkerConfig = WorkerConfig("Test phone", "test-1"), vosResources: () -> JsonObject? = { null }) =
+        FleetWorker(SoftwareWorkerIdentity(), t, probe, runner, store, ops, tmp, cfg, clock = { now[0] }, executor = { it.run() }, gate = gate, vosResources = vosResources)
 
     private fun assignment(
         job: String = "plan-x.h", attempt: Int = 1, op: String = "hash_files", args: JsonObject = buildJsonObject { put("shard", "shard-0.tar") },
@@ -139,6 +139,40 @@ class FleetWorkerTest {
             put("sha256", sha)
             put("from_job", "plan-x.stage")
         } to tar
+    }
+
+    @Test fun `optional VictoriousOS resources are sent on hello and heartbeat only when provided`() {
+        val report = buildJsonObject {
+            put("schema", 1)
+            put("profile", "balanced")
+            put("ram_total_bytes", 8589934592L)
+            put("ram_available_bytes", 4294967296L)
+            put("ai_budget_bytes", 2147483648L)
+            put("thermal", "none")
+            put("inference_ready", true)
+        }
+        val w = worker(secureRunner(registry(HashFilesOperation())), vosResources = { report })
+        w.step()
+        val hello = t.last("hello")
+        val caps = hello["capabilities"] as JsonObject
+        assertEquals(report, caps["vos_resources"])
+        assertTrue(caps.containsKey("operations"))
+        now[0] += 120_000
+        w.step()
+        val heartbeat = t.last("heartbeat")
+        assertEquals(report, heartbeat["vos_resources"])
+        assertTrue(heartbeat.containsKey("device_state"))
+    }
+
+    @Test fun `resource supplier exceptions cannot break legacy Fleet messages`() {
+        val w = worker(secureRunner(registry(HashFilesOperation())), vosResources = { error("ROM Binder unavailable") })
+        w.step()
+        val caps = t.last("hello")["capabilities"] as JsonObject
+        assertFalse(caps.containsKey("vos_resources"))
+        now[0] += 120_000
+        w.step()
+        assertFalse(t.last("heartbeat").containsKey("vos_resources"))
+        assertTrue(t.last("heartbeat").containsKey("device_state"))
     }
 
     @Test fun `enrollment signs the coordinator identity and secret with the device key`() {

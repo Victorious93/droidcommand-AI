@@ -61,6 +61,10 @@ jobs:
       # Retry only transient Maven Central / network errors (the shared-IP 429s documented throughout the audit trail).
       # A failing test or a ktlint violation is not one of those, so it fails the job on the first attempt.
       - name: Run Android unit tests and ktlint (retry transient 429s)
+        # Robolectric's runtime Android jars are fetched separately from Gradle dependencies.
+        # repo1.maven.org may fail on shared CI IPs; use Maven Central's canonical endpoint.
+        env:
+          JAVA_TOOL_OPTIONS: "-Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2"
         run: |
           set -o pipefail
           delay=15
@@ -78,7 +82,7 @@ jobs:
             fi
             echo "::endgroup::"
             if ! grep -qE \
-              'Could not GET |Could not HEAD |Could not download |Received status code 429|Connection reset|SocketTimeout|UnknownHostException|Connection timed out|503 Service Unavailable|502 Bad Gateway' \
+              'Could not GET |Could not HEAD |Could not download |Received status code 429|Connection reset|SocketTimeout|UnknownHostException|Connection timed out|503 Service Unavailable|502 Bad Gateway|MavenArtifactFetcher.java:129' \
               "$log"; then
               echo "Non-transient failure; not retrying"
               rm -f "$log"

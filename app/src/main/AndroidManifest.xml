@@ -5,6 +5,8 @@
     <!-- Every LLM provider call and web-search lookup goes over HTTPS via core-remote's
          HttpUrlConnectionTransport (JdkHttpTransport needs java.net.http, which Android does not ship). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Granted only to an allowlisted privileged DroidCommand build in VictoriousOS; stock Android ignores it. -->
+    <uses-permission android:name="os.victorious.permission.BIND_SYSTEM" />
 
     <!-- Normal-protection permission: lets the embedding-model download ask whether the active network is
          metered, so it can confirm before using mobile data. It reveals nothing beyond that flag. -->
@@ -18,7 +20,6 @@
     <!-- "Use this phone as microphone" (Paired PC): a visible, user-started foreground service of type microphone
          that streams to ONE PC the owner chose, with Stop in its notification. Not started at boot or by any other app. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-
     <!-- Optional fleet worker mode (off by default): a visible service that holds a connection to the owner's own fleet coordinator
          until the owner switches it off. specialUse, not dataSync: dataSync is capped at 6 hours per 24 on Android 15. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -187,6 +188,27 @@
 
         <!-- adjustResize: on Android 10 and older the keyboard height only reaches Compose's imePadding() when the
              window resizes. MainActivity draws edge to edge, so each screen handles the system bar insets itself. -->
+        <!-- VictorTasker is built into DroidCommand-AI. Locale/Tasker can only request review;
+             the exported receiver never executes a shell command. -->
+        <activity
+            android:name=".automation.VictorTaskerPluginEditorActivity"
+            android:exported="true"
+            android:label="VictorTasker"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@style/Theme.DroidCommand">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".automation.VictorTaskerPluginReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -248,6 +270,17 @@
              excluded / pending-refused / mismatch / bad input return
              RESULT_CANCELED. Never auto-approves. CODE_ASSIST for
              Victorious File Manager is a separate activity (CodeAssistActivity). -->
+        <!-- Inbound COMPANION_COMMS v1 (docs/COMPANION_COMMS.md): bound Messenger service. Exported so paired fleet
+             apps can bind; every message is checked in CompanionCommsService (sendingUid -> one catalogued package ->
+             signing cert + owner pairing) before anything runs. Unpaired callers get not_paired. -->
+        <service
+            android:name=".communications.CompanionCommsService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ai.droidcommand.action.COMPANION_COMMS" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".companionassist.CompanionAssistActivity"
             android:excludeFromRecents="true"

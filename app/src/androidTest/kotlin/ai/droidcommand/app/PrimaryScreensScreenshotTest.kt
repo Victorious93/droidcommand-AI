@@ -1,6 +1,11 @@
 package ai.droidcommand.app
 
+import ai.droidcommand.config.ThemeMode
 import android.graphics.Bitmap
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiSelector
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -37,6 +43,7 @@ class PrimaryScreensScreenshotTest {
 
     private lateinit var device: UiDevice
     private lateinit var outDir: File
+    private var themeBefore = ThemeMode.SYSTEM
 
     @Before
     fun setUp() {
@@ -50,6 +57,12 @@ class PrimaryScreensScreenshotTest {
             File(instrumentation.targetContext.externalCacheDir, "screenshots"),
         )
         outDir = candidates.first { it.mkdirs() || it.isDirectory }
+        themeBefore = compose.forceDarkTheme()
+    }
+
+    @After
+    fun restoreTheme() {
+        compose.restoreTheme(themeBefore)
     }
 
     @Test
@@ -61,6 +74,9 @@ class PrimaryScreensScreenshotTest {
                 block()
             } catch (t: Throwable) {
                 failures.add("$name: ${t.javaClass.simpleName}: ${t.message}")
+                recordFailure(name)
+                // A confirmation dialog left open is modal: every later step would time out behind it.
+                closeOpenDialogs()
                 try {
                     skipSetupIfShown()
                     tapNav("nav_chat")
@@ -138,7 +154,7 @@ class PrimaryScreensScreenshotTest {
             snap("tools-metasploit")
         }
         step("tool-approval") {
-            compose.onNodeWithText("auxiliary/scanner/portscan/tcp").performClick()
+            compose.onNodeWithText("auxiliary/scanner/portscan/tcp").performScrollTo().performClick()
             compose.onNodeWithText("Target host (required, authorized target only)").performTextInput("127.0.0.1")
             device.pressBack()
             compose.waitForIdle()
@@ -195,7 +211,10 @@ class PrimaryScreensScreenshotTest {
         step("system-toolbox-confirm") {
             openFromAdvanced("System Toolbox (Shizuku / root)")
             waitForText("Let the assistant use the toolbox")
-            compose.onNodeWithText("Reboot").performClick()
+            // "Reboot" is the last tab of a horizontally scrolling row: off screen on a narrow emulator, where a bare click hits nothing.
+            compose.onNodeWithText("Reboot").performScrollTo().performClick()
+            compose.waitForIdle()
+            waitForText("Restart")
             compose.onNodeWithText("Restart").performScrollTo().performClick()
             waitForText("This exact command will run")
             snap("system-toolbox-confirm")
@@ -224,6 +243,8 @@ class PrimaryScreensScreenshotTest {
                 block()
             } catch (t: Throwable) {
                 failures.add("$name: ${t.javaClass.simpleName}: ${t.message}")
+                recordFailure(name)
+                closeOpenDialogs()
             }
         }
         skipSetupIfShown()
@@ -235,7 +256,7 @@ class PrimaryScreensScreenshotTest {
             snap("tools-metasploit")
         }
         step("tool-approval") {
-            compose.onNodeWithText("auxiliary/scanner/portscan/tcp").performClick()
+            compose.onNodeWithText("auxiliary/scanner/portscan/tcp").performScrollTo().performClick()
             compose.onNodeWithText("Target host (required, authorized target only)").performTextInput("127.0.0.1")
             compose.waitForIdle()
             compose.onNodeWithText("Run Module").performScrollTo().performClick()
@@ -256,6 +277,49 @@ class PrimaryScreensScreenshotTest {
         }
     }
 
+    /**
+     * Saves what was on screen when a step timed out: `FAILED-<name>.png` and `FAILED-<name>.txt` (every text, test tag
+     * and disabled flag in the semantics tree, dialogs included). Without these a timeout only says that some text never
+     * appeared, which cannot tell a changed label from a screen that never opened. Best effort; never throws.
+     */
+    private fun recordFailure(name: String) {
+        try {
+            snap("FAILED-$name")
+        } catch (_: Throwable) {
+        }
+        try {
+            val out = StringBuilder()
+            compose.onAllNodes(isRoot()).fetchSemanticsNodes().forEachIndexed { i, root ->
+                out.appendLine("root $i")
+                dumpSemantics(root, 1, out)
+            }
+            File(outDir, "FAILED-$name.txt").writeText(out.toString())
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun dumpSemantics(node: SemanticsNode, depth: Int, out: StringBuilder) {
+        val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" | ") { it.text }
+        val tag = node.config.getOrNull(SemanticsProperties.TestTag)
+        if (text != null || tag != null) {
+            val disabled = node.config.contains(SemanticsProperties.Disabled)
+            out.appendLine("${"  ".repeat(depth)}text=$text tag=$tag${if (disabled) " DISABLED" else ""}")
+        }
+        node.children.forEach { dumpSemantics(it, depth + 1, out) }
+    }
+
+    /** Taps Deny on a leftover in-app confirmation dialog so the next step starts on a usable screen. */
+    private fun closeOpenDialogs() {
+        try {
+            val deny = compose.onAllNodesWithText("Deny")
+            if (deny.fetchSemanticsNodes().isNotEmpty()) {
+                deny[0].performClick()
+                compose.waitForIdle()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun skipSetupIfShown(capture: Boolean = false) {
         dismissAnr()
         compose.waitUntil(15_000) {
@@ -272,9 +336,28 @@ class PrimaryScreensScreenshotTest {
         }
     }
 
-    private fun openFromAdvanced(label: String) {
-        tapNav("nav_advanced")
+    /**
+     * Gets to the Advanced tab's root screen from anywhere. Switching tabs saves and restores each tab's child screen,
+     * and only re-tapping the already-selected tab pops to its root (see DroidCommandNavHost). So after a failed step
+     * left Advanced > Extra tools > Metasploit open and the recovery moved to Chat, one tap on Advanced restored
+     * Metasploit and every later step timed out behind it. Tap again (up to three times) until the root shows.
+     */
+    private fun returnToAdvancedRoot() {
+        repeat(3) {
+            tapNav("nav_advanced")
+            val atRoot = try {
+                waitForText("These tools can change this phone", timeoutMs = 3_000)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+            if (atRoot) return
+        }
         waitForText("These tools can change this phone")
+    }
+
+    private fun openFromAdvanced(label: String) {
+        returnToAdvancedRoot()
         compose.onNodeWithText(label).performScrollTo().performClick()
         compose.waitForIdle()
     }

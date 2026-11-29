@@ -176,17 +176,20 @@ class ManifestPolicyTest {
     }
 
     @Test
-    fun `exported components are the launcher, CODE_ASSIST, COMPANION_ASSIST, COMPANION_EXEC, status widget, fleet-theme receiver, and Shizuku`() {
+    fun `exported components match the reviewed security inventory including VictorTasker requests`() {
         val exported = listOf("activity", "service", "receiver", "provider")
             .flatMap { application.children(it) }
             .filter { it.androidAttr("exported") == "true" }
             .map { it.androidAttr("name") }
         assertEquals(
             listOf(
+                ".automation.VictorTaskerPluginEditorActivity",
                 ".MainActivity",
                 ".codeassist.CodeAssistActivity",
                 ".companionassist.CompanionAssistActivity",
                 ".companionexec.CompanionExecActivity",
+                ".communications.CompanionCommsService",
+                ".automation.VictorTaskerPluginReceiver",
                 ".widget.StatusWidgetProvider",
                 ".fleet.FleetThemeChangedReceiver",
                 "rikka.shizuku.ShizukuProvider",
@@ -198,6 +201,35 @@ class ManifestPolicyTest {
         }
         val actions = receiver.children("intent-filter").single().children("action").map { it.androidAttr("name") }
         assertEquals(listOf("com.victorious.launch.action.FLEET_THEME_CHANGED"), actions)
+    }
+
+    @Test
+    fun `VictorTasker exposes only the Locale review trigger`() {
+        val editor = application.children("activity").single {
+            it.androidAttr("name") == ".automation.VictorTaskerPluginEditorActivity"
+        }
+        val receiver = application.children("receiver").single {
+            it.androidAttr("name") == ".automation.VictorTaskerPluginReceiver"
+        }
+        assertEquals("true", editor.androidAttr("exported"))
+        assertEquals("true", receiver.androidAttr("exported"))
+        assertEquals(
+            listOf("com.twofortyfouram.locale.intent.action.EDIT_SETTING"),
+            editor.children("intent-filter").flatMap { it.children("action") }.map { it.androidAttr("name") },
+        )
+        assertEquals(
+            listOf("android.intent.category.DEFAULT"),
+            editor.children("intent-filter").flatMap { it.children("category") }.map { it.androidAttr("name") },
+        )
+        assertEquals(
+            listOf("com.twofortyfouram.locale.intent.action.FIRE_SETTING"),
+            receiver.children("intent-filter").flatMap { it.children("action") }.map { it.androidAttr("name") },
+        )
+        // A Locale/Tasker intent is not authenticated. Keep execution out of the exported receiver.
+        val source = File(moduleDir, "src/main/kotlin/ai/droidcommand/app/automation/VictorTaskerPluginReceiver.kt").readText()
+        assertFalse(source.contains("AutomationRunner("))
+        assertFalse(source.contains("VictorTaskerWorkflowRunner("))
+        assertFalse(source.contains("SecureToolExecutor("))
     }
 
     @Test
@@ -245,6 +277,16 @@ class ManifestPolicyTest {
             "ai.droidcommand.action.COMPANION_EXEC",
             filter.children("action").single().androidAttr("name"),
         )
+    }
+
+    @Test
+    fun `COMPANION_COMMS is a bound service with exactly its own action, no foreground type and no other filter`() {
+        val service = application.children("service").single { it.androidAttr("name") == ".communications.CompanionCommsService" }
+        assertEquals("true", service.androidAttr("exported"))
+        assertTrue(service.androidAttr("foregroundServiceType").isNullOrEmpty(), "a bound service, never a foreground one")
+        val filter = service.children("intent-filter").single()
+        assertEquals(listOf("ai.droidcommand.action.COMPANION_COMMS"), filter.children("action").map { it.androidAttr("name") })
+        assertTrue(filter.children("data").isEmpty() && filter.children("category").isEmpty())
     }
 
     @Test
