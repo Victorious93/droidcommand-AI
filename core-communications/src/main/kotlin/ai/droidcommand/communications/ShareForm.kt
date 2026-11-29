@@ -6,7 +6,7 @@ enum class ShareKind {
     FOLDER,
     FOLDER_WITH_SUBFOLDERS,
 
-    /** A folder chosen with Android's folder picker; [ShareForm.path] holds its content:// tree reference. */
+    /** One or more folders chosen with Android's folder picker; [ShareForm.path] holds tree references, one per line. */
     TREE,
     TREE_WITH_SUBFOLDERS,
 
@@ -31,6 +31,7 @@ object ShareForms {
     const val MAX_TTL_HOURS = 24L * 365
     const val MAX_RECIPIENTS = 20
     const val MAX_PICKED = 200
+    const val MAX_FOLDERS = 32
 
     /**
      * Read-only is derived, never typed: a grant is read-only exactly when none of its operations changes storage, so the form
@@ -42,33 +43,41 @@ object ShareForms {
         val picked = form.kind == ShareKind.TREE || form.kind == ShareKind.TREE_WITH_SUBFOLDERS || form.kind == ShareKind.PICKED
         // The system pickers give this app READ access only, so a picked scope must not promise a write it cannot perform.
         if (picked && form.ops.any { it in WRITING_OPS }) return fail("Folders and files chosen with the Android picker are read-only. Remove upload, save and modify.")
-        val path = if (picked) "" else SharePaths.normalize(form.path.trim()) ?: return fail("Enter a full path starting with /, with no “..”.")
-        if (path == "/" && form.kind != ShareKind.FILE) return fail("Sharing the whole storage root is not allowed. Pick a folder.")
+        val paths = if (picked) emptyList() else form.path.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            .map { SharePaths.normalize(it) ?: return fail("Enter full paths starting with /, with no “..”.") }.distinct()
+        if (!picked && paths.isEmpty()) return fail("Choose at least one path.")
+        if (paths.size > MAX_FOLDERS) return fail("At most $MAX_FOLDERS folders at once.")
+        if ("/" in paths) return fail("Sharing the whole storage root is not allowed. Pick a folder.")
+        if (form.kind == ShareKind.FILE && paths.size != 1) return fail("Choose exactly one file.")
         val ttl = form.ttlHours
         if (ttl != null && (ttl < 1 || ttl > MAX_TTL_HOURS)) return fail("Expiry must be between 1 hour and one year, or none.")
         val recipients = form.recipients.split(',', ' ', '\n', '\t').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         if (recipients.size > MAX_RECIPIENTS) return fail("At most $MAX_RECIPIENTS recipients.")
         if (recipients.any { it.length > 40 }) return fail("A recipient is too long.")
-        val scope: ShareScope = when (form.kind) {
-            ShareKind.FILE -> ShareScope.File(path)
-            ShareKind.FOLDER -> ShareScope.Folder(path, subfolders = false)
-            ShareKind.FOLDER_WITH_SUBFOLDERS -> ShareScope.Folder(path, subfolders = true)
+        val scopes: List<ShareScope> = when (form.kind) {
+            ShareKind.FILE -> listOf(ShareScope.File(paths.single()))
+            ShareKind.FOLDER, ShareKind.FOLDER_WITH_SUBFOLDERS -> paths.map { ShareScope.Folder(it, subfolders = form.kind == ShareKind.FOLDER_WITH_SUBFOLDERS) }
             ShareKind.TREE, ShareKind.TREE_WITH_SUBFOLDERS -> {
-                val tree = ContentRefs.treeOf(form.path.trim()) ?: return fail("That is not a folder the Android folder picker returned.")
-                if (ContentRefs.isRoot(tree)) return fail("Sharing a whole storage root is not allowed. Pick a folder inside it.")
-                ShareScope.Tree(tree.canonical, subfolders = form.kind == ShareKind.TREE_WITH_SUBFOLDERS)
+                val trees = form.path.lines().map { it.trim() }.filter { it.isNotEmpty() }.map {
+                    val tree = ContentRefs.treeOf(it) ?: return fail("One entry is not a folder the Android folder picker returned.")
+                    if (ContentRefs.isRoot(tree)) return fail("Sharing a whole storage root is not allowed. Pick a folder inside it.")
+                    ShareScope.Tree(tree.canonical, subfolders = form.kind == ShareKind.TREE_WITH_SUBFOLDERS)
+                }.distinct()
+                if (trees.isEmpty()) return fail("Pick at least one folder.")
+                if (trees.size > MAX_FOLDERS) return fail("At most $MAX_FOLDERS folders at once.")
+                trees
             }
             ShareKind.PICKED -> {
                 val refs = form.path.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { ContentRefs.canonical(it) ?: return fail("One of the picked files is not an allowed content reference.") }.toSet()
                 if (refs.isEmpty()) return fail("Pick at least one file.")
                 if (refs.size > MAX_PICKED) return fail("At most $MAX_PICKED files at once.")
-                if (refs.size == 1) ShareScope.Item(refs.single()) else ShareScope.Collection("picked-" + now, refs)
+                listOf(if (refs.size == 1) ShareScope.Item(refs.single()) else ShareScope.Collection("picked-" + now, refs))
             }
         }
         val grant = ShareGrant(
             id = newId(),
             subject = ShareSubject(form.conversation.trim(), form.botId.trim().ifEmpty { null }),
-            scopes = listOf(scope),
+            scopes = scopes,
             ops = form.ops,
             readOnly = form.ops.none { it in WRITING_OPS },
             requireApproval = form.requireApproval,
