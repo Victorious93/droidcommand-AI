@@ -94,8 +94,10 @@ class FleetWorkerController @Inject constructor(
     fun pair(payload: PairingPayload): PairOutcome = engine.pair(payload)
 
     fun unpair() {
-        stopService()
+        // Close live VictorSuite sessions while the authenticated AIDL binding
+        // still exists, then disconnect the shell service and stop the worker.
         engine.unpair()
+        stopService()
     }
 
     /** Called when the app comes to the foreground: brings the service back only if the owner's switch is on. */
