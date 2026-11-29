@@ -52,4 +52,40 @@ class ShareFormTest {
         val d = e.decide(ShareRequest(ShareSubject("conv-A"), FileOp.SEND, "/sdcard/DCIM/Cats/a.jpg", "+15551230001"))
         assertIs<ShareDecision.Allow>(d)
     }
+
+    @Test fun `multiple folders are explicit and isolated by conversation`() {
+        val g = build(base.copy(path = "/sdcard/A\n/sdcard/B\n/sdcard/A", requireApproval = false, botId = "bot1", recipients = "+15551230001")).getOrThrow()
+        assertEquals(listOf(ShareScope.Folder("/sdcard/A"), ShareScope.Folder("/sdcard/B")), g.scopes)
+        val e = FileShareEngine(clock = { 2_000L })
+        e.grant(g).getOrThrow()
+        fun ask(conv: String, bot: String, path: String) =
+            e.decide(ShareRequest(ShareSubject(conv, bot), FileOp.SEND, path, "+15551230001"))
+        assertIs<ShareDecision.Allow>(ask("conv-A", "bot1", "/sdcard/A/a.jpg"))
+        assertIs<ShareDecision.Allow>(ask("conv-A", "bot1", "/sdcard/B/b.jpg"))
+        assertIs<ShareDecision.Deny>(ask("conv-A", "bot1", "/sdcard/C/c.jpg"))
+        assertIs<ShareDecision.Deny>(ask("conv-A", "bot1", "/sdcard/A/sub/a.jpg"))
+        assertIs<ShareDecision.Deny>(ask("conv-B", "bot1", "/sdcard/A/a.jpg"))
+        assertIs<ShareDecision.Deny>(ask("conv-A", "bot2", "/sdcard/B/b.jpg"))
+        assertTrue(e.revoke(g.id))
+        assertIs<ShareDecision.Deny>(ask("conv-A", "bot1", "/sdcard/B/b.jpg"))
+    }
+
+    @Test fun `one invalid folder rejects the entire selection`() {
+        assertTrue(build(base.copy(path = "/sdcard/A\n/")).isFailure)
+        assertTrue(build(base.copy(path = "/sdcard/A\n/sdcard/../secret")).isFailure)
+        assertTrue(build(base.copy(path = (1..33).joinToString("\n") { "/sdcard/f$it" })).isFailure)
+        assertTrue(build(base.copy(kind = ShareKind.FILE, path = "/sdcard/a.jpg\n/sdcard/b.jpg")).isFailure)
+    }
+
+    @Test fun `multiple picked folders stay read-only and retain explicit recursion choice`() {
+        val a = "content://com.android.externalstorage.documents/tree/primary%3APictures%2FA"
+        val b = "content://com.android.externalstorage.documents/tree/primary%3APictures%2FB"
+        val form = base.copy(kind = ShareKind.TREE, path = "$a\n$b\n$a")
+        val g = build(form).getOrThrow()
+        assertEquals(2, g.scopes.size)
+        assertTrue(g.scopes.all { it is ShareScope.Tree && !it.subfolders })
+        assertTrue(build(form.copy(kind = ShareKind.TREE_WITH_SUBFOLDERS)).getOrThrow().scopes.all { it is ShareScope.Tree && it.subfolders })
+        assertTrue(build(form.copy(ops = setOf(FileOp.MODIFY))).isFailure)
+        assertTrue(build(form.copy(path = "$a\ninvalid")).isFailure)
+    }
 }
