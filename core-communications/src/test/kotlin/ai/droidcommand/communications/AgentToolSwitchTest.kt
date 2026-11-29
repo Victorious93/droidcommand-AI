@@ -133,7 +133,7 @@ class AgentToolSwitchTest {
     @Test
     fun `the switch refuses to be built with a send or a call`() {
         val registry = ToolRegistry()
-        for (id in listOf("communications.send_sms", "communications.place_call", "communications.set_auto_reply", "communications.import_conversation")) {
+        for (id in listOf("communications.send_sms", "communications.place_call", "communications.set_auto_reply", "communications.import_conversation", "communications.list_shared_files")) {
             val e = assertFailsWith<IllegalArgumentException> { CommunicationsAgentTools(registry, Rig().broker, { true }, setOf(id)) }
             assertTrue(id in e.message.orEmpty())
         }
