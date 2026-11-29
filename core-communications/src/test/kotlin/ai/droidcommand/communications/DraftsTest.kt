@@ -270,4 +270,62 @@ class DraftsTest {
             assertEquals(0, poller.poll().submitted)
         }
     }
+
+    @Test fun `poller follows archive pages and queues oldest first after consent`() {
+        val inbox = DraftInbox(clock = { now })
+        inbox.enable("c1")
+        val cursors = ArrayList<Long?>()
+        val source = object : ArchiveChannel {
+            override fun call(operation: String, params: JsonObject): ArchiveAnswer {
+                if (operation == ArchiveWire.LIST) return archive.call(operation, params)
+                val before = (params["before_ts"] as? JsonPrimitive)?.content?.toLongOrNull()
+                cursors.add(before)
+                val (rows, next) = when (before) {
+                    null -> listOf(msg(4, 20_004), msg(5, 20_005)) to 20_004L
+                    20_004L -> listOf(msg(2, 20_002), msg(3, 20_003)) to 20_002L
+                    else -> listOf(msg(1, 9_000)) to null
+                }
+                return ArchiveAnswer.Ok(
+                    buildJsonObject {
+                        put("messages", JsonArray(rows))
+                        put("has_more", next != null)
+                        next?.let { put("next_before_ts", it) }
+                    },
+                )
+            }
+        }
+        val processed = CopyOnWriteArrayList<String>()
+        val orch = ConversationOrchestrator(pool, 1, {
+            processed.add(it.message.messageId)
+            TurnResult(null)
+        }, { _, _ -> })
+        val report = ArchivePoller(source, inbox, orch, pageSize = 2).poll()
+        assertEquals(4, report.submitted)
+        assertEquals(1, report.skipped)
+        assertTrue(report.problems.isEmpty())
+        assertEquals(listOf(null, 20_004L, 20_002L), cursors)
+        assertTrue(orch.awaitProcessed(4, 5_000))
+        assertEquals(listOf("m2", "m3", "m4", "m5"), processed.toList())
+    }
+
+    @Test fun `invalid cursor fails closed rather than drafting a partial backlog`() {
+        val inbox = DraftInbox(clock = { now })
+        inbox.enable("c1")
+        val source = object : ArchiveChannel {
+            override fun call(operation: String, params: JsonObject): ArchiveAnswer {
+                if (operation == ArchiveWire.LIST) return archive.call(operation, params)
+                return ArchiveAnswer.Ok(
+                    buildJsonObject {
+                        put("messages", JsonArray(listOf(msg(2, 20_000))))
+                        put("has_more", true)
+                        put("next_before_ts", 20_001L)
+                    },
+                )
+            }
+        }
+        val orch = ConversationOrchestrator(pool, 1, { error("Incomplete scan must not generate drafts") }, { _, _ -> })
+        val report = ArchivePoller(source, inbox, orch).poll()
+        assertEquals(0, report.submitted)
+        assertTrue(report.problems.any { it.contains("Invalid archive cursor") })
+    }
 }
