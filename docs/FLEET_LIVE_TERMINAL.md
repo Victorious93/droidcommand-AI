@@ -9,7 +9,7 @@ This integration uses three existing components rather than creating a second sh
 ## Phone-side wiring
 
 - `FleetWorkerController` supplies one `VictorSuiteBrokerClient` to both `AndroidCapabilityProbe` and the `FleetWorkerEngine.liveFactory`.
-- `AndroidCapabilityProbe` reports `terminal.session` and `shell.oneshot` as available only when an actual VictorSuite broker responds as enabled. When absent, disabled or outdated, their advertised status is unavailable with the reason; the app-private `hash_files` operation remains independent.
+- `AndroidCapabilityProbe` reports `terminal.session` and `shell.oneshot` as available only when the actual VictorSuite broker responds **enabled and confirms this caller's pinned certificate and both Terminal/One-shot scope grants**. Older broker builds lacking caller-specific authorization fields are deliberately treated as outdated. When absent, disabled, untrusted or outdated, the operations remain unavailable; app-private `hash_files` stays independent.
 - `FleetWorkerEngine` passes the live factory into the already-existing `FleetWorker` handling, which validates the terminal binding hash and expiry before forwarding a request to the broker. There is no fallback to unrestricted `RUN_COMMAND`, untrusted intents, direct root access or a shell inside DroidCommand.
 - Binder connections are reused and released when the worker is switched off or unpaired.
 
