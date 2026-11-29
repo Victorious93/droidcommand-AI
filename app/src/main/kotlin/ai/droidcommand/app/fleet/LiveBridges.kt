@@ -100,7 +100,15 @@ class VictorSuiteBrokerClient(private val ctx: Context) : ShellBrokerClient {
         return try {
             if (b.apiVersion() < 1) return BrokerStatus.of("version_outdated", "VictorSuite broker too old")
             val c = b.capabilities()
-            if (!c.getBoolean("enabled")) BrokerStatus.of("permission_needed", "switch on Remote shell access in VictorSuite") else BrokerStatus.ready(c.getBoolean("root_allowed") && c.getBoolean("root_available"))
+            when {
+                !c.containsKey("terminal_authorized") || !c.containsKey("oneshot_authorized") ->
+                    BrokerStatus.of("version_outdated", "Update VictorSuite to a broker that reports caller permissions")
+                !c.getBoolean("enabled") ->
+                    BrokerStatus.of("permission_needed", "Switch on Remote shell access in VictorSuite")
+                !c.getBoolean("terminal_authorized") || !c.getBoolean("oneshot_authorized") ->
+                    BrokerStatus.of("permission_needed", "Trust DroidCommand's certificate and grant Terminal and One-shot scopes in VictorSuite")
+                else -> BrokerStatus.ready(c.getBoolean("root_authorized"))
+            }
         } catch (e: Exception) {
             BrokerStatus.of("unavailable", e.javaClass.simpleName)
         }
