@@ -328,4 +328,37 @@ class DraftsTest {
         assertEquals(0, report.submitted)
         assertTrue(report.problems.any { it.contains("Invalid archive cursor") })
     }
+
+    @Test fun `queued drafts target their own incoming message not the newest one`() {
+        val s = sys()
+        s.inbox.enable("c1")
+        rig.backend.context = ConversationContext(
+            messages = listOf(CtxMessage(false, "later question", 20_002, false)),
+            facts = emptyList(),
+            summary = null,
+            ownerExamples = emptyList(),
+        )
+        rig.model.reply = { prompt ->
+            ModelResult.Text(if (prompt.contains("\"target\":true,\"text\":\"first question\"")) "first reply" else "second reply")
+        }
+        archive.messages["c1"] = mutableListOf(msg(1, 20_001, body = "first question"), msg(2, 20_002, body = "later question"))
+        assertEquals(2, s.poller.poll().submitted)
+        assertTrue(s.orch.awaitProcessed(2, 5_000))
+        assertEquals(listOf("first reply", "second reply"), s.inbox.pending().map { it.text })
+        val first = rig.model.prompts.first().second
+        assertTrue(first.contains("\"target\":true"))
+        assertTrue(!first.contains("later question"))
+        assertTrue(first.substringAfter("<<<DATA\n").contains("first question"))
+    }
+
+    @Test fun `a target from another conversation is refused before inference`() {
+        val result = ReplyService(rig.model).generateReply(
+            mapOf("conversation" to "c1"),
+            null,
+            rig.backend,
+            target = InboundMessage("c2", "m1", "private other conversation", 20_000),
+        )
+        assertTrue(result is BackendResult.Refused)
+        assertTrue(rig.model.prompts.isEmpty())
+    }
 }
