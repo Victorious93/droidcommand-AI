@@ -24,9 +24,10 @@ class ModelLoadAdmissionTest {
         var loads = 0
         var unloads = 0
         var fail = false
+        var failReason = "allocation failed"
 
         override fun load(modelPath: String, contextTokens: Int) {
-            if (fail) throw InferenceException("allocation failed")
+            if (fail) throw InferenceException(failReason)
             loadedContext = contextTokens
             loads++
         }
@@ -142,6 +143,18 @@ class ModelLoadAdmissionTest {
         assertIs<LlmError.ModelUnavailable>(assertIs<LlmResponse.Error>(result).error)
         assertEquals(listOf("ALLOC_FAILED"), advisor.failures)
         assertEquals(0, advisor.loaded)
+    }
+
+    @Test
+    fun `non-memory load failures do not increase memory-pressure calibration`() {
+        val advisor = Advisor(ModelLoadDecision.Accepted(1024))
+        val backend = Backend().apply {
+            fail = true
+            failReason = "unsupported model architecture"
+        }
+        val result = provider(advisor, backend).complete(request)
+        assertIs<LlmError.ModelUnavailable>(assertIs<LlmResponse.Error>(result).error)
+        assertEquals(listOf("RUNTIME_ERROR"), advisor.failures)
     }
 
     @Test

@@ -172,7 +172,12 @@ class LocalLlmProvider(
                         try {
                             backend.load(check.path, contextForLoad)
                         } catch (e: InferenceException) {
-                            if (approved) reportFailed("ALLOC_FAILED", e.message ?: "model load failed")
+                            // Only learn an OOM/alloc failure from a recognizable native message.
+                            // Unsupported architectures and corrupt files must not inflate RAM calibration.
+                            val message = e.message ?: "model load failed"
+                            val isMemoryFailure = listOf("out of memory", "allocation failed", "cannot allocate memory")
+                                .any { message.contains(it, ignoreCase = true) }
+                            if (approved) reportFailed(if (isMemoryFailure) "ALLOC_FAILED" else "RUNTIME_ERROR", message)
                             return LlmResponse.Error(LlmError.ModelUnavailable(loadFailure(meta, gguf, e)))
                         }
                         loaded = true
