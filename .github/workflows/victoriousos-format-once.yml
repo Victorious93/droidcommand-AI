@@ -1,0 +1,42 @@
+name: VictoriousOS PR temporary ktlint format
+
+# One-time fixer for the staged VictoriousOS integration.
+# Branch-specific; only its creation triggers this workflow.
+on:
+  push:
+    branches: [feature/victoriousos-adapter-fleet-20261128]
+    paths:
+      - .github/workflows/victoriousos-format-once.yml
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Install Android SDK
+        run: bash scripts/ci/install-sdk-packages.sh
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Format only the affected modules
+        run: ./gradlew -PincludeAndroid=true :core-victoriousos:ktlintFormat :core-fleet-worker:ktlintFormat :app:ktlintFormat --no-daemon
+      - name: Commit formatted files back to this PR
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- core-victoriousos core-fleet-worker/src/main/kotlin/ai/droidcommand/fleet/worker/FleetWorker.kt core-fleet-worker/src/test/kotlin/ai/droidcommand/fleet/worker/FleetWorkerTest.kt app/src/main/kotlin/ai/droidcommand/app/victoriousos/VictoriousOsBinderClient.kt app/src/main/kotlin/ai/droidcommand/app/fleetworker/FleetWorkerController.kt app/src/main/kotlin/ai/droidcommand/app/fleetworker/FleetWorkerEngine.kt
+          if ! git diff --cached --quiet; then
+            git commit -m "style: apply ktlint to VictoriousOS integration"
+            git push origin HEAD:feature/victoriousos-adapter-fleet-20261128
+          fi
