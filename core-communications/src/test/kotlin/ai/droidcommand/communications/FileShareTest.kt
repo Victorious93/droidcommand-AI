@@ -260,4 +260,52 @@ class FileShareTest {
         assertEquals(MediaKind.VIDEO, AttachmentValidator.sniff(byteArrayOf(0, 0, 0, 0x18) + "ftypmp42".toByteArray())!!.kind)
         assertEquals("audio/amr", AttachmentValidator.sniff("#!AMR\n".toByteArray())!!.mime)
     }
+
+    @Test fun `expired folder releases only its unshared Android reference`() {
+        val first = "content://com.android.externalstorage.documents/tree/primary%3APictures%2FA"
+        val second = "content://com.android.externalstorage.documents/tree/primary%3APictures%2FB"
+        val released = mutableListOf<Set<String>>()
+        val store = InMemoryShareStore()
+        val e = FileShareEngine(store, { now }, onContentReleased = { released.add(it) })
+        e.grant(grant("g1", scopes = listOf(ShareScope.Tree(first), ShareScope.Tree(second)), exp = now + 100)).getOrThrow()
+        e.grant(grant("g2", subject = b, scopes = listOf(ShareScope.Tree(second)))).getOrThrow()
+        now += 100
+        val reopened = FileShareEngine(store, { now }, onContentReleased = { released.add(it) })
+        assertEquals(1, reopened.expireGrants())
+        assertEquals(listOf(setOf(ContentRefs.canonical(first)!!)), released)
+        assertEquals(0, reopened.expireGrants())
+        assertTrue(reopened.revoke("g2"))
+        assertEquals(setOf(ContentRefs.canonical(second)!!), released.last())
+        assertTrue(reopened.grant(grant(exp = now)).isFailure)
+        assertTrue(reopened.grant(grant(scopes = listOf(ShareScope.Folder("/", true)))).isFailure)
+    }
+
+    @Test fun `voice files are isolated and validated before backend handoff`() {
+        val e = engine().also { it.grant(grant()).getOrThrow() }
+        val inner = FakeBackend()
+        val audio = Gw(MediaGateway.Blob("voice.amr", "audio/amr", 100, "#!AMR\n".toByteArray()))
+        val g = gated(e, audio, inner)
+        val params = mapOf("conversation" to "conv-A", "audio_ref" to "$cats/voice.amr")
+        assertIs<BackendResult.Ok>(g.call("communications.send_voice_message", params, ctx()))
+        assertEquals(1, inner.calls.size)
+        assertEquals("file_not_shared", (g.call("communications.send_voice_message", params + ("conversation" to "conv-B"), ctx()) as BackendResult.Refused).code)
+        assertEquals("bad_arguments", (g.call("communications.send_voice_message", params + ("text" to "hi"), ctx()) as BackendResult.Refused).code)
+        val image = gated(e, Gw(MediaGateway.Blob("a.jpg", "image/jpeg", 500, jpeg)), inner)
+        assertEquals("attachment_rejected", (image.call("communications.send_voice_message", params, ctx()) as BackendResult.Refused).code)
+        assertEquals(1, inner.calls.size)
+    }
+
+    @Test fun `revocation during file preparation prevents handoff`() {
+        val e = engine().also { it.grant(grant()).getOrThrow() }
+        val inner = FakeBackend()
+        val gw = object : MediaGateway {
+            override fun open(normalizedPath: String): MediaGateway.Blob {
+                e.revoke("g1")
+                return MediaGateway.Blob("a.jpg", "image/jpeg", 500, jpeg)
+            }
+        }
+        val backend = ShareGatedBackend(inner, e, gw, contactOf = { a.contact })
+        assertEquals("file_not_shared", (backend.call("communications.send_attachment", args(), ctx()) as BackendResult.Refused).code)
+        assertTrue(inner.calls.isEmpty())
+    }
 }
