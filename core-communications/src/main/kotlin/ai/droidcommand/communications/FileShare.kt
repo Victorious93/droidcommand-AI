@@ -65,7 +65,7 @@ data class ShareGrant(
     val readOnly: Boolean = true,
     val requireApproval: Boolean = true,
     val expiresAtMs: Long? = null,
-    /** Null means the conversation's own contact only. A set names exactly who a SEND may go to. */
+    /** Null means the contact pinned in subject at grant creation; an unbound legacy grant cannot SEND. */
     val allowedRecipients: Set<String>? = null,
     val createdAtMs: Long,
     val revoked: Boolean = false,
@@ -366,7 +366,7 @@ class FileShareEngine(
 
     private fun recipientOk(g: ShareGrant, req: ShareRequest): Boolean {
         val to = req.recipient ?: return false
-        val allowed = g.allowedRecipients ?: setOfNotNull(req.subject.contact)
+        val allowed = g.allowedRecipients ?: setOfNotNull(g.subject.contact)
         return to in allowed
     }
 

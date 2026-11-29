@@ -308,4 +308,11 @@ class FileShareTest {
         assertEquals("file_not_shared", (backend.call("communications.send_attachment", args(), ctx()) as BackendResult.Refused).code)
         assertTrue(inner.calls.isEmpty())
     }
+
+    @Test fun `legacy grants without a recipient cannot follow a changed contact`() {
+        val e = engine()
+        e.grant(grant(subject = a.copy(contact = null))).getOrThrow()
+        assertIs<ShareDecision.Deny>(ask(e))
+        assertIs<ShareDecision.Allow>(ask(e, op = FileOp.BROWSE, path = cats))
+    }
 }

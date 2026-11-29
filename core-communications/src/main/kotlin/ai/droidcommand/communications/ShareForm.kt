@@ -25,6 +25,8 @@ data class ShareForm(
     /** Comma, space or newline separated. Blank means: only the conversation's own contact. */
     val recipients: String = "",
     val requireApproval: Boolean = true,
+    /** Owner-facing verified recipient snapshot, not inferred from a later send request. */
+    val verifiedRecipient: String? = null,
 )
 
 object ShareForms {
@@ -55,9 +57,12 @@ object ShareForms {
         if (form.kind == ShareKind.FILE && paths.size != 1) return fail("Choose exactly one file.")
         val ttl = form.ttlHours
         if (ttl != null && (ttl < 1 || ttl > MAX_TTL_HOURS)) return fail("Expiry must be between 1 hour and one year, or none.")
+        val verified = form.verifiedRecipient
+        if (verified != null && (verified.isBlank() || verified.length > 64 || verified.any(Char::isISOControl))) return fail("The verified recipient is invalid.")
         val recipients = form.recipients.split(',', ' ', '\n', '\t').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         if (recipients.size > MAX_RECIPIENTS) return fail("At most $MAX_RECIPIENTS recipients.")
         if (recipients.any { it.length > 40 }) return fail("A recipient is too long.")
+        if (FileOp.SEND in form.ops && verified != null && recipients.isNotEmpty() && verified !in recipients) return fail("The verified contact is not in the allowed recipients.")
         val scopes: List<ShareScope> = when (form.kind) {
             ShareKind.FILE -> listOf(ShareScope.File(paths.single()))
             ShareKind.FOLDER, ShareKind.FOLDER_WITH_SUBFOLDERS -> paths.map { ShareScope.Folder(it, subfolders = form.kind == ShareKind.FOLDER_WITH_SUBFOLDERS) }
@@ -86,7 +91,7 @@ object ShareForms {
             readOnly = form.ops.none { it in WRITING_OPS },
             requireApproval = form.requireApproval,
             expiresAtMs = ttl?.let { now + it * 3_600_000L },
-            allowedRecipients = recipients.takeIf { it.isNotEmpty() },
+            allowedRecipients = if (FileOp.SEND in form.ops && verified != null) setOf(verified) else recipients.takeIf { it.isNotEmpty() },
             createdAtMs = now,
         )
         return Result.success(grant)
