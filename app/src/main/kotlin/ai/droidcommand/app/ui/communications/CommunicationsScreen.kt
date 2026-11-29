@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.delay
 
 private val APPS = listOf("com.victorious.bots" to "VictorBots", "com.victorious.sms" to "VictorSMS")
 
@@ -50,9 +51,25 @@ private val APPS = listOf("com.victorious.bots" to "VictorBots", "com.victorious
 fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsState()
     val reviewing by vm.reviewing.collectAsState()
+    val checking by vm.checking.collectAsState()
+    var conversationSearch by remember { mutableStateOf("") }
+    var selectedDraftConversation by remember { mutableStateOf<String?>(null) }
+    val titles = ui.sharedConversations.toMap()
+    val queues = ui.conversationQueues.associateBy { it.conversation }
+    val draftGroups = ui.drafts.groupBy { it.conversation }
+    val visibleIds = (titles.keys + ui.draftsOn + queues.keys + draftGroups.keys).filter { id ->
+        id.contains(conversationSearch, ignoreCase = true) || titles[id].orEmpty().contains(conversationSearch, ignoreCase = true)
+    }.sortedBy { titles[it].orEmpty().lowercase() }
+    val visibleDrafts = ui.drafts.filter { selectedDraftConversation == null || it.conversation == selectedDraftConversation }
     var adding by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { vm.refresh() }
+    LaunchedEffect(Unit) {
+        vm.refresh()
+        while (true) {
+            vm.refreshQueueStatus()
+            delay(1_500)
+        }
+    }
     LazyColumn(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Communications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
         item {
@@ -147,7 +164,7 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = vm::loadConversations) { Text("Choose conversations") }
-                Button(onClick = vm::checkNow, enabled = ui.draftsOn.isNotEmpty()) { Text("Check now") }
+                Button(onClick = vm::checkNow, enabled = ui.draftsOn.isNotEmpty() && !checking && !ui.stopped) { Text(if (checking) "Checking…" else "Check now") }
             }
         }
         item {
@@ -159,14 +176,56 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
                 }
             }
         }
-        items(ui.sharedConversations, key = { "c" + it.first }) { (id, title) ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Switch(checked = id in ui.draftsOn, onCheckedChange = { vm.setDrafts(id, it) })
-                Text(title.ifBlank { id })
+        item {
+            Text("Conversation control center", fontWeight = FontWeight.Bold)
+            Text(
+                "${ui.draftsOn.size} enabled · ${ui.conversationQueues.sumOf { it.queued }} queued · " +
+                    "${ui.conversationQueues.count { it.processing }} generating · ${ui.drafts.count { it.state == "pending" }} for review",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text("Local draft activity only; this does not confirm live provider connections or delivery.", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = conversationSearch,
+                onValueChange = { conversationSearch = it },
+                label = { Text("Find conversation") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        items(visibleIds, key = { "c" + it }) { id ->
+            val q = queues[id]
+            val entries = draftGroups[id].orEmpty()
+            Column(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Switch(checked = id in ui.draftsOn, enabled = id in titles || id in ui.draftsOn, onCheckedChange = { vm.setDrafts(id, it) })
+                    Column {
+                        Text(titles[id].orEmpty().ifBlank { id }, fontWeight = FontWeight.Bold)
+                        Text(id, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            when {
+                                ui.stopped -> "Emergency stop"
+                                id !in ui.draftsOn -> "Drafting disabled"
+                                q?.processing == true -> "Generating draft"
+                                q != null && q.queued > 0 -> "Queued"
+                                else -> "Waiting for new messages"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                Text(
+                    "${q?.queued ?: 0} queued · ${entries.count { it.state == "pending" }} for review · ${entries.count { it.state == "failed" }} failed",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(onClick = { selectedDraftConversation = id }) { Text("Show this conversation's drafts") }
             }
         }
-        if (ui.drafts.isEmpty()) item { Text("No drafts yet.", style = MaterialTheme.typography.bodySmall) }
-        items(ui.drafts, key = { it.id }) { d ->
+        item {
+            Text(if (selectedDraftConversation == null) "All retained drafts" else "Drafts: " + (titles[selectedDraftConversation].orEmpty().ifBlank { selectedDraftConversation.orEmpty() }), fontWeight = FontWeight.Bold)
+            if (selectedDraftConversation != null) TextButton(onClick = { selectedDraftConversation = null }) { Text("Show all drafts") }
+        }
+        if (visibleDrafts.isEmpty()) item { Text("No drafts yet.", style = MaterialTheme.typography.bodySmall) }
+        items(visibleDrafts, key = { it.id }) { d ->
             Column(Modifier.fillMaxWidth()) {
                 val conversation = ui.sharedConversations.firstOrNull { it.first == d.conversation }?.second
                 val title = if (d.state == "failed") "No draft" else "Suggested reply"
