@@ -30,7 +30,7 @@ jobs:
         run: bash scripts/ci/install-sdk-packages.sh
       - uses: gradle/actions/setup-gradle@v4
       - name: Format only the affected modules
-        run: ./gradlew -PincludeAndroid=true :core-victoriousos:ktlintFormat :core-fleet-worker:ktlintFormat :app:ktlintFormat --no-daemon
+        run: ./gradlew -PincludeAndroid=true :core-victoriousos:ktlintFormat :core-fleet-worker:ktlintFormat :app:ktlintFormat --no-daemon --continue
       - name: Commit formatted files back to this PR
         run: |
           git config user.name "github-actions[bot]"
