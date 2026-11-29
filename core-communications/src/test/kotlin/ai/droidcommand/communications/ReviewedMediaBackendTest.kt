@@ -43,10 +43,11 @@ class ReviewedMediaBackendTest {
                 if (unavailable) {
                     ArchiveAnswer.Unavailable("timeout")
                 } else {
-                    ArchiveAnswer.Ok(buildJsonObject {
+                    val receipt = buildJsonObject {
                         put("draftId", params.getValue("draftId"))
                         put("state", "received")
-                    })
+                    }
+                    ArchiveAnswer.Ok(receipt)
                 }
             }
             else -> error("Unexpected operation")
