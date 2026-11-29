@@ -68,34 +68,37 @@ class ReviewedMediaBackend(
         }
         if (!allowed()) return BackendResult.Refused("file_not_shared", "File access changed during preparation.")
         val name = check.safeName.map { if (it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "._ -") it else '_' }.joinToString("")
-        val draftId = "dca-media-" + Hashes.sha256(buildJsonObject {
+        val seed = buildJsonObject {
             put("caller", ctx.caller)
             put("bot", ctx.botId.orEmpty())
             put("request", ctx.requestId)
-        }.toString()).take(48)
+        }
+        val draftId = "dca-media-" + Hashes.sha256(seed.toString()).take(48)
+        val attachment = buildJsonObject {
+            put("name", name)
+            put("mime", check.mime)
+            put("data_b64", Base64.getEncoder().encodeToString(payload.bytes))
+        }
         val params = buildJsonObject {
             put("draftId", draftId)
             put("conversation", conversation)
             put("expected_recipient", recipient)
             put("channel", "mms")
             put("body", args["body"].orEmpty())
-            put("attachments", JsonArray(listOf(buildJsonObject {
-                put("name", name)
-                put("mime", check.mime)
-                put("data_b64", Base64.getEncoder().encodeToString(payload.bytes))
-            })))
+            put("attachments", JsonArray(listOf(attachment)))
         }
         return when (val answer = handoff.call(HandoffWire.FROM_ARCHIVE, params)) {
             is ArchiveAnswer.Ok -> {
                 val state = (answer.result["state"] as? JsonPrimitive)?.contentOrNull
                 val returned = (answer.result["draftId"] as? JsonPrimitive)?.contentOrNull
                 if (returned != draftId || state !in STATES) return BackendResult.Uncertain("VictorSMS returned an unexpected draft receipt. Check its review inbox.")
-                BackendResult.Ok(buildJsonObject {
+                val receipt = buildJsonObject {
                     put("draft_id", draftId)
                     put("state", if (state == "received") "awaiting_owner" else state!!)
                     put("awaiting_owner", state == "received")
                     put("delivery_confirmed", false)
-                }.toString())
+                }
+                BackendResult.Ok(receipt.toString())
             }
             is ArchiveAnswer.Refused -> BackendResult.Refused(answer.code, "VictorSMS refused the media draft. Check the shared conversation and permissions.")
             else -> BackendResult.Uncertain("The media handoff outcome is unknown. Check VictorSMS before retrying.")
