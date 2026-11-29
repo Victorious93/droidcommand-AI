@@ -265,7 +265,12 @@ class DraftTurnEngine(
         val ts = scope.message.ts
         if (stopped() || !inbox.eligible(conv, mid, ts)) return TurnResult(null)
         val r = runCatching {
-            replies.generateReply(mapOf("conversation" to conv, "instruction" to "Reply to the newest message.", "max_messages" to "1"), null, backend)
+            replies.generateReply(
+                mapOf("conversation" to conv, "instruction" to "Reply to the marked incoming message.", "max_messages" to "1"),
+                null,
+                backend,
+                target = scope.message,
+            )
         }.getOrElse { BackendResult.Failed("Drafting failed (${it.javaClass.simpleName}).") }
         if (stopped()) return TurnResult(null)
         when (r) {
