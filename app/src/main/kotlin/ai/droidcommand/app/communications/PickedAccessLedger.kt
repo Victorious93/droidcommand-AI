@@ -18,17 +18,32 @@ class PickedAccessLedger(context: Context) {
     private val resolver = context.applicationContext.contentResolver
     private val prefs = context.applicationContext.getSharedPreferences("picked_access", Context.MODE_PRIVATE)
 
-    /** Takes persistable read access for [uri] and records it. A provider that refuses simply leaves nothing recorded. */
-    fun keep(uri: Uri) {
-        val took = runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }.isSuccess
-        val ref = ContentRefs.canonical(uri.toString())
-        if (took && ref != null) prefs.edit { putStringSet(KEY, taken() + ref) }
+    /** All picks must have persisted read access. Return only newly acquired references for rollback. */
+    fun keepAll(uris: List<Uri>): Result<Set<String>> = synchronized(lock) {
+        val acquired = linkedSetOf<String>()
+        try {
+            for (uri in uris) {
+                val ref = requireNotNull(ContentRefs.canonical(uri.toString()))
+                if (hasRead(ref)) continue
+                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                acquired.add(ref)
+                prefs.edit { putStringSet(KEY, taken() + ref) }
+                check(hasRead(ref)) { "The provider did not persist read access." }
+            }
+            Result.success(acquired.toSet())
+        } catch (e: Exception) {
+            release(acquired)
+            Result.failure(e)
+        }
     }
 
+    private fun hasRead(ref: String): Boolean =
+        resolver.persistedUriPermissions.any { it.isReadPermission && ContentRefs.canonical(it.uri.toString()) == ref }
+
     /** Releases the recorded grants among [refs] (canonical references no active share covers). Anything not recorded is left alone. */
-    fun release(refs: Set<String>) {
+    fun release(refs: Set<String>) = synchronized(lock) {
         val mine = taken().intersect(refs)
-        if (mine.isEmpty()) return
+        if (mine.isEmpty()) return@synchronized
         runCatching {
             resolver.persistedUriPermissions.forEach { p ->
                 if (ContentRefs.canonical(p.uri.toString()) in mine) {
@@ -36,7 +51,8 @@ class PickedAccessLedger(context: Context) {
                 }
             }
         }
-        prefs.edit { putStringSet(KEY, taken() - mine) }
+        val remaining = mine.filter { runCatching { hasRead(it) }.getOrDefault(true) }.toSet()
+        prefs.edit { putStringSet(KEY, (taken() - mine) + remaining) }
     }
 
     // A fresh copy every time: a set returned by SharedPreferences must never be modified or stored back as-is.
@@ -44,5 +60,6 @@ class PickedAccessLedger(context: Context) {
 
     private companion object {
         const val KEY = "taken"
+        val lock = Any()
     }
 }
