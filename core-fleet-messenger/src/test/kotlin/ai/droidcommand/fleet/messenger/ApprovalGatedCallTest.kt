@@ -31,9 +31,9 @@ class ApprovalGatedCallTest {
     }
 
     @Test
-    fun `the victorsms catalog entry lists send and status as approval-gated and nothing else`() {
+    fun `the victorsms catalog lists only the approved send status and media preflight operations`() {
         assertEquals(
-            setOf("sms.send", "sms.send.status", "message.draft.from_archive", "message.draft.status"),
+            setOf("sms.send", "sms.send.status", "message.draft.from_archive", "message.draft.status", "message.draft.media_target"),
             ExternalNodeCatalog.VICTOR_SMS.approvalGatedOperations,
         )
         assertFalse(ExternalNodeCatalog.VICTOR_SMS.isLiveAllowed("sms.send"))
@@ -42,7 +42,7 @@ class ApprovalGatedCallTest {
 
     @Test
     fun `the draft hand-off operations are never an ungated read or a live call`() {
-        for (op in listOf("message.draft.from_archive", "message.draft.status")) {
+        for (op in listOf("message.draft.from_archive", "message.draft.status", "message.draft.media_target")) {
             assertFalse(ExternalNodeCatalog.VICTOR_SMS.isLiveAllowed(op), op)
             assertFalse(ExternalNodeCatalog.VICTOR_SMS.isReadOnly(op), op)
             assertTrue(op !in ExternalNodeCatalog.VICTOR_SMS.ownerGrantedReadOperations, op)

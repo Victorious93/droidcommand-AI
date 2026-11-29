@@ -62,6 +62,7 @@ data class ExternalNodeSpec(
 object ExternalNodeCatalog {
     const val VICTOR_SMS_DRAFT_FROM_ARCHIVE = "message.draft.from_archive"
     const val VICTOR_SMS_DRAFT_STATUS = "message.draft.status"
+    const val VICTOR_SMS_MEDIA_TARGET = "message.draft.media_target"
 
     val ROOTFORGE = ExternalNodeSpec(
         id = "rootforge",
@@ -125,7 +126,7 @@ object ExternalNodeCatalog {
         packages = listOf("com.victorious.sms"),
         capabilitiesOperation = "sms.capabilities.get",
         statusOperation = "sms.status",
-        approvalGatedOperations = setOf("sms.send", "sms.send.status", VICTOR_SMS_DRAFT_FROM_ARCHIVE, VICTOR_SMS_DRAFT_STATUS),
+        approvalGatedOperations = setOf("sms.send", "sms.send.status", VICTOR_SMS_DRAFT_FROM_ARCHIVE, VICTOR_SMS_DRAFT_STATUS, VICTOR_SMS_MEDIA_TARGET),
         ownerGrantedReadOperations = setOf(
             "comms.capabilities", "comms.conversations.list", "comms.conversation.read", "comms.messages.search", "comms.context.retrieve",
         ),
