@@ -22,12 +22,12 @@ class BrokerTest {
 
     @Test fun theCatalogueHasExactlyTheRequestedCapabilitiesAndNoWayToChangeAuthority() {
         val ids = CommsCatalog.ALL.map { it.id }
-        assertEquals(27, ids.size)
+        assertEquals(28, ids.size)
         assertEquals(ids.size, ids.toSet().size)
         assertTrue(ids.all { it.startsWith("communications.") })
         listOf(
             "list_contacts", "search_contacts", "list_conversations", "read_conversation", "search_messages", "get_unread_messages", "generate_reply", "create_draft", "send_sms",
-            "send_mms", "send_voice_message", "send_attachment", "send_email", "schedule_message", "place_call", "get_call_status", "get_call_history", "get_delivery_status",
+            "send_mms", "send_voice_message", "list_shared_files", "send_attachment", "send_email", "schedule_message", "place_call", "get_call_status", "get_call_history", "get_delivery_status",
             "import_conversation", "update_conversation", "get_style_profile", "update_style_profile", "summarize_conversation", "set_auto_reply", "pause_agent", "cancel_job", "list_providers",
         )
             .forEach { assertTrue("communications.$it" in ids, it) }
@@ -42,7 +42,7 @@ class BrokerTest {
         assertEquals("VictorSMS is not the default SMS app", caps.getValue("communications.send_sms")["reason"]!!.jsonPrimitive.content)
         assertEquals("available", caps.getValue("communications.list_contacts")["status"]!!.jsonPrimitive.content)
         assertEquals("per_call", caps.getValue("communications.send_sms")["approval"]!!.jsonPrimitive.content)
-        assertEquals(27, caps.size)
+        assertEquals(28, caps.size)
         val noAi = Rig(withModel = false).discover().caps().first { it["id"]!!.jsonPrimitive.content == "communications.generate_reply" }
         assertEquals("unavailable", noAi["status"]!!.jsonPrimitive.content)
     }
