@@ -15,6 +15,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -170,24 +171,58 @@ class ArchivePoller(
                 problems.add("Conversation $conv is no longer shared with the assistant.")
                 continue
             }
-            val read = channel.call(
-                ArchiveWire.READ,
-                buildJsonObject {
-                    put("conversation", conv)
-                    put("limit", pageSize)
-                    put("direction", "in")
-                },
-            )
-            val msgs = when (read) {
-                is ArchiveAnswer.Ok -> runCatching { read.result["messages"]!!.jsonArray }.getOrNull()
-                else -> null
+            // VictorSMS returns newest pages first, each page in chronological order. Walk back to
+            // the consent cutoff before submitting oldest-first; otherwise a burst beyond pageSize
+            // is silently missed on every poll. Bound the work and report incomplete scans.
+            val pages = ArrayList<JsonArray>()
+            var before: Long? = null
+            var complete = false
+            for (page in 0 until MAX_PAGES_PER_CONVERSATION) {
+                if (stopped()) return PollReport(stopped = true, submitted = submitted, duplicates = dup, skipped = skipped, problems = problems)
+                if (inbox.enabledAt()[conv] != since) break
+                val read = channel.call(
+                    ArchiveWire.READ,
+                    buildJsonObject {
+                        put("conversation", conv)
+                        put("limit", pageSize)
+                        put("direction", "in")
+                        before?.let { put("before_ts", it) }
+                    },
+                )
+                val result = (read as? ArchiveAnswer.Ok)?.result
+                val msgs = result?.get("messages") as? JsonArray
+                if (msgs == null || msgs.size > MAX_PAGE_RECORDS) {
+                    problems.add("Could not read conversation $conv completely.")
+                    break
+                }
+                val timestamps = msgs.mapNotNull { ((it as? JsonObject)?.get("ts") as? JsonPrimitive)?.longOrNull }
+                if (timestamps.size != msgs.size || timestamps.zipWithNext().any { (a, b) -> a > b } ||
+                    before?.let { cursor -> timestamps.any { it >= cursor } } == true
+                ) {
+                    problems.add("Invalid archive page for conversation $conv.")
+                    break
+                }
+                pages.add(msgs)
+                val more = (result["has_more"] as? JsonPrimitive)?.booleanOrNull ?: false
+                if (!more || timestamps.any { it < since }) {
+                    complete = true
+                    break
+                }
+                val cursor = (result["next_before_ts"] as? JsonPrimitive)?.longOrNull
+                if (cursor == null || cursor < 0 || cursor != timestamps.firstOrNull() || before?.let { cursor >= it } == true) {
+                    problems.add("Invalid archive cursor for conversation $conv.")
+                    break
+                }
+                before = cursor
             }
-            if (msgs == null) {
-                problems.add("Could not read conversation $conv.")
+            if (!complete) {
+                problems.add("Conversation $conv has an incomplete scan; no new drafts queued from it. Review the backlog or check archive access.")
                 continue
             }
-            for (el in msgs) {
+            if (inbox.enabledAt()[conv] != since) continue
+            for (el in pages.asReversed().flatten()) {
                 if (stopped()) return PollReport(stopped = true, submitted = submitted, duplicates = dup, skipped = skipped, problems = problems)
+                if (inbox.enabledAt()[conv] != since) break
                 val m = el as? JsonObject ?: continue
                 val id = (m["id"] as? JsonPrimitive)?.contentOrNull ?: continue
                 val ts = (m["ts"] as? JsonPrimitive)?.longOrNull ?: continue
@@ -199,11 +234,21 @@ class ArchivePoller(
                 when (orchestrator.submit(InboundMessage(conv, "m$id", (m["body"] as? JsonPrimitive)?.contentOrNull.orEmpty(), ts))) {
                     Submit.ACCEPTED -> submitted++
                     Submit.DUPLICATE -> dup++
+                    Submit.REJECTED_FULL -> {
+                        skipped++
+                        problems.add("Conversation $conv queue is full; remaining messages will be checked again.")
+                        break
+                    }
                     else -> skipped++
                 }
             }
         }
         return PollReport(submitted = submitted, duplicates = dup, skipped = skipped, problems = problems)
+    }
+
+    companion object {
+        private const val MAX_PAGES_PER_CONVERSATION = 10
+        private const val MAX_PAGE_RECORDS = 1_000
     }
 }
 
