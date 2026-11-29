@@ -32,6 +32,9 @@ enum class Submit { ACCEPTED, DUPLICATE, REJECTED_STOPPED, REJECTED_PAUSED, REJE
 /** Persisted lane state. Enough to resume after a restart without answering anything twice. */
 data class LaneSnapshot(val conversation: String, val seen: List<String>, val pending: List<InboundMessage>, val memory: List<String>, val paused: Boolean)
 
+/** Local scheduler counters only; contains no message content or conversation memory. */
+data class ConversationQueueStatus(val conversation: String, val queued: Int, val processing: Boolean, val paused: Boolean)
+
 class ConversationOrchestrator(
     private val pool: ExecutorService,
     inferenceSlots: Int,
@@ -46,6 +49,7 @@ class ConversationOrchestrator(
         val seen = LinkedHashSet<String>()
         val memory = ArrayList<String>()
         var scheduled = false
+        var processing = false
         var paused = false
     }
 
@@ -102,6 +106,7 @@ class ConversationOrchestrator(
                         return
                     }
                     m = l.queue.removeFirst()
+                    l.processing = true
                     mem = l.memory.toList()
                 }
                 val now = active.incrementAndGet()
@@ -114,6 +119,7 @@ class ConversationOrchestrator(
                     }
                     handled.incrementAndGet()
                 } finally {
+                    synchronized(l) { l.processing = false }
                     active.decrementAndGet()
                 }
             } finally {
@@ -164,6 +170,10 @@ class ConversationOrchestrator(
         }
         return true
     }
+
+    fun queueStatus(): List<ConversationQueueStatus> = lanes.values.map { l ->
+        synchronized(l) { ConversationQueueStatus(l.id, l.queue.size, l.processing, l.paused) }
+    }.sortedBy { it.conversation }
 
     fun pendingCount() = lanes.values.sumOf { synchronized(it) { it.queue.size } }
 
