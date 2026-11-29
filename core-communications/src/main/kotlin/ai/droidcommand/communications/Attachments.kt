@@ -92,6 +92,11 @@ object AttachmentValidator {
 interface MediaGateway {
     class Blob(val name: String, val declaredMime: String?, val size: Long, val head: ByteArray)
 
+    /** One bounded snapshot: validate and transfer the same bytes, never reopen after validation. */
+    class Payload(val name: String, val declaredMime: String?, val bytes: ByteArray)
+
+    fun readPayload(normalizedPath: String, maxBytes: Int): Payload? = null
+
     /** Null when the file cannot be read. Implementations MUST resolve symlinks and refuse anything outside the approved path. */
     fun open(normalizedPath: String): Blob?
 }

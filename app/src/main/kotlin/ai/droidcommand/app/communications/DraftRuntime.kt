@@ -36,6 +36,16 @@ class DraftRuntime(
         }.getOrDefault(emptyList())
     }
 
+    /** Owner-facing recipient preflight. Call off the main thread; a missing/old VictorSMS fails closed. */
+    fun verifiedMediaRecipient(conversation: String): String? {
+        if (!Regex("[a-f0-9]{32}").matches(conversation)) return null
+        val result = reviewCall(ExternalNodeCatalog.VICTOR_SMS_MEDIA_TARGET, buildJsonObject { put("conversation", conversation) })
+        val payload = (result as? LiveCallResult.Success)?.payload ?: return null
+        if ((payload["conversation"] as? JsonPrimitive)?.content != conversation) return null
+        return (payload["recipient"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?.takeIf { it.isNotBlank() && it.length <= 64 && it.none(Char::isISOControl) }
+    }
+
     /** Local counters, without copying message content or making a remote request. */
     fun queueStatus() = orchestrator.queueStatus()
 

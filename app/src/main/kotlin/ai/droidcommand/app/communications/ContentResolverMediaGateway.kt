@@ -1,10 +1,12 @@
 package ai.droidcommand.app.communications
 
+import ai.droidcommand.communications.ContentRef
 import ai.droidcommand.communications.ContentRefs
 import ai.droidcommand.communications.MediaGateway
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import java.io.ByteArrayOutputStream
 
 /**
  * Victorious Framework: reads a file the owner picked with Android's own folder or file picker. It holds no broad storage
@@ -38,6 +40,61 @@ class ContentResolverMediaGateway(private val context: Context) : MediaGateway {
             } ?: return null
             MediaGateway.Blob(name, resolver.getType(uri), size, head)
         } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** A persisted owner pick must cover the requested document, independently of other app permissions. */
+    private fun hasPersistedRead(ref: ContentRef): Boolean = context.contentResolver.persistedUriPermissions.any { permission ->
+        if (!permission.isReadPermission) return@any false
+        val granted = ContentRefs.parse(permission.uri.toString()) ?: return@any false
+        granted.canonical == ref.canonical ||
+            (
+                granted.treeId != null && granted.docId == null && ref.treeId == granted.treeId && ref.docId != null &&
+                    ContentRefs.within(ref, granted, subfolders = true)
+            )
+    }
+
+    override fun readPayload(normalizedPath: String, maxBytes: Int): MediaGateway.Payload? {
+        if (maxBytes !in 1..128 * 1024) return null
+        val ref = ContentRefs.parse(normalizedPath) ?: return null
+        if (ref.treeId != null && ref.docId == null) return null
+        val uri = Uri.parse(ref.canonical)
+        return try {
+            if (!hasPersistedRead(ref)) return null
+            val resolver = context.contentResolver
+            var name = "attachment"
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { i ->
+                        cursor.getString(i)?.let { name = it }
+                    }
+                    cursor.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !cursor.isNull(it) }?.let { i ->
+                        if (cursor.getLong(i) > maxBytes) return null
+                    }
+                }
+            }
+            val mime = resolver.getType(uri)
+            val bytes = resolver.openInputStream(uri)?.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer, 0, minOf(buffer.size, maxBytes - output.size() + 1))
+                    if (count < 0) break
+                    if (count == 0) {
+                        val one = input.read()
+                        if (one < 0) break
+                        output.write(one)
+                    } else {
+                        output.write(buffer, 0, count)
+                    }
+                    if (output.size() > maxBytes) return null
+                }
+                output.toByteArray()
+            } ?: return null
+            if (bytes.isEmpty() || !hasPersistedRead(ref)) return null
+            MediaGateway.Payload(name, mime, bytes)
+        } catch (_: Exception) {
             null
         }
     }
