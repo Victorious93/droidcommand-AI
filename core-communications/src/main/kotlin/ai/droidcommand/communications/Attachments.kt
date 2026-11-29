@@ -109,11 +109,16 @@ class ShareGatedBackend(
     private val contactOf: (conversation: String) -> String? = { null },
 ) : CommsBackend by inner {
     override fun call(capability: String, args: Map<String, String>, ctx: BackendContext): BackendResult {
-        if (capability != "communications.send_attachment" && capability != "communications.send_mms") return inner.call(capability, args, ctx)
+        val voice = capability == "communications.send_voice_message"
+        if (!voice && capability != "communications.send_attachment" && capability != "communications.send_mms") return inner.call(capability, args, ctx)
+        // Synthesized speech is not an existing file. Its own capability and approval gates still apply.
+        if (voice && !args.containsKey("audio_ref")) return inner.call(capability, args, ctx)
+        if (voice && args.containsKey("text")) return BackendResult.Refused("bad_arguments", "Choose either a voice file or text to synthesize, not both.")
         val conversation = args["conversation"]
             ?: return BackendResult.Refused("share_needs_conversation", "Files can only be shared into a named conversation, not to a bare number.")
         val contact = contactOf(conversation)
-        val ref = args["attachment_ref"] ?: return BackendResult.Refused("bad_arguments", "attachment_ref is required.")
+        val refKey = if (voice) "audio_ref" else "attachment_ref"
+        val ref = args[refKey] ?: return BackendResult.Refused("bad_arguments", "$refKey is required.")
         val subject = ShareSubject(conversation, ctx.botId, contact)
         // `autonomy == "auto"` means no human tapped for this call, so a grant that requires approval cannot be satisfied here.
         val decision = shares.decide(ShareRequest(subject, FileOp.SEND, ref, recipient = contact, origin = Origin.BOT))
@@ -132,7 +137,16 @@ class ShareGatedBackend(
         val blob = gateway.open(path) ?: return BackendResult.Failed("The shared file could not be read.")
         return when (val v = AttachmentValidator.validate(blob.name, blob.declaredMime, blob.head, blob.size, ProviderMedia.limits(routeOf(args)))) {
             is AttachmentCheck.Rejected -> BackendResult.Refused("attachment_rejected", v.reasons.joinToString(" "))
-            is AttachmentCheck.Ok -> inner.call(capability, args + ("attachment_ref" to path), ctx)
+            is AttachmentCheck.Ok -> {
+                if (voice && v.kind != MediaKind.AUDIO) return BackendResult.Refused("attachment_rejected", "Voice messages require a supported audio file.")
+                // A permission could have changed while the provider opened the file.
+                when (shares.decide(ShareRequest(subject, FileOp.SEND, path, recipient = contact, origin = Origin.BOT))) {
+                    is ShareDecision.Deny -> return BackendResult.Refused("file_not_shared", "File access changed during preparation.")
+                    is ShareDecision.NeedsApproval -> if (ctx.autonomy != "approved") return BackendResult.Refused("file_share_needs_approval", "File access requires approval.")
+                    is ShareDecision.Allow -> Unit
+                }
+                inner.call(capability, args + (refKey to path), ctx)
+            }
         }
     }
 }
