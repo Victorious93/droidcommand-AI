@@ -97,6 +97,13 @@ interface MediaGateway {
 
     fun readPayload(normalizedPath: String, maxBytes: Int): Payload? = null
 
+    data class Entry(val ref: String, val name: String, val mime: String?, val size: Long?, val directory: Boolean)
+
+    data class Listing(val entries: List<Entry>, val truncated: Boolean)
+
+    /** Metadata for direct children only, from a persisted owner-picked tree. Never open file bytes. */
+    fun listChildren(treeRef: String, limit: Int): Listing? = null
+
     /** Null when the file cannot be read. Implementations MUST resolve symlinks and refuse anything outside the approved path. */
     fun open(normalizedPath: String): Blob?
 }
