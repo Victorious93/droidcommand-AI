@@ -22,8 +22,19 @@ object FleetCapabilities {
         liveOperations: Map<String, OperationState> = emptyMap(),
     ): CapabilityReport =
         CapabilityReport(
-            operations = liveOperations.filterKeys { it != HASH_FILES } +
-                (HASH_FILES to OperationState(available = true, granted = workerEnabled)),
+            operations = liveOperations.filterKeys { it != HASH_FILES }.mapValues { (_, op) ->
+                if (workerEnabled) {
+                    op
+                } else {
+                    op.copy(
+                        available = false,
+                        granted = false,
+                        reason = "Fleet worker is disabled by the owner",
+                        status = "permission_needed",
+                        detail = "Enable the fleet worker in DroidCommand-AI",
+                    )
+                }
+            } + (HASH_FILES to OperationState(available = true, granted = workerEnabled)),
             root = RootState(),
             device = DeviceState(
                 batteryPercent = batteryPercent?.takeIf { it in 0..100 },
