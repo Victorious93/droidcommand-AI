@@ -186,6 +186,26 @@
 
         <!-- adjustResize: on Android 10 and older the keyboard height only reaches Compose's imePadding() when the
              window resizes. MainActivity draws edge to edge, so each screen handles the system bar insets itself. -->
+        <!-- VictorTasker is built into DroidCommand-AI. Locale/Tasker can only request review;
+             the exported receiver never executes a shell command. -->
+        <activity
+            android:name=".automation.VictorTaskerPluginEditorActivity"
+            android:exported="true"
+            android:label="VictorTasker"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@style/Theme.DroidCommand">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".automation.VictorTaskerPluginReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
