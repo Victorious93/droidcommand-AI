@@ -1,0 +1,40 @@
+name: VictoriousOS GGUF PR format once
+
+on:
+  push:
+    branches: [feature/victoriousos-native-gguf-admission-20261129]
+    paths:
+      - .github/workflows/victoriousos-gguf-format-once.yml
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Install Android SDK
+        run: bash scripts/ci/install-sdk-packages.sh
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Format Android Kotlin
+        run: ./gradlew -PincludeAndroid=true :app:ktlintFormat --no-daemon --continue
+      - name: Commit only VictoriousOS code formatting
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- app/src/main/kotlin/ai/droidcommand/app/localmodels/LocalModelRuntime.kt app/src/main/kotlin/ai/droidcommand/app/localmodels/VictoriousOsModelAdmission.kt app/src/main/kotlin/ai/droidcommand/app/victoriousos/VictoriousOsBinderClient.kt app/src/test/kotlin/ai/droidcommand/app/localmodels/VictoriousOsModelAdmissionTest.kt
+          if ! git diff --cached --quiet; then
+            git commit -m "style(android): format VictoriousOS GGUF bridge"
+            git push origin HEAD:feature/victoriousos-native-gguf-admission-20261129
+          fi
