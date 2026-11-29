@@ -361,4 +361,56 @@ class DraftsTest {
         assertTrue(result is BackendResult.Refused)
         assertTrue(rig.model.prompts.isEmpty())
     }
+
+    @Test fun `emergency stop during inference permits a fresh poll after release without restarting`() {
+        val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+        val s = sys(stopped = stopped::get)
+        s.inbox.enable("c1")
+        archive.messages["c1"] = mutableListOf(msg(7, 20_000))
+        rig.model.reply = {
+            stopped.set(true)
+            ModelResult.Text("discarded while stopped")
+        }
+        assertEquals(1, s.poller.poll().submitted)
+        assertTrue(s.orch.awaitProcessed(1, 5_000))
+        assertTrue(s.inbox.drafts().isEmpty())
+        assertTrue(!s.inbox.isHandled("c1", "m7"))
+        assertTrue(s.poller.poll().stopped)
+        stopped.set(false)
+        rig.model.reply = { ModelResult.Text("fresh reply") }
+        assertEquals(1, s.poller.poll().submitted)
+        assertTrue(s.orch.awaitProcessed(2, 5_000))
+        assertEquals("fresh reply", s.inbox.pending().single().text)
+        assertEquals(0, s.poller.poll().submitted)
+        assertTrue(delivered.isEmpty())
+    }
+
+    @Test fun `failed inbox write leaves no phantom handled record and can recover on a later poll`() {
+        val durable = InMemoryDraftStore()
+        val failWrite = java.util.concurrent.atomic.AtomicBoolean(false)
+        val store = object : DraftStore {
+            override fun load() = durable.load()
+
+            override fun save(state: DraftState) {
+                if (failWrite.get()) throw java.io.IOException("storage unavailable")
+                durable.save(state)
+            }
+        }
+        val s = sys(store)
+        s.inbox.enable("c1")
+        archive.messages["c1"] = mutableListOf(msg(7, 20_000))
+        failWrite.set(true)
+        assertEquals(1, s.poller.poll().submitted)
+        assertTrue(s.orch.awaitProcessed(1, 5_000))
+        assertTrue(s.inbox.drafts().isEmpty())
+        assertTrue(!s.inbox.isHandled("c1", "m7"))
+        assertTrue(durable.load().handled.isEmpty())
+        failWrite.set(false)
+        assertEquals(1, s.poller.poll().submitted)
+        assertTrue(s.orch.awaitProcessed(2, 5_000))
+        assertEquals(1, s.inbox.pending().size)
+        assertEquals(1, DraftInbox(store).pending().size)
+        assertEquals(0, s.poller.poll().submitted)
+        assertTrue(delivered.isEmpty())
+    }
 }
