@@ -49,7 +49,7 @@ class SharedFolderBackend(
         }
 
         // Filter grants by subject BEFORE looking at scopes. Every returned ref is also checked by the share engine.
-        val roots = shares.grants()
+        fun scopes() = shares.grants()
             .filter {
                 !it.revoked && it.subject.conversation == conversation &&
                     (it.subject.botId == null || it.subject.botId == ctx.botId) &&
@@ -57,8 +57,9 @@ class SharedFolderBackend(
                     it.subject.account == null && FileOp.BROWSE in it.ops &&
                     (it.allowedRecipients?.contains(recipient) ?: true)
             }
-            .flatMap { it.scopes.filterIsInstance<ShareScope.Tree>().map { scope -> scope.uri } }
-            .filter(::supportedTree)
+            .flatMap { it.scopes.filterIsInstance<ShareScope.Tree>() }
+            .filter { supportedTree(it.uri) }
+        val roots = scopes().map { it.uri }
             .distinct()
             .sorted()
         val folder = args["folder_ref"]
@@ -77,21 +78,25 @@ class SharedFolderBackend(
             }
             return BackendResult.Ok(result.toString())
         }
-        val ref = ContentRefs.canonical(folder)
-        if (ref == null || ref !in roots || !allowed(ref)) {
-            return BackendResult.Refused("folder_not_shared", "Only an explicitly shared Android storage folder can be listed.")
+        val current = ContentRefs.parse(folder)
+            ?: return BackendResult.Refused("folder_not_shared", "Use a shared Android storage folder.")
+        val tree = ContentRefs.treeOf(current.canonical)
+            ?: return BackendResult.Refused("folder_not_shared", "Use a folder in an original owner-picked tree.")
+        val ref = current.canonical
+        fun folderAllowed(): Boolean {
+            if (!supportedTree(tree.canonical) || !ContentRefs.within(current, tree, subfolders = true)) return false
+            if (current.docId == tree.treeId) return false // use the bare tree for its root
+            return scopes().any { it.uri == tree.canonical && (current.docId == null || it.subfolders) } && allowed(ref)
+        }
+        if (!folderAllowed()) {
+            return BackendResult.Refused("folder_not_shared", "Nested browsing requires an active share that includes subfolders.")
         }
         val listing = gateway.listChildren(ref, limit)
             ?: return BackendResult.Refused("folder_unavailable", "The shared folder could not be listed.")
-        val tree = ContentRefs.parse(ref)!!
         if (listing.entries.size > limit) return BackendResult.Failed("Folder provider exceeded its result limit.")
         val entries = listing.entries.mapNotNull { entry ->
             val child = ContentRefs.parse(entry.ref) ?: return@mapNotNull null
-            if (child.treeId != tree.treeId || child.docId == null || child.docId == tree.treeId ||
-                !ContentRefs.within(child, tree, subfolders = false)
-            ) {
-                return@mapNotNull null
-            }
+            if (!ContentRefs.directChild(child, current)) return@mapNotNull null
             if (!allowed(child.canonical)) return@mapNotNull null
             buildJsonObject {
                 put("ref", child.canonical)
@@ -101,7 +106,7 @@ class SharedFolderBackend(
                 entry.size?.takeIf { it >= 0 }?.let { put("size", it) }
             }
         }.distinctBy { it["ref"] }
-        if (!allowed(ref)) return BackendResult.Refused("file_not_shared", "Folder access changed during listing.")
+        if (!folderAllowed()) return BackendResult.Refused("file_not_shared", "Folder access changed during listing.")
         val result = buildJsonObject {
             put("conversation", conversation)
             put("folder_ref", ref)
