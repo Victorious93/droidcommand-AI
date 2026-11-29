@@ -207,7 +207,7 @@ class FileShareEngine(
     }
 
     private fun releasing(change: () -> Unit) {
-        val before = activeContentRefs()
+        val before = state.grants.filterNot { it.revoked }.flatMap { g -> g.scopes.flatMap(::contentRefsOf) }.toSet()
         change()
         val gone = before - activeContentRefs()
         if (gone.isNotEmpty()) runCatching { onContentReleased(gone) }
@@ -215,16 +215,30 @@ class FileShareEngine(
 
     private fun persist() = store.save(state)
 
+    /** Expired grants remain in history but stop holding Android picker access, even after a process restart. */
+    @Synchronized fun expireGrants(): Int {
+        val now = clock()
+        val expired = state.grants.filter { !it.revoked && it.expiresAtMs != null && now >= it.expiresAtMs }.map { it.id }.toSet()
+        if (expired.isEmpty()) return 0
+        releasing {
+            state = state.copy(grants = state.grants.map { if (it.id in expired) it.copy(revoked = true) else it })
+            persist()
+        }
+        return expired.size
+    }
+
     // ---- Owner side ------------------------------------------------------------------------------------------------
 
     /** Owner action. Validates the grant so a malformed one is refused rather than stored. */
     @Synchronized fun grant(g: ShareGrant): Result<ShareGrant> {
+        expireGrants()
+        if (g.expiresAtMs != null && g.expiresAtMs <= clock()) return Result.failure(IllegalArgumentException("A grant must expire in the future."))
         if (g.ops.isEmpty()) return Result.failure(IllegalArgumentException("A grant needs at least one operation."))
         if (g.readOnly && g.ops.any { it in WRITING_OPS }) return Result.failure(IllegalArgumentException("A read-only grant cannot carry ${g.ops.filter { it in WRITING_OPS }}."))
         if (g.scopes.isEmpty()) return Result.failure(IllegalArgumentException("A grant needs at least one folder, file or collection."))
         val scopes = g.scopes.map { sc ->
             when (sc) {
-                is ShareScope.Folder -> SharePaths.normalize(sc.path)?.let { sc.copy(path = it) }
+                is ShareScope.Folder -> SharePaths.normalize(sc.path)?.takeIf { it != "/" }?.let { sc.copy(path = it) }
                 is ShareScope.File -> SharePaths.normalize(sc.path)?.let { sc.copy(path = it) }
                 is ShareScope.Collection -> {
                     val files = sc.files.map { SharePaths.normalizeAny(it) }
@@ -243,6 +257,7 @@ class FileShareEngine(
     }
 
     @Synchronized fun revoke(id: String): Boolean {
+        expireGrants()
         val g = state.grants.firstOrNull { it.id == id && !it.revoked } ?: return false
         releasing {
             state = state.copy(grants = state.grants.map { if (it.id == id) g.copy(revoked = true) else it })
@@ -253,6 +268,7 @@ class FileShareEngine(
 
     /** Immediate: after this returns, no grant for the conversation answers yes. */
     @Synchronized fun revokeConversation(conversation: String): Int {
+        expireGrants()
         val hit = state.grants.filter { it.subject.conversation == conversation && !it.revoked }
         if (hit.isEmpty()) return 0
         releasing {
@@ -262,7 +278,10 @@ class FileShareEngine(
         return hit.size
     }
 
-    @Synchronized fun grants(): List<ShareGrant> = state.grants
+    @Synchronized fun grants(): List<ShareGrant> {
+        expireGrants()
+        return state.grants
+    }
 
     @Synchronized fun history(conversation: String? = null): List<AccessRecord> = state.history.filter { conversation == null || it.conversation == conversation }
 
@@ -307,6 +326,7 @@ class FileShareEngine(
     }
 
     @Synchronized fun decide(req: ShareRequest): ShareDecision {
+        expireGrants()
         val d = evaluate(req)
         val path = SharePaths.normalizeAny(req.path) ?: "(rejected path)"
         val (outcome, reason, gid) = when (d) {
