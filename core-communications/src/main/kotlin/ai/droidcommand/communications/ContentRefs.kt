@@ -102,6 +102,19 @@ object ContentRefs {
         return subfolders || !doc.substring(base.length).contains('/')
     }
 
+    /** Direct child of the current folder, while retaining the original picked tree identity. */
+    fun directChild(request: ContentRef, folder: ContentRef): Boolean {
+        val root = treeOf(folder.canonical) ?: return false
+        if (request.authority != folder.authority || request.treeId != root.treeId) return false
+        if (!within(folder, root, subfolders = true) || !within(request, root, subfolders = true)) return false
+        val parent = folder.docId ?: root.treeId ?: return false
+        val doc = request.docId ?: return false
+        val prefix = if (parent.endsWith("/")) parent else "$parent/"
+        if (!doc.startsWith(prefix)) return false
+        val leaf = doc.substring(prefix.length)
+        return leaf.isNotEmpty() && '/' !in leaf
+    }
+
     private fun decode(s: String): String? {
         val out = java.io.ByteArrayOutputStream()
         var i = 0
