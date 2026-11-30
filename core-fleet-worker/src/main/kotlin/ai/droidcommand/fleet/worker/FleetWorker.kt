@@ -533,12 +533,14 @@ class FleetWorker(
             currentJob.set(info)
             ExecutionMarker.reset()
             val result = try {
-                val covered = batchContext(op, job, ctx.args, p, wantsRoot)
-                if (covered == null) {
-                    runner.run(op.toolName, toolInput, isCancelled = { info.cancelled }, initiator = Initiator.REMOTE)
-                } else {
-                    BatchJobScope.within(covered) {
+                FleetCancellationScope.within({ info.cancelled }) {
+                    val covered = batchContext(op, job, ctx.args, p, wantsRoot)
+                    if (covered == null) {
                         runner.run(op.toolName, toolInput, isCancelled = { info.cancelled }, initiator = Initiator.REMOTE)
+                    } else {
+                        BatchJobScope.within(covered) {
+                            runner.run(op.toolName, toolInput, isCancelled = { info.cancelled }, initiator = Initiator.REMOTE)
+                        }
                     }
                 }
             } finally {
