@@ -6,6 +6,8 @@ import ai.droidcommand.app.automation.AutomationKey
 import ai.droidcommand.app.automation.AutomationKeyRegistry
 import ai.droidcommand.app.automation.AutomationRunResult
 import ai.droidcommand.app.automation.AutomationRunner
+import ai.droidcommand.app.automation.VictorTaskerReviewQueue
+import ai.droidcommand.app.automation.VictorTaskerReviewSchedule
 import ai.droidcommand.app.automation.VictorTaskerTaskerSettings
 import ai.droidcommand.app.automation.VictorTaskerWorkflow
 import ai.droidcommand.app.automation.VictorTaskerWorkflowCodec
@@ -35,6 +37,8 @@ data class AutomationUiState(
     val workflows: List<VictorTaskerWorkflow> = emptyList(),
     val taskerRequestsEnabled: Boolean = false,
     val pendingTaskerWorkflowId: String? = null,
+    val scheduledIntervals: Map<String, Int> = emptyMap(),
+    val pendingScheduledReviews: List<String> = emptyList(),
     val allowedExecutables: Set<String> = emptySet(),
     /** True from the moment a run starts until it finishes, including while the approval dialog is open. */
     val running: Boolean = false,
@@ -68,6 +72,7 @@ class AutomationViewModel @Inject constructor(
             allowedExecutables = advanced.shellAllowlist(),
             taskerRequestsEnabled = VictorTaskerTaskerSettings.isEnabled(appContext),
             pendingTaskerWorkflowId = VictorTaskerTaskerSettings.pendingRequest(appContext),
+            pendingScheduledReviews = VictorTaskerReviewQueue.pending(appContext),
         ),
     )
     val state: StateFlow<AutomationUiState> = mutableState.asStateFlow()
@@ -80,7 +85,10 @@ class AutomationViewModel @Inject constructor(
                     runCatching { workflowRegistry.load() }.getOrDefault(emptyList()),
                 )
             }
-            mutableState.update { it.copy(keys = keys, workflows = flows) }
+            val intervals = flows.mapNotNull { flow ->
+                VictorTaskerReviewSchedule.interval(appContext, flow.id)?.let { flow.id to it }
+            }.toMap()
+            mutableState.update { it.copy(keys = keys, workflows = flows, scheduledIntervals = intervals) }
         }
     }
 
@@ -119,8 +127,52 @@ class AutomationViewModel @Inject constructor(
 
     fun refreshTaskerRequest() {
         mutableState.update {
-            it.copy(pendingTaskerWorkflowId = VictorTaskerTaskerSettings.pendingRequest(appContext))
+            it.copy(
+                pendingTaskerWorkflowId = VictorTaskerTaskerSettings.pendingRequest(appContext),
+                pendingScheduledReviews = VictorTaskerReviewQueue.pending(appContext),
+            )
         }
+    }
+
+    /** Explicit opt-in for approximate WorkManager review reminders. */
+    fun setReviewInterval(id: String, minutes: Int?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            storage.withLock {
+                if (mutableState.value.workflows.none { it.id == id }) {
+                    refuse("Workflow no longer exists.")
+                    return@withLock
+                }
+                val error = runCatching { VictorTaskerReviewSchedule.set(appContext, id, minutes) }.exceptionOrNull()
+                if (error != null) {
+                    refuse("Could not change reminder: " + (error.message ?: "unknown error"))
+                    return@withLock
+                }
+                mutableState.update { current ->
+                    val next = current.scheduledIntervals.toMutableMap()
+                    if (minutes == null) next.remove(id) else next[id] = minutes
+                    current.copy(
+                        scheduledIntervals = next,
+                        message = if (minutes == null) "Scheduled review turned off." else "Review reminder scheduled; execution still requires approval.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissScheduledReview(id: String) {
+        VictorTaskerReviewQueue.dismiss(appContext, id)
+        refreshTaskerRequest()
+    }
+
+    fun runScheduledReview(id: String) {
+        val current = mutableState.value
+        if (current.running || id !in current.pendingScheduledReviews) return
+        dismissScheduledReview(id)
+        if (current.workflows.none { it.id == id }) {
+            refuse("Requested workflow has been removed.")
+            return
+        }
+        runWorkflow(id)
     }
 
     fun dismissTaskerRequest() {
@@ -157,7 +209,17 @@ class AutomationViewModel @Inject constructor(
 
     fun deleteWorkflow(id: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            storage.withLock { persistWorkflows(mutableState.value.workflows.filterNot { it.id == id }, "Removed workflow.") }
+            storage.withLock {
+                runCatching { VictorTaskerReviewSchedule.set(appContext, id, null) }
+                VictorTaskerReviewQueue.dismiss(appContext, id)
+                persistWorkflows(mutableState.value.workflows.filterNot { it.id == id }, "Removed workflow.")
+                mutableState.update { current ->
+                    current.copy(
+                        scheduledIntervals = current.scheduledIntervals - id,
+                        pendingScheduledReviews = current.pendingScheduledReviews - id,
+                    )
+                }
+            }
         }
     }
 
