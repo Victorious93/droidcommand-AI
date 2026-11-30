@@ -39,6 +39,7 @@ class VictorSuiteBrokerClient(private val ctx: Context) : ShellBrokerClient {
     @Volatile private var broker: IShellBroker? = null
     private val sessions = ConcurrentHashMap<String, Boolean>()
     private val bindingLock = Any()
+    private val callbackLock = Any()
     private var serviceConnection: ServiceConnection? = null
 
     private fun installed() = runCatching {
@@ -59,31 +60,49 @@ class VictorSuiteBrokerClient(private val ctx: Context) : ShellBrokerClient {
             val latch = CountDownLatch(1)
             val conn = object : ServiceConnection {
                 override fun onServiceConnected(n: ComponentName, b: IBinder) {
-                    broker = IShellBroker.Stub.asInterface(b)
+                    synchronized(callbackLock) {
+                        if (serviceConnection === this) broker = IShellBroker.Stub.asInterface(b)
+                    }
                     latch.countDown()
                 }
 
                 override fun onServiceDisconnected(n: ComponentName) {
-                    broker = null
+                    synchronized(callbackLock) {
+                        if (serviceConnection === this) broker = null
+                    }
+                    latch.countDown()
                 }
+
+                override fun onBindingDied(n: ComponentName) = onServiceDisconnected(n)
+
+                override fun onNullBinding(n: ComponentName) = onServiceDisconnected(n)
             }
+            synchronized(callbackLock) { serviceConnection = conn }
             val bound = runCatching {
                 ctx.bindService(Intent().setComponent(ComponentName(pkg, svc)), conn, Context.BIND_AUTO_CREATE)
             }.getOrDefault(false)
-            if (!bound) return@synchronized null
-            serviceConnection = conn
-            if (!latch.await(5, TimeUnit.SECONDS)) {
-                releaseBindingLocked()
+            if (!bound) {
+                synchronized(callbackLock) { serviceConnection = null }
                 return@synchronized null
             }
-            broker?.takeIf { it.asBinder().isBinderAlive }
+            var keepBinding = false
+            try {
+                if (!latch.await(5, TimeUnit.SECONDS)) return@synchronized null
+                val connected = broker?.takeIf { it.asBinder().isBinderAlive }
+                keepBinding = connected != null
+                connected
+            } finally {
+                if (!keepBinding) releaseBindingLocked()
+            }
         }
     }
 
     private fun releaseBindingLocked() {
-        broker = null
-        serviceConnection?.let { runCatching { ctx.unbindService(it) } }
-        serviceConnection = null
+        val previous = synchronized(callbackLock) {
+            broker = null
+            serviceConnection.also { serviceConnection = null }
+        }
+        previous?.let { runCatching { ctx.unbindService(it) } }
     }
 
     /** Releases the binding when the owner disables the fleet worker or unpairs. */
