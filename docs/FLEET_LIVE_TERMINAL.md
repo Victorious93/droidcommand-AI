@@ -13,6 +13,15 @@ This integration uses three existing components rather than creating a second sh
 - `FleetWorkerEngine` passes the live factory into the already-existing `FleetWorker` handling, which validates the terminal binding hash and expiry before forwarding a request to the broker. There is no fallback to unrestricted `RUN_COMMAND`, untrusted intents, direct root access or a shell inside DroidCommand.
 - Binder connections are reused and released when the worker is switched off or unpaired.
 
+## Read-only Android preflight
+
+In **DroidCommand-AI → Settings → Fleet worker → VictorSuite shell connection**, tap **Check VictorSuite connection**.
+
+- This is a deliberate, read-only Binder capabilities query using a short-lived client separate from the live worker's connection. It does not turn on the fleet worker, connect to VictorLinux, request a shell, or execute commands.
+- If missing or outdated, install/update VictorSuite. If permission is missing, use **VictorSuite → left drawer → Remote shell access** to enable requests and trust `ai.droidcommand.app` with its actual signing certificate and the **Terminal** and **One-shot** scopes.
+- A ready result means the app can **request** shell sessions; the user still approves every request on the phone.
+- For a coordinator-side check, run `victor-fleet doctor --device DEVICE_ID` from VictorLinux after the phone is paired and the fleet worker is enabled.
+
 ## Owner setup (real devices required)
 
 1. Install compatible, signed VictorSuite and DroidCommand-AI builds on the Android device.
