@@ -24,6 +24,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 @Serializable
 data class Draft(
@@ -68,10 +70,15 @@ class JsonFileDraftStore(private val file: File) : DraftStore {
 
     @Synchronized override fun save(state: DraftState) {
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(json.encodeToString(state))
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            check(tmp.renameTo(file)) { "Could not replace ${file.name}" }
+        try {
+            tmp.outputStream().use { output ->
+                output.write(json.encodeToString(state).toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            // Never delete the last committed inbox to make room for a replacement.
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            tmp.delete()
         }
     }
 }
@@ -81,18 +88,19 @@ class DraftInbox(private val store: DraftStore = InMemoryDraftStore(), private v
 
     private fun key(conversation: String, messageId: String) = "$conversation|$messageId"
 
-    private fun persist() = store.save(state)
+    private fun commit(next: DraftState) {
+        store.save(next)
+        state = next
+    }
 
     @Synchronized fun enable(conversation: String) {
         if (conversation in state.enabledAt) return
-        state = state.copy(enabledAt = state.enabledAt + (conversation to clock()))
-        persist()
+        commit(state.copy(enabledAt = state.enabledAt + (conversation to clock())))
     }
 
     @Synchronized fun disable(conversation: String) {
         if (conversation !in state.enabledAt) return
-        state = state.copy(enabledAt = state.enabledAt - conversation)
-        persist()
+        commit(state.copy(enabledAt = state.enabledAt - conversation))
     }
 
     @Synchronized fun enabledAt(): Map<String, Long> = state.enabledAt
@@ -108,15 +116,13 @@ class DraftInbox(private val store: DraftStore = InMemoryDraftStore(), private v
         if (eligible(conversation, messageId, timestamp)) add(conversation, messageId, text, needsInfo, state_) else null
 
     @Synchronized fun markHandled(conversation: String, messageId: String) {
-        state = state.copy(handled = (state.handled + key(conversation, messageId)).takeLast(handledCap))
-        persist()
+        commit(state.copy(handled = (state.handled + key(conversation, messageId)).takeLast(handledCap)))
     }
 
     /** Records the outcome and marks the message handled in one write, so a crash cannot leave a draft that would be made twice. */
     @Synchronized fun add(conversation: String, messageId: String, text: String, needsInfo: String?, state_: String = "pending"): Draft {
         val d = Draft("d-" + java.util.UUID.randomUUID().toString(), conversation, messageId, text, needsInfo, clock(), state_)
-        state = state.copy(drafts = (state.drafts + d).takeLast(draftCap), handled = (state.handled + key(conversation, messageId)).takeLast(handledCap))
-        persist()
+        commit(state.copy(drafts = (state.drafts + d).takeLast(draftCap), handled = (state.handled + key(conversation, messageId)).takeLast(handledCap)))
         return d
     }
 
@@ -126,8 +132,7 @@ class DraftInbox(private val store: DraftStore = InMemoryDraftStore(), private v
 
     @Synchronized fun dismiss(id: String): Boolean {
         if (state.drafts.none { it.id == id && it.state != "dismissed" }) return false
-        state = state.copy(drafts = state.drafts.map { if (it.id == id) it.copy(state = "dismissed") else it })
-        persist()
+        commit(state.copy(drafts = state.drafts.map { if (it.id == id) it.copy(state = "dismissed") else it }))
         return true
     }
 }
@@ -263,7 +268,8 @@ class DraftTurnEngine(
         val conv = scope.conversation
         val mid = scope.message.messageId
         val ts = scope.message.ts
-        if (stopped() || !inbox.eligible(conv, mid, ts)) return TurnResult(null)
+        if (stopped()) return TurnResult(null, retryOnNextPoll = true)
+        if (!inbox.eligible(conv, mid, ts)) return TurnResult(null)
         val r = runCatching {
             replies.generateReply(
                 mapOf("conversation" to conv, "instruction" to "Reply to the marked incoming message.", "max_messages" to "1"),
@@ -272,17 +278,22 @@ class DraftTurnEngine(
                 target = scope.message,
             )
         }.getOrElse { BackendResult.Failed("Drafting failed (${it.javaClass.simpleName}).") }
-        if (stopped()) return TurnResult(null)
-        when (r) {
-            is BackendResult.Ok -> {
-                val o = runCatching { Json.parseToJsonElement(r.json).jsonObject }.getOrNull()
-                val text = (o?.get("messages") as? JsonArray)?.joinToString("\n") { (it as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-                val need = (o?.get("needs_info") as? JsonPrimitive)?.contentOrNull
-                if (text.isBlank() && need == null) inbox.addIfEligible(conv, mid, ts, "No draft was produced.", null, "failed") else inbox.addIfEligible(conv, mid, ts, text, need)
+        if (stopped()) return TurnResult(null, retryOnNextPoll = true)
+        try {
+            when (r) {
+                is BackendResult.Ok -> {
+                    val o = runCatching { Json.parseToJsonElement(r.json).jsonObject }.getOrNull()
+                    val text = (o?.get("messages") as? JsonArray)?.joinToString("\n") { (it as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+                    val need = (o?.get("needs_info") as? JsonPrimitive)?.contentOrNull
+                    if (text.isBlank() && need == null) inbox.addIfEligible(conv, mid, ts, "No draft was produced.", null, "failed") else inbox.addIfEligible(conv, mid, ts, text, need)
+                }
+                is BackendResult.Refused -> inbox.addIfEligible(conv, mid, ts, "No draft: ${r.message}".take(300), null, "failed")
+                is BackendResult.Failed -> inbox.addIfEligible(conv, mid, ts, "No draft: ${r.message}".take(300), null, "failed")
+                else -> inbox.addIfEligible(conv, mid, ts, "No draft was produced.", null, "failed")
             }
-            is BackendResult.Refused -> inbox.addIfEligible(conv, mid, ts, "No draft: ${r.message}".take(300), null, "failed")
-            is BackendResult.Failed -> inbox.addIfEligible(conv, mid, ts, "No draft: ${r.message}".take(300), null, "failed")
-            else -> inbox.addIfEligible(conv, mid, ts, "No draft was produced.", null, "failed")
+        } catch (_: Exception) {
+            // The store did not commit. Retry only this draft-only operation on a fresh poll.
+            return TurnResult(null, retryOnNextPoll = true)
         }
         return TurnResult(null) // never a reply to deliver: drafts wait for the owner
     }
