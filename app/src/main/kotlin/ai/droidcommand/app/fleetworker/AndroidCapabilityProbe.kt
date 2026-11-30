@@ -1,7 +1,10 @@
 package ai.droidcommand.app.fleetworker
 
+import ai.droidcommand.fleet.worker.BrokerStatus
 import ai.droidcommand.fleet.worker.CapabilityProbe
 import ai.droidcommand.fleet.worker.CapabilityReport
+import ai.droidcommand.fleet.worker.LiveCapabilities
+import ai.droidcommand.fleet.worker.ShellBrokerClient
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -17,6 +20,7 @@ import android.os.StatFs
 class AndroidCapabilityProbe(
     private val context: Context,
     private val workerEnabled: () -> Boolean,
+    private val shellBroker: ShellBrokerClient? = null,
 ) : CapabilityProbe {
     override fun probe(): CapabilityReport {
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -31,6 +35,23 @@ class AndroidCapabilityProbe(
             null
         }
         val free = runCatching { StatFs(context.filesDir.absolutePath).availableBytes }.getOrNull()
-        return FleetCapabilities.report(workerEnabled(), percent, charging, thermal, free)
+        // Do not bind or probe another app while the owner has disabled fleet
+        // work. Otherwise advertise only a broker whose live state is verified.
+        val enabled = workerEnabled()
+        val shellStatus = if (enabled) {
+            shellBroker?.let { broker ->
+                runCatching { broker.status() }.getOrElse {
+                    BrokerStatus.of("unavailable", "VictorSuite broker probe failed")
+                }
+            }
+        } else {
+            null
+        }
+        val live = if (enabled && shellBroker != null) {
+            LiveCapabilities.operations(shellStatus, null, null)
+        } else {
+            emptyMap()
+        }
+        return FleetCapabilities.report(enabled, percent, charging, thermal, free, live)
     }
 }
