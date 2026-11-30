@@ -15,7 +15,9 @@ import ai.droidcommand.fleet.worker.FleetTransport
 import ai.droidcommand.fleet.worker.FleetTransportException
 import ai.droidcommand.fleet.worker.FleetWorker
 import ai.droidcommand.fleet.worker.HashFilesOperation
+import ai.droidcommand.fleet.worker.LiveFeatures
 import ai.droidcommand.fleet.worker.PairingPayload
+import ai.droidcommand.fleet.worker.TerminalRelay
 import ai.droidcommand.fleet.worker.WorkerConfig
 import ai.droidcommand.fleet.worker.WorkerIdentity
 import ai.droidcommand.fleet.worker.WorkerStateStore
@@ -90,6 +92,8 @@ class FleetWorkerEngine(
     deviceName: String,
     appVersion: String,
     operations: List<FleetOperation> = listOf(HashFilesOperation()),
+    /** Live terminal features remain entirely absent unless a real broker adapter is supplied. */
+    liveFactory: ((sendStatus: (String, JsonObject) -> Unit, relay: TerminalRelay) -> LiveFeatures)? = null,
     /** Optional read-only VictoriousOS telemetry; default off and safe on stock Android. */
     vosResources: () -> JsonObject? = { null },
 ) {
@@ -124,6 +128,7 @@ class FleetWorkerEngine(
             WorkerConfig(deviceName, appVersion),
             batch = approvals,
             onJobEvent = ::onJobEvent,
+            liveFactory = liveFactory,
             // A PC's microphone offer arrives as a coordinator node message. It is only parked in memory for the owner
             // to review in "Use this phone as microphone"; nothing starts and nothing is stored or logged.
             onNodeMessage = { from, topic, body ->
