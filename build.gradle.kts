@@ -23,4 +23,11 @@ repositories {
 // nothing module-specific to say — every subproject gets the same rules.
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
+
+    // Robolectric downloads Android SDK jars inside forked test JVMs, bypassing
+    // Gradle's dependency repositories. Google's published Maven Central mirror
+    // avoids repeated HTTP 429 failures for the large Android SDK test jars.
+    tasks.withType<Test>().configureEach {
+        systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+    }
 }
