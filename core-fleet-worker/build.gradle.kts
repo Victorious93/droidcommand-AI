@@ -17,6 +17,8 @@ dependencies {
     implementation(project(":core-security"))
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     testImplementation(kotlin("test"))
+    // test-only: the cross-language microphone-offer test feeds the real worker's node messages into the real inbox
+    testImplementation(project(":core-phone-mic"))
 }
 
 kotlin {

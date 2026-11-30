@@ -258,6 +258,9 @@ class PrimaryScreensScreenshotTest {
         step("tool-approval") {
             compose.onNodeWithText("auxiliary/scanner/portscan/tcp").performScrollTo().performClick()
             compose.onNodeWithText("Target host (required, authorized target only)").performTextInput("127.0.0.1")
+            // Match capturePrimaryScreens: dismiss the IME before the lower Run Module button.
+            // The failed emulator screenshot showed the keyboard covering the button.
+            device.pressBack()
             compose.waitForIdle()
             compose.onNodeWithText("Run Module").performScrollTo().performClick()
             waitForText("Confirm action")
