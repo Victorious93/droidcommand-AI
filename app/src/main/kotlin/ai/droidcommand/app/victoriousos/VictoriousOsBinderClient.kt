@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import os.victorious.system.IVictoriousSystem
+import os.victorious.system.IVictoriousSystemListener
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -33,6 +34,20 @@ class VictoriousOsBinderClient @Inject constructor(
 ) : VictoriousOsClient, ServiceConnection {
     @Volatile private var service: IVictoriousSystem? = null
     private var bound = false
+    @Volatile private var listenerRegistered = false
+
+    /**
+     * A stable callback Binder lets the ROM detect this process's death through
+     * RemoteCallbackList and release only its unfinished model-load reservations.
+     * Pressure-control requests require their own audited workflow; never execute
+     * an unsolicited privileged action in the callback thread.
+     */
+    private val deathListener =
+        object : IVictoriousSystemListener.Stub() {
+            override fun onPressureAction(actionJson: String?) = Unit
+
+            override fun onProfileChanged(profile: String?) = Unit
+        }
 
     @Volatile private var connectionLatch = CountDownLatch(0)
 
@@ -62,6 +77,11 @@ class VictoriousOsBinderClient @Inject constructor(
     }
 
     @Synchronized fun unbind() {
+        val connected = service
+        if (listenerRegistered && connected != null) {
+            runCatching { connected.unregisterListener(deathListener) }
+        }
+        listenerRegistered = false
         if (bound) runCatching { context.unbindService(this) }
         bound = false
         service = null
@@ -70,19 +90,26 @@ class VictoriousOsBinderClient @Inject constructor(
 
     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
         val candidate = IVictoriousSystem.Stub.asInterface(binder)
-        service = if (runCatching {
-                candidate != null && Contract.compatible(candidate.contractVersion)
-            }.getOrDefault(false)
-        ) {
-            candidate
-        } else {
-            null
-        }
+        val registered = runCatching {
+            candidate != null &&
+                Contract.compatible(candidate.contractVersion) &&
+                run {
+                    // The ROM validates the caller package and signing certificate.
+                    // The AIDL return is void; successful RPC establishes the listener.
+                    candidate.registerListener(context.packageName, deathListener)
+                    true
+                }
+        }.getOrDefault(false)
+        listenerRegistered = registered
+        // Do not start a governor-controlled load without process-death cleanup.
+        // Stock Android continues to use its original RamFit path.
+        service = if (registered) candidate else null
         connectionLatch.countDown()
     }
 
     override fun onServiceDisconnected(name: ComponentName?) {
         service = null
+        listenerRegistered = false
         connectionLatch.countDown()
     }
     override fun onBindingDied(name: ComponentName?) {
