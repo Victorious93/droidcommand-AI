@@ -52,13 +52,31 @@ save_failure_logs() {
   adb shell getprop > "$OUT/device-props.txt" 2>/dev/null || true
 }
 
-adb wait-for-device
-until [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; do sleep 2; done
+# Bound silent ADB stalls and preserve the failing stage in uploaded evidence.
+stage() {
+  echo "[$(date -u +%FT%TZ)] $*" | tee -a "$OUT/stages.log"
+}
+bounded() {
+  local limit="$1"
+  shift
+  stage "Starting: $*"
+  local rc=0
+  timeout --kill-after=15s "$limit" "$@" || rc=$?
+  if (( rc != 0 )); then
+    stage "Failed (exit $rc): $*"
+    timeout --kill-after=5s 30s adb devices -l >> "$OUT/stages.log" 2>&1 || true
+    return "$rc"
+  fi
+  stage "Completed: $*"
+}
+bounded 120s adb wait-for-device
+stage "Waiting for boot completion"
+bounded 180s bash -c 'until [[ "$(timeout 15s adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 2; done'
 
 # Streamed adb install: Gradle's connected split-installer failed on the 208 MB x86_64 APK locally
 # ("Failed to install-write all apks").
-adb install -r -t -d --no-incremental "$APP_APK"
-adb install -r -t -d --no-incremental "$TEST_APK"
+bounded 600s adb install -r -t -d --no-incremental "$APP_APK"
+bounded 300s adb install -r -t -d --no-incremental "$TEST_APK"
 
 # ---- 1. mandatory instrumented tests ------------------------------------------------------------------------------
 req_args=()
@@ -67,7 +85,7 @@ class_list="$(IFS=,; echo "${REQUIRED[*]}")"
 
 # adb's own status is recorded but never trusted: set +e keeps the verdict in the verifier's hands.
 set +e
-adb shell am instrument -w -r -e class "$class_list" "$RUNNER" 2>&1 | tee "$OUT/instrument.log"
+timeout --kill-after=15s 900s adb shell am instrument -w -r -e class "$class_list" "$RUNNER" 2>&1 | tee "$OUT/instrument.log"
 adb_status=${PIPESTATUS[0]}
 set -e
 echo "adb shell am instrument exit status: $adb_status (informational only)"
@@ -77,7 +95,7 @@ python3 -I scripts/ci/verify-instrumentation.py "$OUT/instrument.log" \
   "${req_args[@]}" --expect-count "${#REQUIRED[@]}" --summary "$OUT/instrument-verdict.md"
 verdict=$?
 set -e
-if [[ $verdict -ne 0 ]]; then
+if [[ $verdict -ne 0 || $adb_status -eq 124 || $adb_status -eq 137 ]]; then
   echo "::error::mandatory instrumented tests did not pass (see emulator-logs/instrument.log)"
   save_failure_logs
   exit 1
@@ -111,7 +129,8 @@ for t in "${WALK_REQUIRED[@]}"; do walk_args+=(--require "$t"); done
 walk_class_list="$(IFS=,; echo "${WALK_REQUIRED[*]}")"
 
 set +e
-adb shell am instrument -w -r -e class "$walk_class_list" "$RUNNER" 2>&1 | tee "$OUT/screenshot-instrument.log"
+timeout --kill-after=15s 900s adb shell am instrument -w -r -e class "$walk_class_list" "$RUNNER" 2>&1 | tee "$OUT/screenshot-instrument.log"
+walk_status=${PIPESTATUS[0]}
 set -e
 mkdir -p "$ROOT/emulator-screenshots"
 adb pull /sdcard/Android/data/ai.droidcommand.app/files/screenshots/. "$ROOT/emulator-screenshots/" || true
@@ -121,7 +140,7 @@ python3 -I scripts/ci/verify-instrumentation.py "$OUT/screenshot-instrument.log"
   "${walk_args[@]}" --expect-count "${#WALK_REQUIRED[@]}" --summary "$OUT/screenshot-verdict.md"
 walk_verdict=$?
 set -e
-if [[ $walk_verdict -ne 0 ]]; then
+if [[ $walk_verdict -ne 0 || $walk_status -eq 124 || $walk_status -eq 137 ]]; then
   echo "::error::screenshot walk did not pass (see emulator-logs/screenshot-instrument.log and the FAILED-* files in the emulator-screenshots artifact)"
   save_failure_logs
   exit 1
