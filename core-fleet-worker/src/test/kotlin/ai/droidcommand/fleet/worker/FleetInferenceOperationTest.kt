@@ -57,6 +57,12 @@ class FleetInferenceOperationTest {
         assertFailsWith<IllegalArgumentException> { op.prepare(job(args(prompt = "x".repeat(8193)))) }
         assertFailsWith<IllegalArgumentException> { op.prepare(job(args(maxTokens = 0))) }
         assertFailsWith<IllegalArgumentException> { op.prepare(job(args(maxTokens = 513))) }
+        val wrongType = buildJsonObject {
+            put("model_id", "m")
+            put("prompt", "hello")
+            put("max_tokens", "256")
+        }
+        assertFailsWith<IllegalArgumentException> { op.prepare(job(wrongType)) }
         assertFailsWith<IllegalArgumentException> { op.prepare(job(args(), mapOf("private" to byteArrayOf(1)))) }
         assertEquals(0, calls)
     }
