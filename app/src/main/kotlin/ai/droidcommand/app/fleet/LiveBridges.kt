@@ -38,28 +38,60 @@ class VictorSuiteBrokerClient(private val ctx: Context) : ShellBrokerClient {
 
     @Volatile private var broker: IShellBroker? = null
     private val sessions = ConcurrentHashMap<String, Boolean>()
+    private val bindingLock = Any()
+    private var serviceConnection: ServiceConnection? = null
 
     private fun installed() = runCatching {
         ctx.packageManager.getPackageInfo(pkg, 0)
         true
     }.getOrDefault(false)
 
+    /**
+     * Keep a single bound service connection for all session/status calls. Binding
+     * once per heartbeat leaked ServiceConnections and eventually exhausted the app.
+     */
     private fun connect(): IShellBroker? {
         broker?.takeIf { it.asBinder().isBinderAlive }?.let { return it }
         if (Looper.myLooper() == Looper.getMainLooper()) return null
-        val latch = CountDownLatch(1)
-        val conn = object : ServiceConnection {
-            override fun onServiceConnected(n: ComponentName, b: IBinder) {
-                broker = IShellBroker.Stub.asInterface(b)
-                latch.countDown()
+        return synchronized(bindingLock) {
+            broker?.takeIf { it.asBinder().isBinderAlive }?.let { return@synchronized it }
+            releaseBindingLocked()
+            val latch = CountDownLatch(1)
+            val conn = object : ServiceConnection {
+                override fun onServiceConnected(n: ComponentName, b: IBinder) {
+                    broker = IShellBroker.Stub.asInterface(b)
+                    latch.countDown()
+                }
+
+                override fun onServiceDisconnected(n: ComponentName) {
+                    broker = null
+                }
             }
-            override fun onServiceDisconnected(n: ComponentName) {
-                broker = null
+            val bound = runCatching {
+                ctx.bindService(Intent().setComponent(ComponentName(pkg, svc)), conn, Context.BIND_AUTO_CREATE)
+            }.getOrDefault(false)
+            if (!bound) return@synchronized null
+            serviceConnection = conn
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                releaseBindingLocked()
+                return@synchronized null
             }
+            broker?.takeIf { it.asBinder().isBinderAlive }
         }
-        val ok = ctx.bindService(Intent().setComponent(ComponentName(pkg, svc)), conn, Context.BIND_AUTO_CREATE)
-        if (!ok || !latch.await(5, TimeUnit.SECONDS)) return null
-        return broker
+    }
+
+    private fun releaseBindingLocked() {
+        broker = null
+        serviceConnection?.let { runCatching { ctx.unbindService(it) } }
+        serviceConnection = null
+    }
+
+    /** Releases the binding when the owner disables the fleet worker or unpairs. */
+    fun disconnect() {
+        synchronized(bindingLock) {
+            releaseBindingLocked()
+            sessions.clear()
+        }
     }
 
     override fun status(): BrokerStatus {
@@ -68,7 +100,13 @@ class VictorSuiteBrokerClient(private val ctx: Context) : ShellBrokerClient {
         return try {
             if (b.apiVersion() < 1) return BrokerStatus.of("version_outdated", "VictorSuite broker too old")
             val c = b.capabilities()
-            if (!c.getBoolean("enabled")) BrokerStatus.of("permission_needed", "switch on Remote shell access in VictorSuite") else BrokerStatus.ready(c.getBoolean("root_allowed") && c.getBoolean("root_available"))
+            BrokerReadiness.evaluate(
+                hasCallerAuthorization = c.containsKey("terminal_authorized") && c.containsKey("oneshot_authorized"),
+                enabled = c.getBoolean("enabled"),
+                terminalAuthorized = c.getBoolean("terminal_authorized"),
+                oneShotAuthorized = c.getBoolean("oneshot_authorized"),
+                rootAuthorized = c.getBoolean("root_authorized"),
+            )
         } catch (e: Exception) {
             BrokerStatus.of("unavailable", e.javaClass.simpleName)
         }
