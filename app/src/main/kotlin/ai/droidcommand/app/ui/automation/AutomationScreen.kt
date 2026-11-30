@@ -50,7 +50,8 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
     ) {
         ScreenTitle("VictorTasker · Automation Center")
         Text(
-            "Build multi-step workflows from approved automation keys. Each step still goes through the existing approval and security checks. Workflows run manually in this version.",
+            "Build multi-step workflows from approved automation keys. Each execution still requires approval. " +
+                "You can also schedule reminders to review workflows without allowing unattended shell execution.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -99,6 +100,38 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
             }
         }
 
+        SectionLabel("Scheduled reviews")
+        DroidCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Optional hourly or daily reminders use Android WorkManager. Timing is approximate: Doze and battery saver " +
+                        "can delay them. Reminders never run commands in the background.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (state.pendingScheduledReviews.isEmpty()) {
+                    Text("No scheduled workflows awaiting review.", style = MaterialTheme.typography.bodySmall)
+                }
+                state.pendingScheduledReviews.forEach { id ->
+                    val workflow = state.workflows.firstOrNull { it.id == id }
+                    Text(
+                        "Review requested: " + (workflow?.label ?: "Deleted workflow"),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DroidPrimaryButton(
+                            onClick = { viewModel.runScheduledReview(id) },
+                            enabled = !state.running && workflow != null,
+                        ) { Text("Review and run") }
+                        DroidSecondaryButton(onClick = { viewModel.dismissScheduledReview(id) }) {
+                            Text("Dismiss")
+                        }
+                    }
+                }
+                DroidSecondaryButton(onClick = viewModel::refreshTaskerRequest) { Text("Refresh review requests") }
+            }
+        }
+
         SectionLabel("Workflows")
         DroidCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -121,6 +154,28 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
                             }
                             DroidSecondaryButton(onClick = { viewModel.deleteWorkflow(workflow.id) }) {
                                 Text("Delete")
+                            }
+                        }
+                        val schedule = state.scheduledIntervals[workflow.id]
+                        Text(
+                            "Scheduled review: " + when (schedule) {
+                                60 -> "Every hour"
+                                1440 -> "Daily"
+                                else -> "Off"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DroidSecondaryButton(onClick = { viewModel.setReviewInterval(workflow.id, 60) }) {
+                                Text("Hourly")
+                            }
+                            DroidSecondaryButton(onClick = { viewModel.setReviewInterval(workflow.id, 1440) }) {
+                                Text("Daily")
+                            }
+                            if (schedule != null) {
+                                DroidTextButton(onClick = { viewModel.setReviewInterval(workflow.id, null) }) {
+                                    Text("Off")
+                                }
                             }
                         }
                     }
