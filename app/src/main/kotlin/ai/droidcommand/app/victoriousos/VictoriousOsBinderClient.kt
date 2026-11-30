@@ -34,6 +34,7 @@ class VictoriousOsBinderClient @Inject constructor(
 ) : VictoriousOsClient, ServiceConnection {
     @Volatile private var service: IVictoriousSystem? = null
     private var bound = false
+
     @Volatile private var listenerRegistered = false
 
     /**
