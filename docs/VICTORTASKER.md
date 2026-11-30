@@ -18,8 +18,18 @@ VictorTasker is an integrated DroidCommand-AI feature, **not** a separate APK or
 - Each external request is rate-limited. Revoking external requests disables further processing.
 - Verification on a real Tasker installation remains pending. References: Locale plugin API and current Tasker plugin documentation.
 
+## Scheduled review reminders
+
+VictorTasker supports per-workflow **hourly** or **daily** reminder scheduling through Android WorkManager. WorkManager handles persistence across normal app restarts and reboots; timing is **not exact** and may be delayed by Doze, battery saver, or other system restrictions. All schedules are off by default.
+
+- Open **Automation Center → Workflows**, choose **Hourly** or **Daily** under a saved workflow.
+- At the next eligible interval, the worker verifies that the schedule remains enabled and the workflow still exists. It saves an app-private pending review and, if Android notification permission is granted, posts a notification to open Automation Center.
+- From **Scheduled reviews**, choose **Review and run** or **Dismiss**. The first choice still uses existing allowlists and explicit per-step approvals.
+- Choose **Off** to cancel future reminders. Deleting a workflow cancels its schedule and removes its pending reminders. Up to 20 distinct workflow reviews may be pending; repeats do not overwrite pending requests.
+- With notifications disabled, requests remain available through **Refresh review requests** in Automation Center. The Worker itself never runs commands, contacts external AI providers, opens a terminal or grants permissions.
+
 ## Not implemented
-- Periodic scheduling, autonomous Android event-triggered execution, branches, retries, parallel workflows, full import/export, VictorLinux orchestration.
-- Emulator/physical-device verification is pending CI and device availability.
+- Unattended scheduled execution, autonomous Android event-triggered execution, branches, automatic retries, parallel workflows, full import/export, and direct VictorLinux workflow orchestration.
+- Physical-device verification is still needed for WorkManager timing, notification permissions, Doze and real Tasker integration. CI cannot prove these behaviors on a user's phone.
 
 Do not expose a broad exported trigger that runs shell strings. Any future Tasker integration requires a verified official plugin protocol, caller authentication, explicit pairing/authorization and the same per-step approval policy.
