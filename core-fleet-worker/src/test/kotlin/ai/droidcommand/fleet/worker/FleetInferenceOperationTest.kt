@@ -3,6 +3,9 @@ package ai.droidcommand.fleet.worker
 import ai.droidcommand.agent.Initiator
 import ai.droidcommand.agent.SecurityLevel
 import ai.droidcommand.agent.ToolResult
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,9 +13,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 class FleetInferenceOperationTest {
     private fun job(args: JsonObject, inputs: Map<String, ByteArray> = emptyMap()) = JobContext(
@@ -48,10 +48,12 @@ class FleetInferenceOperationTest {
     @Test
     fun validatesModelPromptAndTokenCountBeforeExecution() {
         var calls = 0
-        val op = FleetInferenceOperation(FleetLocalInference { _, _, _, _ ->
-            calls++
-            "ok"
-        })
+        val op = FleetInferenceOperation(
+            FleetLocalInference { _, _, _, _ ->
+                calls++
+                "ok"
+            },
+        )
         assertFailsWith<IllegalArgumentException> { op.prepare(job(args("../models/secret", "prompt"))) }
         assertFailsWith<IllegalArgumentException> { op.prepare(job(args(prompt = ""))) }
         assertFailsWith<IllegalArgumentException> { op.prepare(job(args(prompt = "x".repeat(8193)))) }
@@ -70,10 +72,12 @@ class FleetInferenceOperationTest {
     @Test
     fun noModelOrUntrustedInputNeverInvokesBackend() {
         var called = 0
-        val op = FleetInferenceOperation(FleetLocalInference { _, _, _, _ ->
-            called++
-            "reply"
-        })
+        val op = FleetInferenceOperation(
+            FleetLocalInference { _, _, _, _ ->
+                called++
+                "reply"
+            },
+        )
         val forged = mapOf("model_id" to "../../data", "prompt" to "hello", "max_tokens" to "256")
         assertIs<ToolResult.Failure>(op.tool().execute(forged))
         assertIs<ToolResult.Failure>(op.tool().execute(mapOf("model_id" to "m", "prompt" to "hi")))
@@ -83,11 +87,13 @@ class FleetInferenceOperationTest {
     @Test
     fun prepareAndExecutePassOnlyBoundedPromptToLocalEngine() {
         var seen: Triple<String, String, Int>? = null
-        val op = FleetInferenceOperation(FleetLocalInference { modelId, prompt, maxTokens, cancelled ->
-            assertFalse(cancelled())
-            seen = Triple(modelId, prompt, maxTokens)
-            "local inference reply"
-        })
+        val op = FleetInferenceOperation(
+            FleetLocalInference { modelId, prompt, maxTokens, cancelled ->
+                assertFalse(cancelled())
+                seen = Triple(modelId, prompt, maxTokens)
+                "local inference reply"
+            },
+        )
         val prepared = op.prepare(job(args()))
         assertEquals("256", prepared["max_tokens"])
         val result = assertIs<ToolResult.Success>(op.tool().execute(prepared))
@@ -98,11 +104,13 @@ class FleetInferenceOperationTest {
     @Test
     fun cancellationInterruptsGenerationAndNeverReturnsPartialTextAsSuccess() {
         var cancelled = false
-        val op = FleetInferenceOperation(FleetLocalInference { _, _, _, stop ->
-            cancelled = true
-            assertTrue(stop())
-            "partial response"
-        })
+        val op = FleetInferenceOperation(
+            FleetLocalInference { _, _, _, stop ->
+                cancelled = true
+                assertTrue(stop())
+                "partial response"
+            },
+        )
         val result = FleetCancellationScope.within({ cancelled }) {
             op.tool().execute(op.prepare(job(args())))
         }
@@ -114,10 +122,12 @@ class FleetInferenceOperationTest {
     @Test
     fun existingCancellationPreventsInferenceFromStarting() {
         var calls = 0
-        val op = FleetInferenceOperation(FleetLocalInference { _, _, _, _ ->
-            calls++
-            "should not run"
-        })
+        val op = FleetInferenceOperation(
+            FleetLocalInference { _, _, _, _ ->
+                calls++
+                "should not run"
+            },
+        )
         val result = FleetCancellationScope.within({ true }) {
             op.tool().execute(op.prepare(job(args())))
         }
