@@ -129,6 +129,13 @@ class FleetWorkerEngine(
             batch = approvals,
             onJobEvent = ::onJobEvent,
             liveFactory = liveFactory,
+            // A PC's microphone offer arrives as a coordinator node message. It is only parked in memory for the owner
+            // to review in "Use this phone as microphone"; nothing starts and nothing is stored or logged.
+            onNodeMessage = { from, topic, body ->
+                ai.droidcommand.app.phonemic.PhoneMicInbox.inbox.onNodeMessage(
+                    from, topic, (body["offer"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content,
+                )
+            },
             vosResources = vosResources,
         )
         worker.setEnabled(settings.workerEnabled.value)

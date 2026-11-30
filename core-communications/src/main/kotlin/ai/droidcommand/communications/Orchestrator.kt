@@ -21,7 +21,8 @@ data class InboundMessage(val conversation: String, val messageId: String, val t
 /** What the model is allowed to see for one turn. Deliberately contains no reference to other conversations. */
 class TurnScope(val conversation: String, val memory: List<String>, val message: InboundMessage)
 
-data class TurnResult(val reply: String?, val newFacts: List<String> = emptyList())
+/** Retry is opt-in for side-effect-free work that did not commit; never replay a send automatically. */
+data class TurnResult(val reply: String?, val newFacts: List<String> = emptyList(), val retryOnNextPoll: Boolean = false)
 
 fun interface TurnEngine {
     fun run(scope: TurnScope): TurnResult
@@ -113,11 +114,18 @@ class ConversationOrchestrator(
                 maxConcurrent.accumulateAndGet(now, ::maxOf)
                 try {
                     val r = engine.run(TurnScope(l.id, mem, m))
-                    synchronized(l) {
-                        l.memory.addAll(r.newFacts)
-                        if (!stopped && !l.paused) r.reply?.let { deliver(l.id, it) }
+                    if (r.retryOnNextPoll) {
+                        // The archive can offer this message again, but we do not requeue it here:
+                        // the next poll must recheck consent, stop state and deduplication.
+                        synchronized(l) { l.seen.remove(m.messageId) }
+                        failed.incrementAndGet()
+                    } else {
+                        synchronized(l) {
+                            l.memory.addAll(r.newFacts)
+                            if (!stopped && !l.paused) r.reply?.let { deliver(l.id, it) }
+                        }
+                        handled.incrementAndGet()
                     }
-                    handled.incrementAndGet()
                 } finally {
                     synchronized(l) { l.processing = false }
                     active.decrementAndGet()
