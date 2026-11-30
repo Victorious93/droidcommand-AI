@@ -91,8 +91,11 @@ class FleetInferenceOperation(private val inference: FleetLocalInference) : Flee
             ExecutionMarker.mark()
             return try {
                 val result = inference.generate(modelId, prompt, maxTokens, FleetCancellationScope::isCancelled)
-                if (FleetCancellationScope.isCancelled()) ToolResult.Failure("cancelled")
-                else ToolResult.Success(result)
+                if (FleetCancellationScope.isCancelled()) {
+                    ToolResult.Failure("cancelled")
+                } else {
+                    ToolResult.Success(result)
+                }
             } catch (e: Exception) {
                 ToolResult.Failure(if (FleetCancellationScope.isCancelled()) "cancelled" else (e.message ?: "Local inference failed").take(300))
             }
