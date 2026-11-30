@@ -78,7 +78,7 @@ class FleetWorkerPolicyTest {
     }
 }
 
-class FleetCapabilitiesTest {
+class FleetWorkerBaselineCapabilitiesTest {
     @Test fun `claims only what is true`() {
         val on = FleetCapabilities.report(true, 80, true, 1, 5_000_000_000)
         assertEquals(setOf("hash_files"), on.operations.keys)
