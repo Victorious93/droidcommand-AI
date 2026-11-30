@@ -62,7 +62,7 @@ class FleetInferenceOperation(private val inference: FleetLocalInference) : Flee
         val maxTokens = if (rawMax == null) {
             DEFAULT_MAX_TOKENS
         } else {
-            (rawMax as? JsonPrimitive)?.intOrNull
+            (rawMax as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
                 ?: throw IllegalArgumentException("max_tokens must be an integer")
         }
         validate(modelId, prompt, maxTokens)
