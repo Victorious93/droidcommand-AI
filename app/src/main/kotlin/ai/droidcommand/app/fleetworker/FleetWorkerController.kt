@@ -110,6 +110,22 @@ class FleetWorkerController @Inject constructor(
 
     fun refresh() = engine.refresh()
 
+    /**
+     * Explicit owner-triggered, read-only diagnostics, safe even before pairing.
+     * Uses a separate short-lived Binder client so the diagnostic cannot close
+     * the active fleet worker's terminal sessions on release.
+     *
+     * Run from an IO dispatcher: service binding may wait for Android callbacks.
+     */
+    fun checkVictorSuiteBroker(): ai.droidcommand.fleet.worker.BrokerStatus {
+        val probe = VictorSuiteBrokerClient(context)
+        return try {
+            probe.status()
+        } finally {
+            probe.disconnect()
+        }
+    }
+
     private fun versionName(): String =
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "unknown"
 

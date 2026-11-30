@@ -1,6 +1,7 @@
 package ai.droidcommand.app.ui.settings
 
 import ai.droidcommand.app.fleetworker.PairingInput
+import ai.droidcommand.app.fleetworker.VictorSuiteSetupGuide
 import ai.droidcommand.app.ui.components.DroidCard
 import ai.droidcommand.app.ui.components.SectionLabel
 import ai.droidcommand.app.ui.theme.DroidPrimaryButton
@@ -21,11 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
-/**
- * "Fleet worker (optional)" in Settings. Both switches are off until the owner turns them on. Compiles; never run on a device.
- * The wording says what the feature does today, including that its one job type never asks for a confirmation, so the batch
- * switch has nothing to act on yet.
- */
+/** Owner controls for the paired fleet worker and explicit VictorSuite diagnostics. */
 @Composable
 fun FleetWorkerSection(viewModel: FleetWorkerViewModel = hiltViewModel()) {
     val ui by viewModel.state.collectAsState()
@@ -44,9 +41,10 @@ fun FleetWorkerSection(viewModel: FleetWorkerViewModel = hiltViewModel()) {
                 )
             }
             Note(
-                "Off by default. When on, this phone stays connected to your own VictorLinux fleet coordinator and runs the jobs it sends. " +
-                    "A notification with a Switch off button shows while it is on. Today the only job type is hashing files in a private " +
-                    "folder: no root, no screen control, nothing outside this app's own storage.",
+                "Off by default. When enabled, this phone connects to your paired VictorLinux coordinator. " +
+                    "App-private file hashing works independently; remote terminal and one-shot shell requests require an installed, " +
+                    "trusted VictorSuite shell broker, the exact Terminal/One-shot scopes, and approval on the phone. " +
+                    "No root permission is granted automatically.",
             )
             Text(s.summary(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("fleet_worker_status"))
             ui.note?.let { Note(it) }
@@ -95,6 +93,31 @@ fun FleetWorkerSection(viewModel: FleetWorkerViewModel = hiltViewModel()) {
 
     DroidCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("VictorSuite shell connection", style = MaterialTheme.typography.titleMedium)
+            Note(
+                "Check this phone's VictorSuite permissions before using victor-fleet doctor or exec on the PC. " +
+                    "This optional check does not pair, execute commands, or enable remote access.",
+            )
+            DroidSecondaryButton(
+                onClick = viewModel::checkVictorSuite,
+                enabled = !ui.checkingVictorSuite,
+                modifier = Modifier.testTag("fleet_shell_check"),
+            ) {
+                Text(if (ui.checkingVictorSuite) "Checking VictorSuite…" else "Check VictorSuite connection")
+            }
+            ui.victorSuiteBroker?.let { broker ->
+                val guide = VictorSuiteSetupGuide.from(broker)
+                Text(guide.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("fleet_shell_status"))
+                Note(guide.nextStep)
+                if (guide.ready) {
+                    Note(if (broker.rootAllowed) "Privileged scope reported; individual root requests still need approval." else "No root access is granted.")
+                }
+            }
+        }
+    }
+
+    DroidCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Batch approval", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Switch(
@@ -106,8 +129,8 @@ fun FleetWorkerSection(viewModel: FleetWorkerViewModel = hiltViewModel()) {
             Note(
                 "Off by default. When a plan has several jobs that each ask you to confirm, you can approve the reviewed list once instead of " +
                     "tapping for each. It covers only the jobs and exact arguments you were shown, for at most an hour, once each, never anything " +
-                    "that needs root or a shell, and you can switch it off at any moment (that ends every approval at once). Today's only job type never " +
-                    "asks for a confirmation, so this has no effect yet.",
+                    "that needs root or a shell, and you can switch it off at any moment (that ends every approval at once). " +
+                    "Remote VictorSuite shell sessions always have their own per-request approval.",
             )
             if (s.liveBatches > 0) Note("${s.liveBatches} batch approval(s) active right now.")
         }

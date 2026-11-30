@@ -5,6 +5,7 @@ import ai.droidcommand.app.fleetworker.FleetWorkerStatus
 import ai.droidcommand.app.fleetworker.PairOutcome
 import ai.droidcommand.app.fleetworker.PairingInput
 import ai.droidcommand.app.fleetworker.PairingParse
+import ai.droidcommand.fleet.worker.BrokerStatus
 import ai.droidcommand.fleet.worker.PairingPayload
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -34,6 +35,9 @@ data class FleetWorkerUi(
     val pairing: PairingUi = PairingUi.Idle,
     /** Set when the owner tried to switch the worker on without a pairing. */
     val note: String? = null,
+    /** Only populated after the owner explicitly asks for a read-only check. */
+    val victorSuiteBroker: BrokerStatus? = null,
+    val checkingVictorSuite: Boolean = false,
 )
 
 /**
@@ -90,5 +94,17 @@ class FleetWorkerViewModel @Inject constructor(private val controller: FleetWork
 
     fun unpair() {
         viewModelScope.launch(Dispatchers.IO) { controller.unpair() }
+    }
+
+    /** The check never dispatches a fleet job, requests a terminal or starts the worker. */
+    fun checkVictorSuite() {
+        if (_state.value.checkingVictorSuite) return
+        _state.update { it.copy(checkingVictorSuite = true, victorSuiteBroker = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching { controller.checkVictorSuiteBroker() }.getOrElse {
+                BrokerStatus.of("unavailable", "VictorSuite capability probe failed")
+            }
+            _state.update { it.copy(victorSuiteBroker = result, checkingVictorSuite = false) }
+        }
     }
 }
