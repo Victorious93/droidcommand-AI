@@ -102,12 +102,23 @@ class ContentResolverMediaGateway(private val context: Context) : MediaGateway {
 
     override fun listChildren(treeRef: String, limit: Int): MediaGateway.Listing? {
         if (limit !in 1..20) return null
-        val tree = ContentRefs.parse(treeRef) ?: return null
-        val id = tree.treeId ?: return null
-        if (tree.authority != "com.android.externalstorage.documents" || tree.docId != null || ContentRefs.isRoot(tree)) return null
+        val folder = ContentRefs.parse(treeRef) ?: return null
+        val tree = ContentRefs.treeOf(folder.canonical) ?: return null
+        val id = folder.docId ?: tree.treeId ?: return null
+        if (tree.authority != "com.android.externalstorage.documents" || ContentRefs.isRoot(tree) || !ContentRefs.within(folder, tree, subfolders = true)) return null
         return try {
-            if (!hasPersistedRead(tree)) return null
+            if (!hasPersistedRead(folder)) return null
             val uri = Uri.parse(tree.canonical)
+            val document = DocumentsContract.buildDocumentUriUsingTree(uri, id)
+            // Never treat a regular file as a folder, even if a caller supplies a valid document URI.
+            val mimeType = context.contentResolver.query(
+                document,
+                arrayOf(DocumentsContract.Document.COLUMN_MIME_TYPE),
+                null,
+                null,
+                null,
+            )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            if (mimeType != DocumentsContract.Document.MIME_TYPE_DIR) return null
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, id)
             val columns = arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -126,13 +137,13 @@ class ContentResolverMediaGateway(private val context: Context) : MediaGateway {
                     }
                     val childId = cursor.getString(0) ?: continue
                     val child = ContentRefs.parse(DocumentsContract.buildDocumentUriUsingTree(uri, childId).toString()) ?: continue
-                    if (child.docId == id || child.treeId != id || !ContentRefs.within(child, tree, subfolders = false)) continue
+                    if (!ContentRefs.directChild(child, folder)) continue
                     val mime = cursor.getString(2)
                     val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
                     entries.add(MediaGateway.Entry(child.canonical, cursor.getString(1).orEmpty(), mime, if (cursor.isNull(3)) null else cursor.getLong(3), directory))
                 }
             } ?: return null
-            if (!hasPersistedRead(tree)) return null
+            if (!hasPersistedRead(folder)) return null
             MediaGateway.Listing(entries, truncated)
         } catch (_: Exception) {
             null
