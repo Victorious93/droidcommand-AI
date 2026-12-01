@@ -14,16 +14,16 @@ VictorTasker is an integrated DroidCommand-AI feature, **not** a separate APK or
 - **Edit**: under a saved workflow tap **Edit** to rename it, add steps, move steps **Up**/**Down**, or **Remove** a step. The workflow keeps its id, so its review reminder and pending reviews still point at it. Every step must still be a saved key (1–32 steps).
 - **Delete** (workflow or key) asks for confirmation first.
 - **Export** (one workflow, or **Export all workflows**) produces JSON you can select or share. It contains workflow names and each step's label plus either the shell executable/arguments or the AI provider id/prompt. It **never** contains API keys, vault ids, the allowed-executables list, reminders, pending reviews or internal ids. If any step looks like it holds a password, token or API key, the export is refused.
-- **Import**: paste the JSON and tap **Check import**. The whole file is rejected if it is over 128 KB, has more than 50 workflows, is not `"format": "victortasker.workflows"` with `"version": 1` (a newer version asks you to update the app), has any unknown field, any action other than `shell` or `ai`, an unknown AI provider, a workflow with fewer than 1 or more than 32 steps, over-long or multi-line names, an executable containing spaces, or anything that looks like a credential.
+- **Import**: paste the JSON and tap **Check import**. The whole file is rejected if it is over 128 KB, has more than 50 workflows, is not `"format": "victortasker.workflows"` with `"version"` 1 or 2 (a newer version asks you to update the app), has any unknown field, any action other than `shell` or `ai`, an unknown AI provider, a workflow with fewer than 1 or more than 32 steps, over-long or multi-line names, an executable containing spaces, or anything that looks like a credential.
 - After a successful check you see what would be added. A name that matches an existing workflow gives two choices: **Import as copies** (adds "… (imported)") or **Replace existing**, which asks again before overwriting and turns off the replaced workflow's reminder.
 - Importing **never runs anything**, never turns on a reminder, and never adds executables to the allowlist. Shell steps whose executable is not allowed are listed and stay refused until you allow them; every run still asks for approval per step.
 
-File shape (version 1):
+File shape (version 2; step-control fields are optional):
 
 ```json
 {
   "format": "victortasker.workflows",
-  "version": 1,
+  "version": 2,
   "workflows": [
     {
       "label": "Morning",
@@ -35,6 +35,19 @@ File shape (version 1):
   ]
 }
 ```
+
+## Conditions, branches, retries, time limits and audit
+
+Open a workflow's editor and tap **Step N options**. Defaults behave exactly like before: always run, one try, 5-minute step limit, stop on failure.
+
+- **Run this step**: Always, **If previous worked**, **If previous failed**, or only if the previous step's output contains some text. "Previous" means the last step that actually ran; skipped steps do not count. The first step always runs.
+- **If it works**: go to the next step or **End workflow**. **If it fails**: **Stop**, **Continue**, or jump to a **later** step number. Jumps only go forward, so a workflow can never loop and each step runs at most once per run.
+- **Tries** (shell steps only): 1–3, hard-capped at 3. Every try goes back through the approval dialog. A denied approval, an executable that is not allowed, a policy refusal, a time-out or a cancellation is never retried. AI steps always run once (a retry would be another paid request).
+- **Time limits**: each step has its own limit (30 s – 15 min, including time spent waiting for your approval), and the whole workflow has one too (5–60 min). A step that passes its limit stops the run and is not retried. If you approve after the limit, the command still does not start: the secure executor checks for cancellation after approval and before running the tool.
+- **Cancel run**: while a workflow runs, **Last run → Cancel run** stops it before the next step. An approval dialog that is already open will not start its command when answered.
+- **Idempotency**: each step of each run is keyed `runId:stepNumber` in an app-private ledger (`victortasker-run-ledger.txt`, last 1,000 keys). Re-running the same run id skips steps that already succeeded and refuses steps that may already have run (started, timed out or cancelled), so a re-delivered request cannot run a step twice. A normal tap on **Run workflow** is a new run.
+- **Audit**: every step start, success, failure, refusal, retry, skip, time-out, cancellation and the end of the run is written to an app-private audit file (`victortasker-audit.txt`, last 500 records) with time, run id, workflow id, step number, label and try number. Records hold a short reason only, never successful command output. If the start record cannot be written, the step does not run.
+- These settings are saved with the workflow and included in export version 2 (`when`, `outputContains`, `maxAttempts`, `timeoutSeconds`, `onSuccess`, `onFailure`, `totalTimeoutSeconds`). Version 1 files still import; option fields in a version 1 file are rejected.
 
 ## Tasker/Locale plugin integration (review-only)
 - DroidCommand-AI itself exports the standard Locale/Tasker EDIT_SETTING activity and FIRE_SETTING receiver; there is no separate APK.
@@ -56,7 +69,7 @@ VictorTasker supports per-workflow **hourly** or **daily** reminder scheduling t
 - With notifications disabled, requests remain available through **Refresh review requests** in Automation Center. The Worker itself never runs commands, contacts external AI providers, opens a terminal or grants permissions.
 
 ## Not implemented
-- Unattended scheduled execution, autonomous Android event-triggered execution, branches, automatic retries, parallel workflows, and direct VictorLinux workflow orchestration.
+- Unattended scheduled execution, autonomous Android event-triggered execution, parallel workflows, loops (jumps are forward-only), and direct VictorLinux workflow orchestration.
 - Import/export by file picker (paste and share only for now).
 - Physical-device verification is still needed for WorkManager timing, notification permissions, Doze and real Tasker integration. CI cannot prove these behaviors on a user's phone.
 
