@@ -2,6 +2,7 @@ package ai.droidcommand.app.ui.automation
 
 import ai.droidcommand.app.automation.AutomationAction
 import ai.droidcommand.app.automation.AutomationKey
+import ai.droidcommand.app.automation.VictorTaskerWorkflowEditing
 import ai.droidcommand.app.ui.components.DroidCard
 import ai.droidcommand.app.ui.components.ScreenTitle
 import ai.droidcommand.app.ui.components.SectionLabel
@@ -9,6 +10,7 @@ import ai.droidcommand.app.ui.theme.DroidPrimaryButton
 import ai.droidcommand.app.ui.theme.DroidSecondaryButton
 import ai.droidcommand.app.ui.theme.DroidTextButton
 import ai.droidcommand.llm.factory.CloudProviderCatalog
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +48,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 @Composable
 fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDeleteWorkflowId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDeleteKeyId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { viewModel.refreshTaskerRequest() }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
@@ -140,41 +148,64 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
                 }
                 state.workflows.forEach { workflow ->
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(workflow.label, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            workflow.stepIds.mapIndexed { index, id ->
-                                (index + 1).toString() + ". " +
-                                    (state.keys.firstOrNull { it.id == id }?.label ?: "Missing key")
-                            }.joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DroidPrimaryButton(onClick = { viewModel.runWorkflow(workflow.id) }, enabled = !state.running) {
-                                Text("Run workflow")
+                        if (editingId == workflow.id) {
+                            WorkflowEditor(
+                                title = "Edit workflow",
+                                keys = state.keys,
+                                initialLabel = workflow.label,
+                                initialSteps = workflow.stepIds,
+                                saveText = "Save changes",
+                                onSave = { label, steps ->
+                                    viewModel.updateWorkflow(workflow.id, label, steps)
+                                    editingId = null
+                                },
+                                onCancel = { editingId = null },
+                            )
+                        } else {
+                            Text(workflow.label, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                workflow.stepIds.mapIndexed { index, id ->
+                                    (index + 1).toString() + ". " +
+                                        (state.keys.firstOrNull { it.id == id }?.label ?: "Missing key")
+                                }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DroidPrimaryButton(onClick = { viewModel.runWorkflow(workflow.id) }, enabled = !state.running) {
+                                    Text("Run workflow")
+                                }
+                                DroidSecondaryButton(onClick = { editingId = workflow.id }, enabled = !state.running) {
+                                    Text("Edit")
+                                }
                             }
-                            DroidSecondaryButton(onClick = { viewModel.deleteWorkflow(workflow.id) }) {
-                                Text("Delete")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DroidSecondaryButton(onClick = { viewModel.exportWorkflows(workflow.id) }) {
+                                    Text("Export")
+                                }
+                                DroidSecondaryButton(onClick = { confirmDeleteWorkflowId = workflow.id }) {
+                                    Text("Delete")
+                                }
                             }
-                        }
-                        val schedule = state.scheduledIntervals[workflow.id]
-                        Text(
-                            "Scheduled review: " + when (schedule) {
-                                60 -> "Every hour"
-                                1440 -> "Daily"
-                                else -> "Off"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DroidSecondaryButton(onClick = { viewModel.setReviewInterval(workflow.id, 60) }) {
-                                Text("Hourly")
-                            }
-                            DroidSecondaryButton(onClick = { viewModel.setReviewInterval(workflow.id, 1440) }) {
-                                Text("Daily")
-                            }
-                            if (schedule != null) {
-                                DroidTextButton(onClick = { viewModel.setReviewInterval(workflow.id, null) }) {
-                                    Text("Off")
+                            val schedule = state.scheduledIntervals[workflow.id]
+                            Text(
+                                "Scheduled review: " + when (schedule) {
+                                    60 -> "Every hour"
+                                    1440 -> "Daily"
+                                    else -> "Off"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DroidSecondaryButton(onClick = { viewModel.setReviewInterval(workflow.id, 60) }) {
+                                    Text("Hourly")
+                                }
+                                DroidSecondaryButton(onClick = { viewModel.setReviewInterval(workflow.id, 1440) }) {
+                                    Text("Daily")
+                                }
+                                if (schedule != null) {
+                                    DroidTextButton(onClick = { viewModel.setReviewInterval(workflow.id, null) }) {
+                                        Text("Off")
+                                    }
                                 }
                             }
                         }
@@ -183,6 +214,16 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
             }
         }
         NewWorkflowCard(keys = state.keys, onSave = viewModel::addWorkflow)
+
+        SectionLabel("Import and export")
+        TransferCard(
+            state = state,
+            onExportAll = { viewModel.exportWorkflows(null) },
+            onCloseExport = viewModel::closeExport,
+            onCheckImport = viewModel::checkImport,
+            onCancelImport = viewModel::cancelImport,
+            onConfirmImport = viewModel::confirmImport,
+        )
 
         SectionLabel("Keys")
         DroidCard {
@@ -206,7 +247,7 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DroidPrimaryButton(onClick = { viewModel.runKey(key.id) }, enabled = !state.running) { Text("Run") }
-                            DroidSecondaryButton(onClick = { viewModel.deleteKey(key.id) }) { Text("Delete") }
+                            DroidSecondaryButton(onClick = { confirmDeleteKeyId = key.id }) { Text("Delete") }
                         }
                     }
                 }
@@ -244,49 +285,239 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
             onRemove = viewModel::removeAllowedExecutable,
         )
     }
+
+    confirmDeleteWorkflowId?.let { id ->
+        val label = state.workflows.firstOrNull { it.id == id }?.label ?: "this workflow"
+        ConfirmDialog(
+            title = "Delete workflow?",
+            text = "Delete '$label'? Its review reminder and any pending review are removed too. This cannot be undone.",
+            confirmText = "Delete",
+            onConfirm = {
+                viewModel.deleteWorkflow(id)
+                confirmDeleteWorkflowId = null
+            },
+            onDismiss = { confirmDeleteWorkflowId = null },
+        )
+    }
+    confirmDeleteKeyId?.let { id ->
+        val label = state.keys.firstOrNull { it.id == id }?.label ?: "this key"
+        ConfirmDialog(
+            title = "Delete key?",
+            text = "Delete '$label'? Workflows that use it will stop working until you edit them. This cannot be undone.",
+            confirmText = "Delete",
+            onConfirm = {
+                viewModel.deleteKey(id)
+                confirmDeleteKeyId = null
+            },
+            onDismiss = { confirmDeleteKeyId = null },
+        )
+    }
 }
 
 @Composable
 private fun NewWorkflowCard(keys: List<AutomationKey>, onSave: (String, List<String>) -> Unit) {
-    var label by rememberSaveable { mutableStateOf("") }
-    var steps by rememberSaveable { mutableStateOf(emptyList<String>()) }
     DroidCard {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("New workflow", style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(
-                value = label, onValueChange = { label = it }, label = { Text("Workflow name") },
-                singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
-            Text("Tap keys in the order they should run (maximum 32).", style = MaterialTheme.typography.bodySmall)
-            keys.forEach { key ->
-                DroidSecondaryButton(onClick = {
-                    if (steps.size < 32) steps = steps + key.id
-                }, modifier = Modifier.fillMaxWidth()) { Text("Add step: " + key.label) }
+        WorkflowEditor(
+            title = "New workflow",
+            keys = keys,
+            initialLabel = "",
+            initialSteps = emptyList(),
+            saveText = "Save workflow",
+            onSave = onSave,
+            onCancel = null,
+        )
+    }
+}
+
+/** Name plus ordered steps. Steps can be added, moved up or down, and removed before saving. */
+@Composable
+private fun WorkflowEditor(
+    title: String,
+    keys: List<AutomationKey>,
+    initialLabel: String,
+    initialSteps: List<String>,
+    saveText: String,
+    onSave: (String, List<String>) -> Unit,
+    onCancel: (() -> Unit)?,
+) {
+    var label by rememberSaveable(title, initialLabel) { mutableStateOf(initialLabel) }
+    var steps by rememberSaveable(title, initialLabel) { mutableStateOf(initialSteps) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            value = label, onValueChange = { label = it }, label = { Text("Workflow name") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+        Text("Tap keys in the order they should run (maximum 32).", style = MaterialTheme.typography.bodySmall)
+        keys.forEach { key ->
+            DroidSecondaryButton(
+                onClick = { steps = VictorTaskerWorkflowEditing.addStep(steps, key.id) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Add step: " + key.label) }
+        }
+        if (steps.isEmpty()) {
+            Text("No steps selected", style = MaterialTheme.typography.bodySmall)
+        }
+        steps.forEachIndexed { index, id ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    (index + 1).toString() + ". " + (keys.firstOrNull { it.id == id }?.label ?: "Missing key"),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                DroidTextButton(onClick = { steps = VictorTaskerWorkflowEditing.moveStep(steps, index, index - 1) }, enabled = index > 0) {
+                    Text("Up")
+                }
+                DroidTextButton(
+                    onClick = { steps = VictorTaskerWorkflowEditing.moveStep(steps, index, index + 1) },
+                    enabled = index < steps.lastIndex,
+                ) { Text("Down") }
+                DroidTextButton(onClick = { steps = VictorTaskerWorkflowEditing.removeStep(steps, index) }) { Text("Remove") }
             }
-            Text(
-                if (steps.isEmpty()) {
-                    "No steps selected"
-                } else {
-                    steps.mapIndexed { index, id ->
-                        (index + 1).toString() + ". " + (keys.firstOrNull { it.id == id }?.label ?: "Missing key")
-                    }.joinToString(" → ")
-                },
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (steps.isNotEmpty()) {
-                DroidTextButton(onClick = { steps = steps.dropLast(1) }) { Text("Remove last step") }
-            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DroidPrimaryButton(
                 onClick = {
                     onSave(label, steps)
-                    label = ""
-                    steps = emptyList()
+                    if (onCancel == null) {
+                        label = ""
+                        steps = emptyList()
+                    }
                 },
                 enabled = label.isNotBlank() && steps.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Save workflow") }
+            ) { Text(saveText) }
+            onCancel?.let { cancel -> DroidSecondaryButton(onClick = cancel) { Text("Cancel") } }
         }
     }
+}
+
+/**
+ * Export shows JSON the owner can select or share. Import checks pasted JSON first and shows what it would add;
+ * replacing workflows with the same name asks again. Nothing imported runs or gets a reminder.
+ */
+@Composable
+private fun TransferCard(
+    state: AutomationUiState,
+    onExportAll: () -> Unit,
+    onCloseExport: () -> Unit,
+    onCheckImport: (String) -> Unit,
+    onCancelImport: () -> Unit,
+    onConfirmImport: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    var importText by rememberSaveable { mutableStateOf("") }
+    var confirmReplace by rememberSaveable { mutableStateOf(false) }
+    DroidCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Export saves workflows and their steps as JSON. API keys, allowed executables and reminders are never " +
+                    "included, and a step that looks like it holds a password or key blocks the export.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DroidSecondaryButton(onClick = onExportAll, enabled = state.workflows.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                Text("Export all workflows")
+            }
+            state.exportText?.let { json ->
+                SelectionContainer {
+                    Text(
+                        json,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        maxLines = 12,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DroidPrimaryButton(onClick = {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, json)
+                        runCatching { context.startActivity(Intent.createChooser(send, "Share workflows")) }
+                    }) { Text("Share") }
+                    DroidSecondaryButton(onClick = onCloseExport) { Text("Close") }
+                }
+            }
+            Text(
+                "Import checks the file first. Imported workflows never run on their own, get no reminder, and shell steps " +
+                    "still need their executable allowed and your approval.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = importText,
+                onValueChange = { importText = it },
+                label = { Text("Paste exported JSON") },
+                minLines = 3,
+                maxLines = 8,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            DroidSecondaryButton(onClick = { onCheckImport(importText) }, enabled = importText.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text("Check import")
+            }
+            state.importReview?.let { review ->
+                val preview = review.preview
+                Text(
+                    "Ready to import " + preview.workflowLabels.size + " workflow(s), " + preview.stepCount + " step(s): " +
+                        preview.workflowLabels.joinToString(", "),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (preview.executablesNeedingAllow.isNotEmpty()) {
+                    Text(
+                        "Not allowed yet (steps will be refused until you allow them): " +
+                            preview.executablesNeedingAllow.sorted().joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (preview.conflictLabels.isEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DroidPrimaryButton(onClick = {
+                            onConfirmImport(false)
+                            importText = ""
+                        }) { Text("Import") }
+                        DroidSecondaryButton(onClick = onCancelImport) { Text("Cancel") }
+                    }
+                } else {
+                    Text(
+                        "Same name as an existing workflow: " + preview.conflictLabels.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DroidPrimaryButton(onClick = {
+                            onConfirmImport(false)
+                            importText = ""
+                        }) { Text("Import as copies") }
+                        DroidSecondaryButton(onClick = { confirmReplace = true }) { Text("Replace existing") }
+                    }
+                    DroidTextButton(onClick = onCancelImport) { Text("Cancel") }
+                }
+                if (confirmReplace) {
+                    ConfirmDialog(
+                        title = "Replace workflows?",
+                        text = "Overwrite the steps of " + preview.conflictLabels.size + " existing workflow(s) with the imported ones? " +
+                            "Their review reminders are turned off. This cannot be undone.",
+                        confirmText = "Replace",
+                        onConfirm = {
+                            confirmReplace = false
+                            onConfirmImport(true)
+                            importText = ""
+                        },
+                        onDismiss = { confirmReplace = false },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDialog(title: String, text: String, confirmText: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { DroidTextButton(onClick = onConfirm) { Text(confirmText) } },
+        dismissButton = { DroidTextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
