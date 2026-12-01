@@ -11,8 +11,11 @@ import ai.droidcommand.app.automation.VictorTaskerReviewSchedule
 import ai.droidcommand.app.automation.VictorTaskerTaskerSettings
 import ai.droidcommand.app.automation.VictorTaskerWorkflow
 import ai.droidcommand.app.automation.VictorTaskerWorkflowCodec
+import ai.droidcommand.app.automation.VictorTaskerWorkflowEditing
+import ai.droidcommand.app.automation.VictorTaskerWorkflowImport
 import ai.droidcommand.app.automation.VictorTaskerWorkflowRegistry
 import ai.droidcommand.app.automation.VictorTaskerWorkflowRunner
+import ai.droidcommand.app.automation.VictorTaskerWorkflowTransfer
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.llm.factory.AiSlashCommands
 import android.content.Context
@@ -46,7 +49,14 @@ data class AutomationUiState(
     val lastRun: AutomationRunResult? = null,
     /** Why the last edit was refused, or what it did. */
     val message: String? = null,
+    /** JSON produced by the last export, shown until closed. Never contains API keys, allowlists or schedules. */
+    val exportText: String? = null,
+    /** A checked import waiting for the owner to confirm. Nothing is saved until they do. */
+    val importReview: ImportReview? = null,
 )
+
+/** A parsed, valid import file and what saving it would do. */
+data class ImportReview(val text: String, val preview: VictorTaskerWorkflowImport.Preview)
 
 /**
  * Presents automation keys for [AutomationScreen]. Keys live in app-private storage. A run blocks until the owner answers
@@ -204,6 +214,109 @@ class AutomationViewModel @Inject constructor(
         }
         viewModelScope.launch(Dispatchers.IO) {
             storage.withLock { persistWorkflows(mutableState.value.workflows + workflow, "Saved workflow '" + cleanLabel + "'.") }
+        }
+    }
+
+    /** Saves an edited label and step order for an existing workflow. Its id, reminder and pending reviews are kept. */
+    fun updateWorkflow(id: String, label: String, stepIds: List<String>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            storage.withLock {
+                val current = mutableState.value
+                val next = VictorTaskerWorkflowEditing.update(current.workflows, current.keys, id, label, stepIds)
+                if (next == null) {
+                    refuse("Enter a workflow name and 1–32 steps that still exist.")
+                    return@withLock
+                }
+                persistWorkflows(next, "Saved changes to '" + label.trim() + "'.")
+            }
+        }
+    }
+
+    /** Exports one workflow ([id]) or all of them (null) as JSON for the owner to copy or share. */
+    fun exportWorkflows(id: String?) {
+        val current = mutableState.value
+        val flows = if (id == null) current.workflows else current.workflows.filter { it.id == id }
+        when (val result = VictorTaskerWorkflowTransfer.export(flows, current.keys)) {
+            is VictorTaskerWorkflowTransfer.ExportResult.Exported -> mutableState.update {
+                it.copy(
+                    exportText = result.json,
+                    message = "Exported " + result.workflowCount + " workflow(s). API keys, allowed executables and reminders are never included.",
+                )
+            }
+            is VictorTaskerWorkflowTransfer.ExportResult.Refused -> mutableState.update { it.copy(exportText = null, message = result.reason) }
+        }
+    }
+
+    fun closeExport() {
+        mutableState.update { it.copy(exportText = null) }
+    }
+
+    /** Validates pasted JSON and shows what importing it would do. Nothing is saved or run here. */
+    fun checkImport(text: String) {
+        val current = mutableState.value
+        when (val parsed = VictorTaskerWorkflowTransfer.parse(text)) {
+            is VictorTaskerWorkflowTransfer.ParseResult.Parsed -> {
+                val preview = VictorTaskerWorkflowImport.preview(parsed.workflows, current.workflows, current.allowedExecutables)
+                mutableState.update { it.copy(importReview = ImportReview(text, preview), message = null) }
+            }
+            is VictorTaskerWorkflowTransfer.ParseResult.Rejected ->
+                mutableState.update { it.copy(importReview = null, message = "Import refused: " + parsed.reason) }
+        }
+    }
+
+    fun cancelImport() {
+        mutableState.update { it.copy(importReview = null, message = "Import cancelled. Nothing was changed.") }
+    }
+
+    /**
+     * Saves the checked import. [replaceExisting] overwrites workflows with the same name and must only be passed after
+     * the owner confirmed it. Imported workflows never run, never get a reminder and never add allowed executables.
+     */
+    fun confirmImport(replaceExisting: Boolean) {
+        val review = mutableState.value.importReview ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            storage.withLock {
+                val parsed = VictorTaskerWorkflowTransfer.parse(review.text) as? VictorTaskerWorkflowTransfer.ParseResult.Parsed
+                if (parsed == null) {
+                    mutableState.update { it.copy(importReview = null, message = "Import refused: the file no longer checks out.") }
+                    return@withLock
+                }
+                val current = mutableState.value
+                val plan = VictorTaskerWorkflowImport.plan(
+                    parsed.workflows, current.keys, current.workflows, current.allowedExecutables, replaceExisting,
+                ) { UUID.randomUUID().toString() }
+                if (runCatching { registry.save(plan.keys) }.isFailure) {
+                    mutableState.update { it.copy(importReview = null, message = "Import failed: the keys could not be saved. Nothing was imported.") }
+                    return@withLock
+                }
+                if (runCatching { workflowRegistry.save(plan.workflows) }.isFailure) {
+                    mutableState.update {
+                        it.copy(keys = plan.keys, importReview = null, message = "Import failed: the workflows could not be saved.")
+                    }
+                    return@withLock
+                }
+                // A replaced workflow's contents changed, so drop its reminder and any review queued for the old steps.
+                for (id in plan.replacedWorkflowIds) {
+                    runCatching { VictorTaskerReviewSchedule.set(appContext, id, null) }
+                    VictorTaskerReviewQueue.dismiss(appContext, id)
+                    if (VictorTaskerTaskerSettings.pendingRequest(appContext) == id) VictorTaskerTaskerSettings.clearPending(appContext)
+                }
+                val replaced = plan.replacedWorkflowIds.toSet()
+                val needsAllow = plan.executablesNeedingAllow
+                mutableState.update {
+                    it.copy(
+                        keys = plan.keys,
+                        workflows = plan.workflows,
+                        scheduledIntervals = it.scheduledIntervals - replaced,
+                        pendingScheduledReviews = it.pendingScheduledReviews - replaced,
+                        pendingTaskerWorkflowId = it.pendingTaskerWorkflowId?.takeUnless { id -> id in replaced },
+                        importReview = null,
+                        message = "Imported " + plan.addedWorkflowIds.size + " new and replaced " + plan.replacedWorkflowIds.size +
+                            " workflow(s). Nothing was run." +
+                            (if (needsAllow.isEmpty()) "" else " Allow these executables before their steps can run: " + needsAllow.sorted().joinToString(", ") + "."),
+                    )
+                }
+            }
         }
     }
 
