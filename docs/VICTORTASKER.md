@@ -9,6 +9,33 @@ VictorTasker is an integrated DroidCommand-AI feature, **not** a separate APK or
 - Existing AutomationRunner and SecureToolExecutor apply allowlist and approval checks on each step; a failed step stops the workflow.
 - New workflow editor, manual run/delete actions and status reporting; unit tests cover persistence and authorization.
 
+## Edit, reorder, import and export
+
+- **Edit**: under a saved workflow tap **Edit** to rename it, add steps, move steps **Up**/**Down**, or **Remove** a step. The workflow keeps its id, so its review reminder and pending reviews still point at it. Every step must still be a saved key (1–32 steps).
+- **Delete** (workflow or key) asks for confirmation first.
+- **Export** (one workflow, or **Export all workflows**) produces JSON you can select or share. It contains workflow names and each step's label plus either the shell executable/arguments or the AI provider id/prompt. It **never** contains API keys, vault ids, the allowed-executables list, reminders, pending reviews or internal ids. If any step looks like it holds a password, token or API key, the export is refused.
+- **Import**: paste the JSON and tap **Check import**. The whole file is rejected if it is over 128 KB, has more than 50 workflows, is not `"format": "victortasker.workflows"` with `"version": 1` (a newer version asks you to update the app), has any unknown field, any action other than `shell` or `ai`, an unknown AI provider, a workflow with fewer than 1 or more than 32 steps, over-long or multi-line names, an executable containing spaces, or anything that looks like a credential.
+- After a successful check you see what would be added. A name that matches an existing workflow gives two choices: **Import as copies** (adds "… (imported)") or **Replace existing**, which asks again before overwriting and turns off the replaced workflow's reminder.
+- Importing **never runs anything**, never turns on a reminder, and never adds executables to the allowlist. Shell steps whose executable is not allowed are listed and stay refused until you allow them; every run still asks for approval per step.
+
+File shape (version 1):
+
+```json
+{
+  "format": "victortasker.workflows",
+  "version": 1,
+  "workflows": [
+    {
+      "label": "Morning",
+      "steps": [
+        { "label": "List", "action": "shell", "executable": "ls", "args": "-la" },
+        { "label": "Ask", "action": "ai", "provider": "anthropic", "prompt": "Summarise my day" }
+      ]
+    }
+  ]
+}
+```
+
 ## Tasker/Locale plugin integration (review-only)
 - DroidCommand-AI itself exports the standard Locale/Tasker EDIT_SETTING activity and FIRE_SETTING receiver; there is no separate APK.
 - In VictorTasker, turn on **Allow Tasker review requests** (off by default).
@@ -29,7 +56,8 @@ VictorTasker supports per-workflow **hourly** or **daily** reminder scheduling t
 - With notifications disabled, requests remain available through **Refresh review requests** in Automation Center. The Worker itself never runs commands, contacts external AI providers, opens a terminal or grants permissions.
 
 ## Not implemented
-- Unattended scheduled execution, autonomous Android event-triggered execution, branches, automatic retries, parallel workflows, full import/export, and direct VictorLinux workflow orchestration.
+- Unattended scheduled execution, autonomous Android event-triggered execution, branches, automatic retries, parallel workflows, and direct VictorLinux workflow orchestration.
+- Import/export by file picker (paste and share only for now).
 - Physical-device verification is still needed for WorkManager timing, notification permissions, Doze and real Tasker integration. CI cannot prove these behaviors on a user's phone.
 
 Do not expose a broad exported trigger that runs shell strings. Any future Tasker integration requires a verified official plugin protocol, caller authentication, explicit pairing/authorization and the same per-step approval policy.
