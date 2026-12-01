@@ -54,6 +54,7 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDeleteWorkflowId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDeleteKeyId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmVictorLinux by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { viewModel.refreshTaskerRequest() }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
@@ -107,6 +108,42 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
                 }
                 DroidSecondaryButton(onClick = viewModel::refreshTaskerRequest) {
                     Text("Check pending requests")
+                }
+            }
+        }
+
+        SectionLabel("VictorLinux requests")
+        DroidCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Allow VictorLinux to request workflows", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = state.victorLinuxRequestsEnabled,
+                        onCheckedChange = { on -> if (on) confirmVictorLinux = true else viewModel.setVictorLinuxRequestsEnabled(false) },
+                    )
+                }
+                Text(
+                    "Off by default. Only your paired, certificate-checked VictorLinux coordinator can ask, and only for workflows " +
+                        "you offer below. You approve every run on this phone, and every step asks again. VictorLinux schedules " +
+                        "fleet jobs; this phone's reminders stay local.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val offered = state.workflows.filter { it.id in state.offeredToVictorLinux }
+                if (state.victorLinuxRequestsEnabled && offered.isEmpty()) {
+                    Text("No workflows offered yet. Use \"Offer to VictorLinux\" under a workflow.", style = MaterialTheme.typography.bodySmall)
+                }
+                offered.forEach { workflow ->
+                    SelectionContainer {
+                        Text(
+                            workflow.label + " — id " + workflow.id,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        )
+                    }
                 }
             }
         }
@@ -191,6 +228,10 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
                                 DroidSecondaryButton(onClick = { confirmDeleteWorkflowId = workflow.id }) {
                                     Text("Delete")
                                 }
+                            }
+                            val offeredNow = workflow.id in state.offeredToVictorLinux
+                            DroidTextButton(onClick = { viewModel.setOfferedToVictorLinux(workflow.id, !offeredNow) }) {
+                                Text(if (offeredNow) "Stop offering to VictorLinux" else "Offer to VictorLinux")
                             }
                             val schedule = state.scheduledIntervals[workflow.id]
                             Text(
@@ -304,6 +345,19 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
                 confirmDeleteWorkflowId = null
             },
             onDismiss = { confirmDeleteWorkflowId = null },
+        )
+    }
+    if (confirmVictorLinux) {
+        ConfirmDialog(
+            title = "Allow VictorLinux requests?",
+            text = "Your paired VictorLinux coordinator will be able to ask this phone to run workflows you offer. Nothing runs " +
+                "without your approval on this phone, every step asks again, and you can turn this off at any time.",
+            confirmText = "Allow",
+            onConfirm = {
+                confirmVictorLinux = false
+                viewModel.setVictorLinuxRequestsEnabled(true)
+            },
+            onDismiss = { confirmVictorLinux = false },
         )
     }
     confirmDeleteKeyId?.let { id ->

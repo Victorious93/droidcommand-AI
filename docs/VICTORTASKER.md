@@ -58,6 +58,46 @@ Open a workflow's editor and tap **Step N options**. Defaults behave exactly lik
 - Each external request is rate-limited. Revoking external requests disables further processing.
 - Verification on a real Tasker installation remains pending. References: Locale plugin API and current Tasker plugin documentation.
 
+## VictorLinux workflow requests (optional, off by default)
+
+A paired VictorLinux coordinator can ask this phone to run a workflow the owner has offered. It can only **ask**: the owner approves every run on the phone, and every step still asks again.
+
+**Turning it on**
+- In **Automation Center → VictorLinux requests**, turn on **Allow VictorLinux to request workflows**. A confirmation dialog explains what this allows. It is off on a fresh install.
+- Under each workflow, choose **Offer to VictorLinux**. Only offered workflows can be requested; **Stop offering to VictorLinux** withdraws one. Deleting a workflow, or replacing it through import, withdraws it automatically.
+- The fleet worker must be paired with the coordinator (full certificate fingerprint compared, certificate pinned) and enabled. An unpaired, disabled, paused or revoked worker gets no jobs. With the switch off or nothing offered, the phone reports the operation as unavailable (`permission_needed`) and refuses any job for it (fails closed).
+
+**What happens on a request**
+1. The worker checks capabilities again before the job. The operation is only available while the switch is on and at least one offered workflow is valid.
+2. The arguments are checked: exactly `{"workflow_id": "<id>"}`. Unknown fields, steps, commands, prompts or options are refused. The id must be offered, still exist and still be valid.
+3. The phone asks the owner directly: *"VictorLinux asks to run the VictorTasker workflow '…'"*. This question is asked by the operation itself, not by the policy layer, so batch approval and auto-approval settings cannot skip it.
+4. After the answer the checks run again, in case the owner turned the route off or edited the workflow while the dialog was open. A coordinator cancel at this point stops the run before anything starts.
+5. The workflow runs with the normal runner (conditions, retries, time limits, audit records). Steps can reach only the two automation-key tools (saved shell keys and saved AI prompts), through the app's secure executor, with the executable allowlist and a **separate approval for every step**. Nothing else in the app's tool registry is reachable, and UI actions and external control stay off.
+6. The coordinator job id becomes the run id (`fleet:<job id>`). If the coordinator delivers or retries the same job again, finished steps are skipped and steps that may have run are not repeated.
+
+**Contract (operation `victortasker_workflow`)**
+
+| | |
+|---|---|
+| Arguments | `{"workflow_id": "<id>"}` only. The id uses letters, digits and `-`, up to 128 characters. |
+| Success result | `{"workflow_id", "run_id", "succeeded": true, "summary"}`. The summary is the step trail (up to 2000 characters), with no command output. |
+| Switch off, or no valid workflow offered | `executor_unavailable`, no side effects (from the capability check before the job) |
+| Not offered, missing, invalid or extra arguments | `bad_request`, no side effects |
+| Owner declined, cancelled before start, or route turned off during the question | `permission_denied`, no side effects |
+| Started and then failed, timed out or was cancelled | failure with side effects possible |
+| Batching | never batched; one job per run |
+
+**Who schedules what**
+- **VictorLinux** schedules and queues fleet jobs, including these workflow requests. It owns leases, routing and retries.
+- **Android WorkManager** only schedules this phone's local review reminders (see below). A reminder never runs anything by itself.
+- The phone never runs a workflow unattended. Unattended or allowlisted runs (P1 item 5) are **not built**.
+
+**Limits**
+- The VictorLinux coordinator side for this operation is **not built yet**. This change adds the phone side and the contract above. VictorLinux needs to learn the operation name and arguments before it can send these jobs.
+- A workflow's total time limit (up to an hour) can be longer than the coordinator's job lease. Keep offered workflows short, or raise the lease, until this is tested together.
+- Per-step approvals follow the app's approval policy, exactly as for runs started on the phone. The run-level question is always asked.
+- Not tested on a real phone.
+
 ## Scheduled review reminders
 
 VictorTasker supports per-workflow **hourly** or **daily** reminder scheduling through Android WorkManager. WorkManager handles persistence across normal app restarts and reboots; timing is **not exact** and may be delayed by Doze, battery saver, or other system restrictions. All schedules are off by default.
@@ -69,7 +109,7 @@ VictorTasker supports per-workflow **hourly** or **daily** reminder scheduling t
 - With notifications disabled, requests remain available through **Refresh review requests** in Automation Center. The Worker itself never runs commands, contacts external AI providers, opens a terminal or grants permissions.
 
 ## Not implemented
-- Unattended scheduled execution, autonomous Android event-triggered execution, parallel workflows, loops (jumps are forward-only), and direct VictorLinux workflow orchestration.
+- Unattended scheduled execution, autonomous Android event-triggered execution, parallel workflows, loops (jumps are forward-only), unattended or allowlisted runs requested by VictorLinux, and the VictorLinux coordinator side of workflow requests.
 - Import/export by file picker (paste and share only for now).
 - Physical-device verification is still needed for WorkManager timing, notification permissions, Doze and real Tasker integration. CI cannot prove these behaviors on a user's phone.
 

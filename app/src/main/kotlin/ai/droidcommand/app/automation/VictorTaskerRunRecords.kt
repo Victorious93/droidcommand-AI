@@ -49,9 +49,12 @@ class InMemoryRunLedger : VictorTaskerRunLedger {
 class FileRunLedger(private val directory: File, private val maxEntries: Int = 1_000) : VictorTaskerRunLedger {
     private val file get() = File(directory, FILE_NAME)
 
-    @Synchronized override fun state(key: String): VictorTaskerStepState? = load()[key]
+    // One process-wide lock: the Automation screen and the fleet worker each hold their own instance on the same file.
+    override fun state(key: String): VictorTaskerStepState? = synchronized(FILE_LOCK) { load()[key] }
 
-    @Synchronized override fun record(key: String, state: VictorTaskerStepState): Boolean = runCatching {
+    override fun record(key: String, state: VictorTaskerStepState): Boolean = synchronized(FILE_LOCK) { recordLocked(key, state) }
+
+    private fun recordLocked(key: String, state: VictorTaskerStepState): Boolean = runCatching {
         val entries = load()
         entries.remove(key)
         entries[key] = state
@@ -114,14 +117,16 @@ class InMemoryAuditSink : VictorTaskerAuditSink {
 
 /** App-private, bounded audit file (most recent [maxEntries] records), one tab-separated record per line. */
 class FileAuditSink(private val directory: File, private val maxEntries: Int = 500) : VictorTaskerAuditSink {
-    @Synchronized override fun record(entry: VictorTaskerStepAudit): Boolean = runCatching {
+    override fun record(entry: VictorTaskerStepAudit): Boolean = synchronized(FILE_LOCK) { recordLocked(entry) }
+
+    private fun recordLocked(entry: VictorTaskerStepAudit): Boolean = runCatching {
         val lines = recentLines().toMutableList()
         lines += encode(entry)
         val kept = lines.takeLast(maxEntries)
         writeAtomically(directory, FILE_NAME, kept.joinToString("") { it + "\n" })
     }.isSuccess
 
-    @Synchronized fun recent(limit: Int = 50): List<VictorTaskerStepAudit> = recentLines().takeLast(limit).mapNotNull(::decode)
+    fun recent(limit: Int = 50): List<VictorTaskerStepAudit> = synchronized(FILE_LOCK) { recentLines().takeLast(limit).mapNotNull(::decode) }
 
     private fun recentLines(): List<String> {
         val file = File(directory, FILE_NAME)
@@ -144,6 +149,8 @@ class FileAuditSink(private val directory: File, private val maxEntries: Int = 5
 }
 
 private val UTF8 = Charsets.UTF_8.name()
+
+private val FILE_LOCK = Any()
 
 private fun writeAtomically(directory: File, name: String, text: String) {
     check(directory.isDirectory || directory.mkdirs()) { "Cannot create automation directory" }

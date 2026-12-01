@@ -4,6 +4,7 @@ import ai.droidcommand.fleet.worker.BrokerStatus
 import ai.droidcommand.fleet.worker.CapabilityProbe
 import ai.droidcommand.fleet.worker.CapabilityReport
 import ai.droidcommand.fleet.worker.LiveCapabilities
+import ai.droidcommand.fleet.worker.OperationState
 import ai.droidcommand.fleet.worker.ShellBrokerClient
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,8 @@ class AndroidCapabilityProbe(
     private val context: Context,
     private val workerEnabled: () -> Boolean,
     private val shellBroker: ShellBrokerClient? = null,
+    /** Phone-local operations (e.g. the owner-offered VictorTasker workflow route). Only read while the worker is on. */
+    private val localOperations: () -> Map<String, OperationState> = { emptyMap() },
 ) : CapabilityProbe {
     override fun probe(): CapabilityReport {
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -52,6 +55,7 @@ class AndroidCapabilityProbe(
         } else {
             emptyMap()
         }
-        return FleetCapabilities.report(enabled, percent, charging, thermal, free, live)
+        val local = if (enabled) runCatching { localOperations() }.getOrDefault(emptyMap()) - live.keys else emptyMap()
+        return FleetCapabilities.report(enabled, percent, charging, thermal, free, live + local)
     }
 }
