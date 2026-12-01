@@ -6,8 +6,11 @@ import ai.droidcommand.app.automation.AutomationKey
 import ai.droidcommand.app.automation.AutomationKeyRegistry
 import ai.droidcommand.app.automation.AutomationRunResult
 import ai.droidcommand.app.automation.AutomationRunner
+import ai.droidcommand.app.automation.FileAuditSink
+import ai.droidcommand.app.automation.FileRunLedger
 import ai.droidcommand.app.automation.VictorTaskerReviewQueue
 import ai.droidcommand.app.automation.VictorTaskerReviewSchedule
+import ai.droidcommand.app.automation.VictorTaskerStepOptions
 import ai.droidcommand.app.automation.VictorTaskerTaskerSettings
 import ai.droidcommand.app.automation.VictorTaskerWorkflow
 import ai.droidcommand.app.automation.VictorTaskerWorkflowCodec
@@ -33,6 +36,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 data class AutomationUiState(
@@ -72,7 +76,14 @@ class AutomationViewModel @Inject constructor(
     private val registry = AutomationKeyRegistry(File(context.filesDir, "automation"))
     private val keyRunner = AutomationRunner(toolRunner) { advanced.shellAllowlist() }
     private val workflowRegistry = VictorTaskerWorkflowRegistry(File(context.filesDir, "automation"))
-    private val workflowRunner = VictorTaskerWorkflowRunner(keyRunner)
+
+    // Idempotency ledger and per-step audit trail live next to the workflows in app-private storage.
+    private val workflowRunner = VictorTaskerWorkflowRunner(
+        keyRunner,
+        FileRunLedger(File(context.filesDir, "automation")),
+        FileAuditSink(File(context.filesDir, "automation")),
+    )
+    private val cancelRequested = AtomicBoolean(false)
 
     // Saves take turns, so two quick edits cannot each write over the other's list.
     private val storage = Mutex()
@@ -203,28 +214,44 @@ class AutomationViewModel @Inject constructor(
     }
 
     /** A workflow references existing keys; deleting a key safely invalidates its dependent workflows. */
-    fun addWorkflow(label: String, stepIds: List<String>) {
+    fun addWorkflow(
+        label: String,
+        stepIds: List<String>,
+        stepOptions: List<VictorTaskerStepOptions> = emptyList(),
+        totalTimeoutSeconds: Int = VictorTaskerStepOptions.DEFAULT_TOTAL_TIMEOUT_SECONDS,
+    ) {
         val cleanLabel = label.trim()
-        val workflow = VictorTaskerWorkflow(UUID.randomUUID().toString(), cleanLabel, stepIds.toList())
-        if (!VictorTaskerWorkflowCodec.valid(workflow)) {
+        val draft = VictorTaskerWorkflow(UUID.randomUUID().toString(), cleanLabel, stepIds.toList(), stepOptions.toList(), totalTimeoutSeconds).normalized()
+        if (!VictorTaskerWorkflowCodec.valid(VictorTaskerWorkflow(draft.id, cleanLabel, stepIds.toList()))) {
             return refuse("Enter a workflow name and 1–32 steps.")
         }
-        if (stepIds.any { id -> mutableState.value.keys.none { it.id == id } }) {
-            return refuse("At least one selected automation key is no longer available.")
-        }
+        VictorTaskerWorkflowEditing.problem(draft, mutableState.value.keys)?.let { return refuse("Not saved: $it.") }
         viewModelScope.launch(Dispatchers.IO) {
-            storage.withLock { persistWorkflows(mutableState.value.workflows + workflow, "Saved workflow '" + cleanLabel + "'.") }
+            storage.withLock { persistWorkflows(mutableState.value.workflows + draft, "Saved workflow '" + cleanLabel + "'.") }
         }
     }
 
     /** Saves an edited label and step order for an existing workflow. Its id, reminder and pending reviews are kept. */
-    fun updateWorkflow(id: String, label: String, stepIds: List<String>) {
+    fun updateWorkflow(
+        id: String,
+        label: String,
+        stepIds: List<String>,
+        stepOptions: List<VictorTaskerStepOptions> = emptyList(),
+        totalTimeoutSeconds: Int? = null,
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             storage.withLock {
                 val current = mutableState.value
-                val next = VictorTaskerWorkflowEditing.update(current.workflows, current.keys, id, label, stepIds)
+                val next = VictorTaskerWorkflowEditing.update(current.workflows, current.keys, id, label, stepIds, stepOptions, totalTimeoutSeconds)
                 if (next == null) {
-                    refuse("Enter a workflow name and 1–32 steps that still exist.")
+                    val existing = current.workflows.firstOrNull { it.id == id }
+                    val reason = existing?.let {
+                        VictorTaskerWorkflowEditing.problem(
+                            VictorTaskerWorkflow(id, label.trim(), stepIds, stepOptions, totalTimeoutSeconds ?: it.totalTimeoutSeconds),
+                            current.keys,
+                        )
+                    } ?: "the workflow no longer exists"
+                    refuse("Not saved: $reason.")
                     return@withLock
                 }
                 persistWorkflows(next, "Saved changes to '" + label.trim() + "'.")
@@ -340,9 +367,10 @@ class AutomationViewModel @Inject constructor(
         val current = mutableState.value
         if (current.running) return
         val workflow = current.workflows.firstOrNull { it.id == id } ?: return
+        cancelRequested.set(false)
         mutableState.update { it.copy(running = true, message = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            val result = runCatching { workflowRunner.run(workflow, current.keys) }
+            val result = runCatching { workflowRunner.run(workflow, current.keys, isCancelled = cancelRequested::get) }
                 .getOrElse { AutomationRunResult(false, it.message ?: "Workflow failed.") }
             mutableState.update {
                 it.copy(
@@ -352,6 +380,16 @@ class AutomationViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /**
+     * Stops the running workflow before its next step. If an approval dialog is open, answering it afterwards will not
+     * run the command: the secure executor checks cancellation after approval and before the tool executes.
+     */
+    fun cancelRun() {
+        if (!mutableState.value.running) return
+        cancelRequested.set(true)
+        mutableState.update { it.copy(message = "Cancelling… nothing further will run.") }
     }
 
     private fun persistWorkflows(workflows: List<VictorTaskerWorkflow>, message: String) {
@@ -375,9 +413,10 @@ class AutomationViewModel @Inject constructor(
         val current = mutableState.value
         if (current.running) return
         val key = current.keys.firstOrNull { it.id == id } ?: return
+        cancelRequested.set(false)
         mutableState.update { it.copy(running = true, message = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            val result = runCatching { keyRunner.run(key) }
+            val result = runCatching { keyRunner.run(key, cancelRequested::get) }
                 .getOrElse { AutomationRunResult(false, it.message ?: "The key could not run.") }
             mutableState.update {
                 it.copy(
