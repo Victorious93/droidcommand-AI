@@ -1,0 +1,54 @@
+# Victorious Framework — communications remaining work
+
+Updated 2026-11-30. Maintainer: Victorious. This is a cross-repository handoff, not a claim of release readiness. Read [integration report](COMMUNICATIONS_INTEGRATION_REPORT.md) and [companion protocol](COMPANION_COMMS.md) first; inspect current main and open PRs before starting any item.
+
+## Existing baseline
+
+- DroidCommand-AI #369/#371: conversation-specific grants and draft review queue; #376/#383: reviewed media handoff and authorized nested folders.
+- VictorSMS #48 and subsequent MMS work: native owner-reviewed carrier MMS drafts; VictorBots #22/#23: scoped folder navigation and attachment selection. Historical merge reports should be checked against GitHub before relying on them.
+- Current integration report records 196 communications and 93 fleet-messenger tests passing at b0c3a08a; not rerun for this document.
+- Synthetic scheduler tests already covered 20/50/100 conversations with isolated memory and ordering. Real model and device load remain unverified.
+- Existing media handoff accepts one bounded attachment (128 KiB, JPEG/PNG/GIF/AMR/MP3/MP4 audio); no confirmed carrier delivery. Voice messages require an existing audio file.
+
+## Remaining implementation checklist (priority order)
+
+### P0 — generated audio (DroidCommand-AI, VictorSMS, VictorBots)
+- [ ] Inspect existing system/neural TTS and policy routing. Add a bounded synthesis-to-file/bytes path, using supported audio encoding and explicit provider selection; never silently send private text to a cloud service.
+- [ ] Bind generated audio, transcript, conversation, actor and recipient to a review request. Preview/play, decline, regenerate and approve; changes invalidate approval.
+- [ ] Reuse reviewed MMS draft transport; enforce actual format/size validation, expiry, cancellation and cleanup. VictorSMS resolves recipient and SIM and requires owner submission. Never claim delivery from draft creation.
+- [ ] Add tests for revocation during synthesis, invalid audio, oversize, provider failure, changed recipient, duplicate request and rejected approval.
+
+### P0 — durable recovery and scoped media (DroidCommand-AI, VictorBots, File-Manager)
+- [ ] Inspect existing receipt/outbox persistence; close restart gaps in attachment requests and reconcile uncertain acknowledgements without duplicate sends.
+- [ ] Complete File-Manager external-node integration with owner-picked SAF references, exact conversation/bot scopes, metadata-only navigation, preview and revocation. Do not widen Android storage permissions or expose raw paths.
+- [ ] Verify grant expiry/release, shared URI ownership, nested-folder containment, recipient changes and process death. Avoid releasing grants owned by unrelated features.
+- [ ] Keep attachment payloads private; no public hosting workaround.
+
+### P1 — reliable conversation management
+- [ ] Connect live incoming events to the existing draft scheduler where not already wired; bounded queues, debounce, per-conversation ordering, isolated context, cancellation, backpressure and emergency stop.
+- [ ] Verify persistent deduplication, restart recovery, rate limits, audit records and uncertain outcomes. No automatic outbound sending.
+- [ ] Run real-model load tests for at least 20 concurrent conversations; measure latency, memory, battery and fairness; retain synthetic 20/50/100 regression coverage.
+
+### P1 — supported providers and unified inbox (VictorSMS)
+- [ ] Audit native SMS/MMS, email and supported provider capabilities; implement missing official integrations with account-specific permissions, secure credentials and review.
+- [ ] Add import/handoff workflow for unsupported services. TextNow live automation is not supported without an authorized API; obtain a redacted export for parser testing.
+- [ ] Review provider-specific size limits, multi-SIM behavior, delivery status and retry rules; never bypass provider controls.
+
+### P1 — VictorLinux coordination
+- [ ] Inspect VictorLinux separately; integrate paired node discovery, conversation/draft queue status, policy-aware local/PC inference and optional TTS.
+- [ ] Provide centralized dashboard, per-device capability/permission visibility, cancellation, offline recovery and audit. Owner approval remains enforced at the sending device.
+- [ ] Test disconnection, stale permissions, duplicate requests and cross-device isolation.
+
+### P2 — additional gaps to audit against current code
+- [ ] Semantic archive retrieval, follow-up reminders, important-message flags, at-rest protection, style profile preview/backup, per-bot model/voice selection, scheduling and translation.
+- [ ] Calls and media understanding: document platform limitations; do not claim interactive cellular AI calling without a supported audio route.
+- [ ] Update manuals, screenshots and fleet guide after verified implementation.
+
+## Release gates
+- [ ] Pair real Android devices and exercise discovery, grants, folder selection, preview, draft approval/decline, emergency stop and revocation.
+- [ ] Test actual carrier MMS with a consenting test recipient, default SMS role, multi-SIM and failure/recovery; distinguish draft receipt from delivery.
+- [ ] Test real models and VictorLinux connectivity; record device/OS/build, test commands, logs and limitations.
+- [ ] Build and verify APKs, signing and checksums; record exact tested commits.
+
+## Contributor rules
+Central DroidCommand-AI policy, individually revocable grants, explicit outbound review, fail-closed authorization, audit-before-act, no unattended sending, no unofficial provider bypasses. Preserve existing functionality. Inspect actual code and repository instructions, avoid duplicate PRs, use feature branches and regression tests. Merge only exact mergeable heads with applicable CI green and documented release-only skips. Never force push or bypass checks. Update this checklist with PR links and evidence; distinguish implemented, built, synthetic-tested and physical-device-verified. Do not mark the overall project complete until all required gates pass.
