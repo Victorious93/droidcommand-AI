@@ -2,6 +2,9 @@ package ai.droidcommand.app.ui.automation
 
 import ai.droidcommand.app.automation.AutomationAction
 import ai.droidcommand.app.automation.AutomationKey
+import ai.droidcommand.app.automation.VictorTaskerCondition
+import ai.droidcommand.app.automation.VictorTaskerRoute
+import ai.droidcommand.app.automation.VictorTaskerStepOptions
 import ai.droidcommand.app.automation.VictorTaskerWorkflowEditing
 import ai.droidcommand.app.ui.components.DroidCard
 import ai.droidcommand.app.ui.components.ScreenTitle
@@ -154,9 +157,11 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
                                 keys = state.keys,
                                 initialLabel = workflow.label,
                                 initialSteps = workflow.stepIds,
+                                initialOptions = workflow.alignedOptions(),
+                                initialTotalSeconds = workflow.totalTimeoutSeconds,
                                 saveText = "Save changes",
-                                onSave = { label, steps ->
-                                    viewModel.updateWorkflow(workflow.id, label, steps)
+                                onSave = { label, steps, options, total ->
+                                    viewModel.updateWorkflow(workflow.id, label, steps, options, total)
                                     editingId = null
                                 },
                                 onCancel = { editingId = null },
@@ -166,7 +171,8 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
                             Text(
                                 workflow.stepIds.mapIndexed { index, id ->
                                     (index + 1).toString() + ". " +
-                                        (state.keys.firstOrNull { it.id == id }?.label ?: "Missing key")
+                                        (state.keys.firstOrNull { it.id == id }?.label ?: "Missing key") +
+                                        optionSummary(workflow.optionsFor(index))
                                 }.joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -260,6 +266,7 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (state.running) {
                         Text("Waiting for your approval, then for the run to finish.", style = MaterialTheme.typography.bodySmall)
+                        DroidSecondaryButton(onClick = viewModel::cancelRun) { Text("Cancel run") }
                     } else {
                         state.lastRun?.let { run ->
                             Text(state.lastRunLabel.orEmpty(), style = MaterialTheme.typography.titleSmall)
@@ -315,13 +322,15 @@ fun AutomationScreen(viewModel: AutomationViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun NewWorkflowCard(keys: List<AutomationKey>, onSave: (String, List<String>) -> Unit) {
+private fun NewWorkflowCard(keys: List<AutomationKey>, onSave: (String, List<String>, List<VictorTaskerStepOptions>, Int) -> Unit) {
     DroidCard {
         WorkflowEditor(
             title = "New workflow",
             keys = keys,
             initialLabel = "",
             initialSteps = emptyList(),
+            initialOptions = emptyList(),
+            initialTotalSeconds = VictorTaskerStepOptions.DEFAULT_TOTAL_TIMEOUT_SECONDS,
             saveText = "Save workflow",
             onSave = onSave,
             onCancel = null,
@@ -329,19 +338,27 @@ private fun NewWorkflowCard(keys: List<AutomationKey>, onSave: (String, List<Str
     }
 }
 
-/** Name plus ordered steps. Steps can be added, moved up or down, and removed before saving. */
+/**
+ * Name plus ordered steps. Steps can be added, moved up or down, and removed before saving. Each step has optional
+ * controls: when it runs, how many tries, its time limit, and where to go after it works or fails (forward only).
+ */
 @Composable
 private fun WorkflowEditor(
     title: String,
     keys: List<AutomationKey>,
     initialLabel: String,
     initialSteps: List<String>,
+    initialOptions: List<VictorTaskerStepOptions>,
+    initialTotalSeconds: Int,
     saveText: String,
-    onSave: (String, List<String>) -> Unit,
+    onSave: (String, List<String>, List<VictorTaskerStepOptions>, Int) -> Unit,
     onCancel: (() -> Unit)?,
 ) {
     var label by rememberSaveable(title, initialLabel) { mutableStateOf(initialLabel) }
     var steps by rememberSaveable(title, initialLabel) { mutableStateOf(initialSteps) }
+    var options by rememberSaveable(title, initialLabel) { mutableStateOf(initialOptions.ifEmpty { initialSteps.map { VictorTaskerStepOptions() } }) }
+    var totalSeconds by rememberSaveable(title, initialLabel) { mutableStateOf(initialTotalSeconds) }
+    var expanded by rememberSaveable(title, initialLabel) { mutableStateOf(-1) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
@@ -351,7 +368,13 @@ private fun WorkflowEditor(
         Text("Tap keys in the order they should run (maximum 32).", style = MaterialTheme.typography.bodySmall)
         keys.forEach { key ->
             DroidSecondaryButton(
-                onClick = { steps = VictorTaskerWorkflowEditing.addStep(steps, key.id) },
+                onClick = {
+                    val next = VictorTaskerWorkflowEditing.addStep(steps, key.id)
+                    if (next.size > steps.size) {
+                        steps = next
+                        options = options + VictorTaskerStepOptions()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Add step: " + key.label) }
         }
@@ -359,31 +382,69 @@ private fun WorkflowEditor(
             Text("No steps selected", style = MaterialTheme.typography.bodySmall)
         }
         steps.forEachIndexed { index, id ->
+            val key = keys.firstOrNull { it.id == id }
+            val stepOptions = options.getOrElse(index) { VictorTaskerStepOptions() }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    (index + 1).toString() + ". " + (keys.firstOrNull { it.id == id }?.label ?: "Missing key"),
+                    (index + 1).toString() + ". " + (key?.label ?: "Missing key") + optionSummary(stepOptions),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                DroidTextButton(onClick = { steps = VictorTaskerWorkflowEditing.moveStep(steps, index, index - 1) }, enabled = index > 0) {
-                    Text("Up")
-                }
                 DroidTextButton(
-                    onClick = { steps = VictorTaskerWorkflowEditing.moveStep(steps, index, index + 1) },
+                    onClick = {
+                        val moved = VictorTaskerWorkflowEditing.moveStep(steps, options, index, index - 1)
+                        steps = moved.first
+                        options = moved.second
+                    },
+                    enabled = index > 0,
+                ) { Text("Up") }
+                DroidTextButton(
+                    onClick = {
+                        val moved = VictorTaskerWorkflowEditing.moveStep(steps, options, index, index + 1)
+                        steps = moved.first
+                        options = moved.second
+                    },
                     enabled = index < steps.lastIndex,
                 ) { Text("Down") }
-                DroidTextButton(onClick = { steps = VictorTaskerWorkflowEditing.removeStep(steps, index) }) { Text("Remove") }
+                DroidTextButton(onClick = {
+                    steps = VictorTaskerWorkflowEditing.removeStep(steps, index)
+                    options = options.filterIndexed { i, _ -> i != index }
+                    expanded = -1
+                }) { Text("Remove") }
+            }
+            DroidTextButton(onClick = { expanded = if (expanded == index) -1 else index }) {
+                Text(if (expanded == index) "Hide step ${index + 1} options" else "Step ${index + 1} options")
+            }
+            if (expanded == index) {
+                StepOptionsEditor(
+                    index = index,
+                    stepCount = steps.size,
+                    isAi = key?.action is AutomationAction.Ai,
+                    options = stepOptions,
+                    onChange = { changed -> options = options.mapIndexed { i, o -> if (i == index) changed else o } },
+                )
+            }
+        }
+        if (steps.isNotEmpty()) {
+            Text("Whole workflow time limit", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(300 to "5 min", 900 to "15 min", 1800 to "30 min", 3600 to "60 min").forEach { (seconds, text) ->
+                    FilterChip(selected = totalSeconds == seconds, onClick = { totalSeconds = seconds }, label = { Text(text) })
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DroidPrimaryButton(
                 onClick = {
-                    onSave(label, steps)
+                    onSave(label, steps, options, totalSeconds)
                     if (onCancel == null) {
                         label = ""
                         steps = emptyList()
+                        options = emptyList()
+                        totalSeconds = VictorTaskerStepOptions.DEFAULT_TOTAL_TIMEOUT_SECONDS
+                        expanded = -1
                     }
                 },
                 enabled = label.isNotBlank() && steps.isNotEmpty(),
@@ -391,6 +452,138 @@ private fun WorkflowEditor(
             onCancel?.let { cancel -> DroidSecondaryButton(onClick = cancel) { Text("Cancel") } }
         }
     }
+}
+
+@Composable
+private fun StepOptionsEditor(
+    index: Int,
+    stepCount: Int,
+    isAi: Boolean,
+    options: VictorTaskerStepOptions,
+    onChange: (VictorTaskerStepOptions) -> Unit,
+) {
+    var containsText by rememberSaveable(index) {
+        mutableStateOf((options.condition as? VictorTaskerCondition.PreviousOutputContains)?.text.orEmpty())
+    }
+    var jumpText by rememberSaveable(index) {
+        mutableStateOf((options.onFailure as? VictorTaskerRoute.GoTo)?.let { (it.stepIndex + 1).toString() }.orEmpty())
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 12.dp)) {
+        if (index > 0) {
+            Text("Run this step", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = options.condition == VictorTaskerCondition.Always,
+                    onClick = { onChange(options.copy(condition = VictorTaskerCondition.Always)) },
+                    label = { Text("Always") },
+                )
+                FilterChip(
+                    selected = options.condition == VictorTaskerCondition.PreviousSucceeded,
+                    onClick = { onChange(options.copy(condition = VictorTaskerCondition.PreviousSucceeded)) },
+                    label = { Text("If previous worked") },
+                )
+                FilterChip(
+                    selected = options.condition == VictorTaskerCondition.PreviousFailed,
+                    onClick = { onChange(options.copy(condition = VictorTaskerCondition.PreviousFailed)) },
+                    label = { Text("If previous failed") },
+                )
+            }
+            OutlinedTextField(
+                value = containsText,
+                onValueChange = {
+                    containsText = it.take(VictorTaskerStepOptions.MAX_CONDITION_TEXT_CHARS)
+                    val condition = if (containsText.isBlank()) VictorTaskerCondition.Always else VictorTaskerCondition.PreviousOutputContains(containsText)
+                    onChange(options.copy(condition = condition))
+                },
+                label = { Text("Or: only if previous output contains") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Text(if (isAi) "Tries: AI steps run once" else "Tries (each try asks for approval)", style = MaterialTheme.typography.bodySmall)
+        if (!isAi) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (1..VictorTaskerStepOptions.MAX_ATTEMPTS).forEach { tries ->
+                    FilterChip(selected = options.maxAttempts == tries, onClick = { onChange(options.copy(maxAttempts = tries)) }, label = { Text(tries.toString()) })
+                }
+            }
+        }
+        Text("Step time limit (includes waiting for approval)", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(30 to "30 s", 120 to "2 min", 300 to "5 min", 900 to "15 min").forEach { (seconds, text) ->
+                FilterChip(selected = options.timeoutSeconds == seconds, onClick = { onChange(options.copy(timeoutSeconds = seconds)) }, label = { Text(text) })
+            }
+        }
+        Text("If it works", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                selected = options.onSuccess == VictorTaskerRoute.Next,
+                onClick = { onChange(options.copy(onSuccess = VictorTaskerRoute.Next)) },
+                label = { Text("Next step") },
+            )
+            FilterChip(
+                selected = options.onSuccess == VictorTaskerRoute.Stop,
+                onClick = { onChange(options.copy(onSuccess = VictorTaskerRoute.Stop)) },
+                label = { Text("End workflow") },
+            )
+        }
+        Text("If it fails", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                selected = options.onFailure == VictorTaskerRoute.Stop,
+                onClick = {
+                    jumpText = ""
+                    onChange(options.copy(onFailure = VictorTaskerRoute.Stop))
+                },
+                label = { Text("Stop") },
+            )
+            FilterChip(
+                selected = options.onFailure == VictorTaskerRoute.Next,
+                onClick = {
+                    jumpText = ""
+                    onChange(options.copy(onFailure = VictorTaskerRoute.Next))
+                },
+                label = { Text("Continue") },
+            )
+        }
+        if (index < stepCount - 1) {
+            OutlinedTextField(
+                value = jumpText,
+                onValueChange = { raw ->
+                    jumpText = raw.filter { it.isDigit() }.take(2)
+                    val target = jumpText.toIntOrNull()
+                    if (target != null && target - 1 > index && target <= stepCount) {
+                        onChange(options.copy(onFailure = VictorTaskerRoute.GoTo(target - 1)))
+                    }
+                },
+                label = { Text("Or jump to a later step number (${index + 2}–$stepCount)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** Short words after a step name when it has non-default controls. */
+private fun optionSummary(options: VictorTaskerStepOptions): String {
+    if (options.isDefault) return ""
+    val parts = buildList {
+        when (val c = options.condition) {
+            VictorTaskerCondition.Always -> Unit
+            VictorTaskerCondition.PreviousSucceeded -> add("if previous worked")
+            VictorTaskerCondition.PreviousFailed -> add("if previous failed")
+            is VictorTaskerCondition.PreviousOutputContains -> add("if output has \"" + c.text + "\"")
+        }
+        if (options.maxAttempts > 1) add(options.maxAttempts.toString() + " tries")
+        if (options.timeoutSeconds != VictorTaskerStepOptions.DEFAULT_STEP_TIMEOUT_SECONDS) add(options.timeoutSeconds.toString() + "s limit")
+        if (options.onSuccess == VictorTaskerRoute.Stop) add("ends if it works")
+        when (val f = options.onFailure) {
+            VictorTaskerRoute.Next -> add("continues if it fails")
+            is VictorTaskerRoute.GoTo -> add("on fail go to " + (f.stepIndex + 1))
+            VictorTaskerRoute.Stop -> Unit
+        }
+    }
+    return if (parts.isEmpty()) "" else " (" + parts.joinToString(", ") + ")"
 }
 
 /**

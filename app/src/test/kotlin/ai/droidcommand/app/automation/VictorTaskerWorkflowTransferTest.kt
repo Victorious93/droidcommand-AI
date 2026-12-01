@@ -38,7 +38,7 @@ class VictorTaskerWorkflowTransferTest {
         assertFalse(json.contains("\"k1\""))
         assertFalse(json.contains("api_key"))
         assertFalse(json.contains("interval"))
-        assertTrue(json.contains("\"version\": 1"))
+        assertTrue(json.contains("\"version\": 2"))
     }
 
     @Test fun exportRefusesSecretsAndDeletedKeys() {
@@ -60,7 +60,7 @@ class VictorTaskerWorkflowTransferTest {
 
     @Test fun rejectsWrongFormatOrVersion() {
         rejected("""{"format":"other","version":1,"workflows":[{"label":"A","steps":[$okStep]}]}""")
-        rejected(doc("""{"label":"A","steps":[$okStep]}""", version = "2"))
+        rejected(doc("""{"label":"A","steps":[$okStep]}""", version = "3"))
         rejected(doc("""{"label":"A","steps":[$okStep]}""", version = "0"))
         rejected(doc("""{"label":"A","steps":[$okStep]}""", version = "\"1\""))
         rejected(doc("""{"label":"A","steps":[$okStep]}""", version = "1.5"))
