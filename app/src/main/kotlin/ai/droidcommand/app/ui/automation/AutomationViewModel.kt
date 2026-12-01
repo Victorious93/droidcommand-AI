@@ -8,6 +8,7 @@ import ai.droidcommand.app.automation.AutomationRunResult
 import ai.droidcommand.app.automation.AutomationRunner
 import ai.droidcommand.app.automation.FileAuditSink
 import ai.droidcommand.app.automation.FileRunLedger
+import ai.droidcommand.app.automation.VictorTaskerFleetSettings
 import ai.droidcommand.app.automation.VictorTaskerReviewQueue
 import ai.droidcommand.app.automation.VictorTaskerReviewSchedule
 import ai.droidcommand.app.automation.VictorTaskerStepOptions
@@ -57,6 +58,9 @@ data class AutomationUiState(
     val exportText: String? = null,
     /** A checked import waiting for the owner to confirm. Nothing is saved until they do. */
     val importReview: ImportReview? = null,
+    /** VictorLinux may request offered workflows (off by default). Every run and step is still approved on the phone. */
+    val victorLinuxRequestsEnabled: Boolean = false,
+    val offeredToVictorLinux: Set<String> = emptySet(),
 )
 
 /** A parsed, valid import file and what saving it would do. */
@@ -94,6 +98,8 @@ class AutomationViewModel @Inject constructor(
             taskerRequestsEnabled = VictorTaskerTaskerSettings.isEnabled(appContext),
             pendingTaskerWorkflowId = VictorTaskerTaskerSettings.pendingRequest(appContext),
             pendingScheduledReviews = VictorTaskerReviewQueue.pending(appContext),
+            victorLinuxRequestsEnabled = VictorTaskerFleetSettings.load(appContext).enabled,
+            offeredToVictorLinux = VictorTaskerFleetSettings.load(appContext).offeredWorkflowIds,
         ),
     )
     val state: StateFlow<AutomationUiState> = mutableState.asStateFlow()
@@ -177,6 +183,29 @@ class AutomationViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    /** Off by default. Turning it off stops new VictorLinux requests at once; the offered list is kept for next time. */
+    fun setVictorLinuxRequestsEnabled(enabled: Boolean) {
+        VictorTaskerFleetSettings.setEnabled(appContext, enabled)
+        mutableState.update {
+            it.copy(
+                victorLinuxRequestsEnabled = enabled,
+                message = if (enabled) {
+                    "VictorLinux may now request the workflows you offer. You approve every run and every step on this phone."
+                } else {
+                    "VictorLinux workflow requests are off."
+                },
+            )
+        }
+    }
+
+    fun setOfferedToVictorLinux(id: String, offered: Boolean) {
+        if (mutableState.value.workflows.none { it.id == id }) return refuse("Workflow no longer exists.")
+        VictorTaskerFleetSettings.setOffered(appContext, id, offered)
+        mutableState.update {
+            it.copy(offeredToVictorLinux = if (offered) it.offeredToVictorLinux + id else it.offeredToVictorLinux - id)
         }
     }
 
@@ -328,6 +357,8 @@ class AutomationViewModel @Inject constructor(
                     VictorTaskerReviewQueue.dismiss(appContext, id)
                     if (VictorTaskerTaskerSettings.pendingRequest(appContext) == id) VictorTaskerTaskerSettings.clearPending(appContext)
                 }
+                // Replaced contents were never offered by the owner in this form: withdraw them from VictorLinux.
+                VictorTaskerFleetSettings.withdraw(appContext, plan.replacedWorkflowIds)
                 val replaced = plan.replacedWorkflowIds.toSet()
                 val needsAllow = plan.executablesNeedingAllow
                 mutableState.update {
@@ -337,6 +368,7 @@ class AutomationViewModel @Inject constructor(
                         scheduledIntervals = it.scheduledIntervals - replaced,
                         pendingScheduledReviews = it.pendingScheduledReviews - replaced,
                         pendingTaskerWorkflowId = it.pendingTaskerWorkflowId?.takeUnless { id -> id in replaced },
+                        offeredToVictorLinux = it.offeredToVictorLinux - replaced,
                         importReview = null,
                         message = "Imported " + plan.addedWorkflowIds.size + " new and replaced " + plan.replacedWorkflowIds.size +
                             " workflow(s). Nothing was run." +
@@ -352,6 +384,8 @@ class AutomationViewModel @Inject constructor(
             storage.withLock {
                 runCatching { VictorTaskerReviewSchedule.set(appContext, id, null) }
                 VictorTaskerReviewQueue.dismiss(appContext, id)
+                VictorTaskerFleetSettings.withdraw(appContext, listOf(id))
+                mutableState.update { it.copy(offeredToVictorLinux = it.offeredToVictorLinux - id) }
                 persistWorkflows(mutableState.value.workflows.filterNot { it.id == id }, "Removed workflow.")
                 mutableState.update { current ->
                     current.copy(
