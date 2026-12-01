@@ -70,11 +70,11 @@ object VictorTaskerWorkflowImport {
             val conflictIndex = workflows.indexOfFirst { normalized(it.label) == normalized(spec.label) && it.id !in added && it.id !in replaced }
             if (conflictIndex >= 0 && replaceExisting) {
                 val target = workflows[conflictIndex]
-                workflows[conflictIndex] = VictorTaskerWorkflow(target.id, spec.label, stepIds)
+                workflows[conflictIndex] = VictorTaskerWorkflow(target.id, spec.label, stepIds, spec.stepOptions, spec.totalTimeoutSeconds)
                 replaced += target.id
             } else {
                 val label = if (conflictIndex >= 0) copyLabel(spec.label) else spec.label
-                val workflow = VictorTaskerWorkflow(newId(), label, stepIds)
+                val workflow = VictorTaskerWorkflow(newId(), label, stepIds, spec.stepOptions, spec.totalTimeoutSeconds)
                 workflows += workflow
                 added += workflow.id
             }
