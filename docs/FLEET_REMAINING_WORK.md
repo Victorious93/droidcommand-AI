@@ -20,6 +20,8 @@
 
 ### P0 — Finish end-to-end validation on a **real Android phone** (VERIFY; blocker for “done”)
 
+**Run sheet:** [FLEET_PHONE_TEST_CHECKLIST.md](FLEET_PHONE_TEST_CHECKLIST.md) turns this section into numbered steps with a PASS / FAIL / BLOCKED table and a safe-log guide. Checklist written (docs only); **no hardware result yet**.
+
 - [ ] Record the exact VictorLinux commit/build, DroidCommand APK version + SHA-256, VictorSuite APK version + SHA-256, Android API level, device model, signing key/fingerprint and connection type (LAN/VPN).
 - [ ] Verify VictorSuite → **Remote shell access** owner switch, **DroidCommand caller certificate pin**, and distinct **Terminal / One-shot** grants; verify the app displays permission-needed on wrong/missing scopes, and that root remains separately disabled unless intentionally granted.
 - [ ] Pair DroidCommand's worker to a locally running VictorLinux coordinator; compare the complete TLS fingerprint before confirming. Enable the worker explicitly and run `victor-fleet doctor --device DEVICE_ID`.
