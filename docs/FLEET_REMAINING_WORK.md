@@ -63,7 +63,7 @@
 - [x] Workflow edit/reorder and import/export with strict schema/version validation and safe secret handling. **IMPLEMENTED / CI-TESTED** (JVM unit tests; not hardware-verified). See [VICTORTASKER.md](VICTORTASKER.md#edit-reorder-import-and-export).
 - [x] Conditions, branches and bounded retries; enforce cancellation, timeouts, idempotency and audit records across every step. **IMPLEMENTED / CI-TESTED** (JVM unit tests; not hardware-verified). See [VICTORTASKER.md](VICTORTASKER.md#conditions-branches-retries-time-limits-and-audit).
 - [ ] Decide/implement **separately scoped, owner-allowlisted unattended** operations *if required*; keep shell, root, SMS and external plug-in broadcasts behind stronger approval requirements. Avoid unrestricted string-command triggers.
-- [ ] Integrate optional VictorLinux workflow dispatch, capability constraints and coordinator result hand-off; clarify which side owns scheduling (VictorLinux for fleet jobs, Android WorkManager for local review reminders).
+- [x] Integrate optional VictorLinux workflow dispatch, capability constraints and coordinator result hand-off; clarify which side owns scheduling (VictorLinux for fleet jobs, Android WorkManager for local review reminders). **IMPLEMENTED / CI-TESTED** on the phone side (JVM unit tests; not hardware-verified). Off by default; the owner approves every run and every step. The VictorLinux coordinator side is still to build. See [VICTORTASKER.md](VICTORTASKER.md#victorlinux-workflow-requests-optional-off-by-default).
 - [ ] Test official Tasker behavior, WorkManager under Doze/battery saver, notification-denied fallback, reboot, version upgrades and cancellation on real phones.
 
 ### P2 — VictorLinux coordinator and UX (IMPROVE / VERIFY)

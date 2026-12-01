@@ -1,9 +1,21 @@
 package ai.droidcommand.app.fleetworker
 
 import ai.droidcommand.activity.ActivityLog
+import ai.droidcommand.agent.ToolRunner
+import ai.droidcommand.app.automation.AutomationKeyRegistry
+import ai.droidcommand.app.automation.AutomationOnlyToolRunner
+import ai.droidcommand.app.automation.AutomationRunner
+import ai.droidcommand.app.automation.FileAuditSink
+import ai.droidcommand.app.automation.FileRunLedger
+import ai.droidcommand.app.automation.VictorTaskerFleetDispatch
+import ai.droidcommand.app.automation.VictorTaskerFleetSettings
+import ai.droidcommand.app.automation.VictorTaskerWorkflowRegistry
+import ai.droidcommand.app.automation.VictorTaskerWorkflowRunner
 import ai.droidcommand.app.fleet.VictorSuiteBrokerClient
+import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.victoriousos.VictoriousOsBinderClient
 import ai.droidcommand.config.EncryptedSecretsVault
+import ai.droidcommand.fleet.worker.HashFilesOperation
 import ai.droidcommand.fleet.worker.HttpsFleetTransport
 import ai.droidcommand.fleet.worker.LiveFeatures
 import ai.droidcommand.fleet.worker.PairingPayload
@@ -18,6 +30,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
@@ -39,17 +52,47 @@ class FleetWorkerController @Inject constructor(
     private val vault: EncryptedSecretsVault,
     private val offers: ComposeBatchOfferPrompt,
     private val victoriousOs: VictoriousOsBinderClient,
+    // Provider: the app's tool runner is only needed when an owner-offered workflow actually runs.
+    private val toolRunner: Provider<ToolRunner>,
+    private val advanced: AdvancedPrefs,
 ) {
     val identity: KeystoreWorkerIdentity by lazy { KeystoreWorkerIdentity() }
     private val stateStore by lazy { VaultWorkerStateStore(vault) }
     private val shellBroker by lazy { VictorSuiteBrokerClient(context) }
+    private val automationDir by lazy { File(context.filesDir, "automation") }
+
+    private fun offeredSettings() = VictorTaskerFleetSettings.load(context)
+    private fun savedWorkflows() = runCatching { VictorTaskerWorkflowRegistry(automationDir).load() }.getOrDefault(emptyList())
+    private fun savedKeys() = runCatching { AutomationKeyRegistry(automationDir).load() }.getOrDefault(emptyList())
+
+    /**
+     * Optional VictorLinux → VictorTasker route. Off until the owner turns it on and offers a workflow. Steps run through
+     * the app's secure executor restricted to the automation-key tools, with the executable allowlist and per-step approval.
+     */
+    private val workflowOperation by lazy {
+        VictorTaskerWorkflowOperation(
+            settings = ::offeredSettings,
+            workflows = ::savedWorkflows,
+            keys = ::savedKeys,
+            runner = {
+                VictorTaskerWorkflowRunner(
+                    AutomationRunner(AutomationOnlyToolRunner(toolRunner.get())) { advanced.shellAllowlist() },
+                    FileRunLedger(automationDir),
+                    FileAuditSink(automationDir),
+                )
+            },
+            ownerApproval = appPrompt,
+        )
+    }
 
     private val engine: FleetWorkerEngine by lazy {
         FleetWorkerEngine(
             settings = settings,
             store = stateStore,
             identity = identity,
-            probe = AndroidCapabilityProbe(context, { settings.workerEnabled.value }, shellBroker),
+            probe = AndroidCapabilityProbe(context, { settings.workerEnabled.value }, shellBroker) {
+                mapOf(VictorTaskerFleetDispatch.OP to VictorTaskerFleetDispatch.operationState(offeredSettings(), savedWorkflows(), savedKeys()))
+            },
             transportFor = { url, spki -> HttpsFleetTransport(url, spki) },
             appPrompt = appPrompt,
             policy = policy,
@@ -59,6 +102,7 @@ class FleetWorkerController @Inject constructor(
             workRoot = File(context.filesDir, "fleet-worker"),
             deviceName = Build.MODEL?.take(60) ?: "Android phone",
             appVersion = "droidcommand-${versionName()}".take(60),
+            operations = listOf(HashFilesOperation(), workflowOperation),
             liveFactory = { send, relay ->
                 LiveFeatures(
                     deviceId = { stateStore.load().deviceId },
