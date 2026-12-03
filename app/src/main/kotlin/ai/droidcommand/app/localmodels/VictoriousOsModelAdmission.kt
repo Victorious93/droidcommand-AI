@@ -58,9 +58,13 @@ internal class VictoriousOsModelAdmission(
     }
 
     override fun onLoaded(modelId: String, residentBytes: Long, loadMs: Long) {
-        // The native engine does not currently measure true peak RSS.
-        // Send peak=0 (unknown), rather than mislabel weights as measured peak.
-        gate.onLoaded(modelId, 0L, residentBytes, loadMs)
+        onLoadedMeasured(modelId, residentBytes, loadMs, null)
+    }
+
+    override fun onLoadedMeasured(modelId: String, residentBytes: Long, loadMs: Long, peakBytes: Long?) {
+        // peakBytes is the measured peak resident memory of this process during the load. The governor
+        // protocol uses 0 for "unknown", so an unmeasured load is reported as 0, never as a made-up number.
+        gate.onLoaded(modelId, peakBytes?.takeIf { it > 0L } ?: 0L, residentBytes, loadMs)
     }
 
     override fun onLoadFailed(modelId: String, outcome: String, detail: String) {
