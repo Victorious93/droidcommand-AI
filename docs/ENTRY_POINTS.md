@@ -9,7 +9,7 @@ Contract (COMPANION_ASSIST v1):
 
 - Exported Activity, `DEFAULT` category, `startActivityForResult`.
 - Request extra `ai.droidcommand.extra.REQUEST_JSON`: `v`, `task`
-  (`assist` or `pair`), `prompt` (max 60 000 chars; required for
+  (`assist`, `pair` or `models`), `prompt` (max 60 000 chars; required for
   `assist`), optional `context`, `instruction`, `capability`,
   `destructive`, `pairing` (see `docs/PASSWORD_PAIRING.md`).
 - Result extra `ai.droidcommand.extra.RESULT_JSON` with `RESULT_OK`:
@@ -23,6 +23,37 @@ Contract (COMPANION_ASSIST v1):
   tap). It does not execute a destructive action.
 - External control stays OFF by default. This path does not turn on
   outbound fleet command.
+
+### Models contract (still v1, all additions optional)
+
+Same transport as above: action `ai.droidcommand.action.COMPANION_ASSIST`,
+request extra `ai.droidcommand.extra.REQUEST_JSON`, result extra
+`ai.droidcommand.extra.RESULT_JSON`. Same caller package + cert gate, same
+Allow/Deny tap, text only, one request per `startActivityForResult`.
+Callers that never use the new parts are unchanged.
+
+1. **List models** — request `{"v":1,"task":"models"}` (no prompt). Reply
+   `{"v":1,"ok":true,"models":[{"id","label","provider"}],"default_id":"..."}`.
+   - Built from what is configured: each imported on-device model, and each
+     cloud provider that has a key stored (one model per provider: the one the
+     owner picked, else the catalog suggestion).
+   - Ids: `local:<importedModelId>` and `<providerId>:<model>`
+     (e.g. `openai:gpt-4o-mini`). Treat ids as opaque; match them exactly.
+   - `provider` is `local` or the provider id. Keys, endpoints and tokens are
+     never included.
+   - `default_id` is the model a request with no `model` would use. It is
+     omitted when that model is not in the list (no key stored) or when the
+     owner's routed inference policy decides.
+2. **Pick a model** — an `assist` request may add `"model":"<id>"`.
+   - Omitted (or JSON null): the existing default path runs, unchanged.
+   - Not in the list (including `""`):
+     `{"v":1,"ok":false,"error":"unknown_model","models_hint":"call task models"}`.
+     There is no fallback to another model.
+   - Under a routed inference policy a named model is refused with
+     `{"v":1,"ok":false,"error":"model_selection_disabled_by_policy"}` so the
+     policy is never bypassed.
+3. **Which model answered** — a successful `assist` reply may include
+   `"model_used":"<id>"` (omitted under a routed policy).
 
 Caller identity is `getCallingPackage()` / `getCallingActivity()`.
 Package **and** signing cert are checked with
