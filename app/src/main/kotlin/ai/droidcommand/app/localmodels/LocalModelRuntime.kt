@@ -13,6 +13,7 @@ import ai.droidcommand.llm.local.ModelInstallResult
 import ai.droidcommand.llm.local.ModelLoadAdmission
 import ai.droidcommand.llm.local.ModelMetadata
 import ai.droidcommand.llm.local.ModelRepository
+import ai.droidcommand.llm.local.ProcStatusMemoryProbe
 import ai.droidcommand.llm.local.ScannedGguf
 import ai.droidcommand.llm.local.android.LlamaCppBackend
 import ai.droidcommand.victoriousos.GovernorGate
@@ -69,7 +70,7 @@ class LocalModelRuntime internal constructor(
     val resources = LocalProviderResources(
         repository,
         memory = memory,
-        pool = LocalProviderPool(repository, memory, admission) { newBackend() },
+        pool = LocalProviderPool(repository, memory, admission, ProcStatusMemoryProbe()) { newBackend() },
         backendFactory = { newBackend() },
     )
 

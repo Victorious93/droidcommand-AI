@@ -15,6 +15,7 @@ class VictoriousOsModelAdmissionTest {
         var admissionJson = """{"decision":"admitted","context_tokens":1024,"requested_context_tokens":2048,"evict":[],"context_reduced":true}"""
         var failures = mutableListOf<String>()
         var loads = 0
+        var lastPeak: Long? = null
         var unloads = 0
 
         override fun contractVersion() = Contract.pack()
@@ -41,7 +42,7 @@ class VictoriousOsModelAdmissionTest {
             loadMs: Long,
             tokensPerSecond: Double,
         ): String {
-            assertEquals(0L, peakBytes)
+            lastPeak = peakBytes
             loads++
             return """{"decision":"recorded"}"""
         }
@@ -76,6 +77,25 @@ class VictoriousOsModelAdmissionTest {
         policy.onUnloaded("gguf-1")
         assertEquals(1, fake.loads)
         assertEquals(1, fake.unloads)
+    }
+
+    @Test
+    fun `measured peak is passed to the governor`() {
+        val fake = FakeRom()
+        admission(fake).onLoadedMeasured("gguf-1", 4096L, 150L, 5_000_000_000L)
+        assertEquals(5_000_000_000L, fake.lastPeak)
+    }
+
+    @Test
+    fun `unmeasured peak is reported as unknown zero never a guess`() {
+        val fake = FakeRom()
+        admission(fake).onLoadedMeasured("gguf-1", 4096L, 150L, null)
+        assertEquals(0L, fake.lastPeak)
+        admission(fake).onLoadedMeasured("gguf-1", 4096L, 150L, -5L)
+        assertEquals(0L, fake.lastPeak)
+        fake.lastPeak = 99L
+        admission(fake).onLoaded("gguf-1", 4096L, 150L)
+        assertEquals(0L, fake.lastPeak)
     }
 
     @Test
