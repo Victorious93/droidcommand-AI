@@ -32,6 +32,15 @@ interface ModelLoadAdmission {
     /** Best-effort accounting: these callbacks must not make an already-loaded model fail. */
     fun onLoaded(modelId: String, residentBytes: Long, loadMs: Long)
 
+    /**
+     * Same as [onLoaded] plus the process's measured peak resident memory in bytes during the load
+     * ([peakBytes] is null when it could not be measured; never a guess). The default keeps
+     * advisors written before this existed working unchanged.
+     */
+    fun onLoadedMeasured(modelId: String, residentBytes: Long, loadMs: Long, peakBytes: Long?) {
+        onLoaded(modelId, residentBytes, loadMs)
+    }
+
     fun onLoadFailed(modelId: String, outcome: String, detail: String)
 
     fun onUnloaded(modelId: String)
