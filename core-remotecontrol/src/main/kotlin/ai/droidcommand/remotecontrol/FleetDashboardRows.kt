@@ -201,7 +201,7 @@ object FleetDashboardRows {
 
 /**
  * Home-dashboard members from [KnownFleet] plus HackerAI (not one of the
- * thirteen room-fleet rows). Roles are everyday words for the UI.
+ * fourteen room-fleet rows). Roles are everyday words for the UI.
  */
 object FleetDashboardCatalog {
     const val HACKERAI_ID = "hackerai"
@@ -218,6 +218,7 @@ object FleetDashboardCatalog {
         "victorspoof",
         "victorious-flash",
         "victorlaunch",
+        "victormindmap",
         "kyc-auditlab",
     )
 
@@ -265,6 +266,7 @@ object FleetDashboardCatalog {
         "victorspoof" -> "Prank caller ID (not privileged)"
         "victorious-flash" -> "Flashing and gadget tools"
         "victorlaunch" -> "Launcher that reads fleet status"
+        "victormindmap" -> "On-device mind maps and outlines"
         else -> "Fleet node"
     }
 

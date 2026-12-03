@@ -74,9 +74,9 @@ object RemoteControlManual {
         to unprivileged use; it does not skip confirmation.
 
         Fleet control
-        Tools → Fleet opens the home list of HackerAI plus thirteen
+        Tools → Fleet opens the home list of HackerAI plus fourteen
         KnownFleet members (including VictorSMS, VictorSpoof, Victorious
-        Flash, and VictorLaunch). Live status from the phone is not
+        Flash, VictorLaunch, and VictorMindMap). Live status from the phone is not
         wired. Pair and manage nodes still opens pairing. None is LIVE.
         Pairing is package + observed cert. EXTERNAL_NODE members never
         get DependencyGuard or a shared signing key.
@@ -98,6 +98,15 @@ object RemoteControlManual {
         Package com.victorious.spoof, EXTERNAL_NODE, novelty/prank
         caller-ID. Isolated from wipe/power-off/lock/flash/bootloader.
         Certs are not pinned yet (fail-open). TODO: pin later.
+
+        VictorMindMap
+        Package com.victorious.mindmap, EXTERNAL_NODE, standalone mind maps
+        and outlines. Works without this controller. Planned action
+        com.victorious.mindmap.action.BRIDGE (peer service ships disabled).
+        Node-id prefix victormindmap-<32 hex>. External control default OFF.
+        v1 defines no remote actions. Debug cert is enforced (committed
+        keystore; VictorMindMap PR #1 merged). Release cert TBD.
+
 
         KYC-AuditLab companion
         Package com.identityshield.companion, remote.command EXTERNAL_NODE
