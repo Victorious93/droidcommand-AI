@@ -119,7 +119,7 @@ class FleetMessengerControllerTest {
             ),
         )
         assertEquals(
-            listOf("rootforge", "file-manager", "keyboard", "mesh", "browser", "victorsms", "victorspoof", "victorious-flash", "victorlaunch", "kyc-auditlab"),
+            listOf("rootforge", "file-manager", "keyboard", "mesh", "browser", "victorsms", "victorspoof", "victorious-flash", "victorlaunch", "victormindmap", "kyc-auditlab"),
             ExternalNodeCatalog.all.map { it.id },
         )
     }
@@ -350,7 +350,7 @@ class FleetMessengerControllerTest {
         val c = FleetMessengerController(store, resolver, gateway)
         val rows = c.snapshot()
         assertEquals(
-            listOf("rootforge", "file-manager", "keyboard", "mesh", "browser", "victorsms", "victorspoof", "victorious-flash", "victorlaunch", "kyc-auditlab"),
+            listOf("rootforge", "file-manager", "keyboard", "mesh", "browser", "victorsms", "victorspoof", "victorious-flash", "victorlaunch", "victormindmap", "kyc-auditlab"),
             rows.map { it.spec.id },
         )
         assertTrue(rows.all { it.state == NodePairingState.NOT_INSTALLED })

@@ -575,6 +575,13 @@ WIPE/POWER_OFF/LOCK/CUSTOM). Live RustDesk is a stub.
   OFF-by-default. All PII ops `remoteAllowed:false`. Isolated from
   destructive paths.
 
+- VictorMindMap package `com.victorious.mindmap` (debug==release).
+  Action `com.victorious.mindmap.action.BRIDGE` (peer service ships
+  disabled). Node-id `^victormindmap-[0-9a-f]{32}$`. External control
+  default OFF. v1 defines no remote actions (`unsupported_operation`
+  even after pairing). Debug cert documented and **enforced**
+  (committed keystore, PR #1 merged). Release cert TBD.
+
 ---
 
 ## Appendix B — BOUND_COMPANION (AIDL)

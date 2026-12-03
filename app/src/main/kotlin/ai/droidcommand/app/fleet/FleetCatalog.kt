@@ -5,7 +5,7 @@ import ai.droidcommand.security.EdlCompanionIds
 /**
  * Package-probe roster for Tools → Fleet. This is the UI half of
  * `core-security.KnownFleet` plus HackerAI (already a bound companion,
- * not one of the thirteen room-fleet items).
+ * not one of the fourteen room-fleet items).
  *
  * Lives in `:app` so the default JVM build does not have to compile the
  * AIDL module. Companion rows stay a PackageManager probe. EXTERNAL_NODE
@@ -77,6 +77,9 @@ object FleetCatalog {
 
     /** EXTERNAL_NODE. Probe only — do not bind Messenger. Debug cert enforced (node PR #6). */
     const val VICTORLAUNCH_PACKAGE = "com.victorious.launch"
+
+    /** EXTERNAL_NODE. Probe only — do not bind Messenger. Debug cert enforced (VictorMindMap PR #1). */
+    const val VICTOR_MINDMAP_PACKAGE = "com.victorious.mindmap"
 
     /**
      * KYC companion EXTERNAL_NODE for remote.command. Probe-only.
@@ -256,6 +259,21 @@ object FleetCatalog {
             "Never DependencyGuard, never a shared signing key.",
     )
 
+    val VICTOR_MINDMAP = FleetMember(
+        id = "victormindmap",
+        name = "VictorMindMap",
+        packageName = VICTOR_MINDMAP_PACKAGE,
+        kind = FleetKind.EXTERNAL_NODE,
+        summary = "EXTERNAL_NODE, PLANNED. Standalone mind maps and outlines; works without " +
+            "droidcommand-AI. Messenger action com.victorious.mindmap.action.BRIDGE " +
+            "(Message what=1 request / what=2 reply, protocol_major 1; the peer service " +
+            "ships disabled). Node-id prefix ^victormindmap-[0-9a-f]{32}$. External control " +
+            "default OFF. v1 defines no remote actions. Debug cert enforced " +
+            "(KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256; committed keystore, " +
+            "VictorMindMap PR #1 merged). Release cert TBD. Never DependencyGuard, never " +
+            "a shared signing key.",
+    )
+
     val all: List<FleetMember> = listOf(
         HACKERAI,
         PENTEST_SWARM,
@@ -271,6 +289,7 @@ object FleetCatalog {
         VICTOR_SPOOF,
         VICTORIOUS_FLASH,
         VICTOR_LAUNCH,
+        VICTOR_MINDMAP,
     )
 
     /**

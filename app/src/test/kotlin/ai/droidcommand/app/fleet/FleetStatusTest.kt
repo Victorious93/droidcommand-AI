@@ -24,6 +24,7 @@ class FleetStatusTest {
         assertEquals("com.victorious.spoof", FleetCatalog.VICTORSPOOF_PACKAGE)
         assertEquals("com.victorious.flash.android", FleetCatalog.FLASH_PACKAGE)
         assertEquals("com.victorious.launch", FleetCatalog.VICTORLAUNCH_PACKAGE)
+        assertEquals("com.victorious.mindmap", FleetCatalog.VICTOR_MINDMAP_PACKAGE)
         assertEquals("com.identityshield.companion", FleetCatalog.KYC_PACKAGE)
         assertEquals(FleetCatalog.ROOTFORGE_PACKAGE, FleetCatalog.ROOTFORGE.packageName)
         assertEquals(ExternalNodeCatalog.ROOTFORGE.primaryPackage, FleetCatalog.ROOTFORGE_PACKAGE)
@@ -69,6 +70,7 @@ class FleetStatusTest {
                 FleetCatalog.VICTOR_SPOOF,
                 FleetCatalog.VICTORIOUS_FLASH,
                 FleetCatalog.VICTOR_LAUNCH,
+                FleetCatalog.VICTOR_MINDMAP,
                 FleetCatalog.KYC_AUDITLAB,
             ).flatMap { it.androidPackages }.toSet(),
         )
@@ -88,6 +90,7 @@ class FleetStatusTest {
                 "victorspoof",
                 "victorious-flash",
                 "victorlaunch",
+                "victormindmap",
             ),
             FleetCatalog.all.map { it.id },
         )

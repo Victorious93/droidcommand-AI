@@ -92,7 +92,7 @@ class FleetUserCopyTest {
         val ids = listOf(
             "hackerai", "pentestswarm", "rootforge", "termux", "edl-commander",
             "kyc-auditlab", "file-manager", "keyboard", "mesh", "browser",
-            "victorsms", "victorspoof", "victorious-flash", "victorlaunch",
+            "victorsms", "victorspoof", "victorious-flash", "victorlaunch", "victormindmap",
         )
         ids.forEach { id ->
             val help = FleetAppHelp.forId(id)

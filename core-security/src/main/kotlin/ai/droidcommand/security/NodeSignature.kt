@@ -255,6 +255,15 @@ object KnownNodeSigningCatalog {
         "B9:9A:AF:E2:C1:41:8B:5D:64:AA:0D:4B:AC:61:FC:F7:A7:BA:81:44:35:E0:EF:89:E8:AA:55:BE:56:4E:4A:69"
 
     /**
+     * VictorMindMap debug SHA-256 (`com.victorious.mindmap`). Enforceable.
+     * Source: committed debug keystore `signing/victormindmap-debug.keystore`
+     * in Victorious93/VictorMindMap (PR #1 merged; alias androiddebugkey,
+     * CN=VictorMindMap Debug). Release cert TBD — do not invent a fingerprint.
+     */
+    const val VICTOR_MINDMAP_DEBUG_SHA256 =
+        "BC:CD:C4:C9:22:9B:23:F0:67:B2:4E:6E:56:1F:44:2F:26:5F:C3:83:7E:EB:88:9F:59:0A:06:F5:A9:62:9B:EE"
+
+    /**
      * KYC-AuditLab companion **active** debug SHA-256
      * (`com.identityshield.companion`).
      *
@@ -375,6 +384,24 @@ object KnownNodeSigningCatalog {
     )
 
     /**
+     * VictorMindMap debug identity. [KnownFleet.VICTOR_MINDMAP],
+     * EXTERNAL_NODE, wiring order 14, PLANNED. Debug pin is enforced
+     * (committed keystore; VictorMindMap PR #1 merged). RELEASE is TBD
+     * — not listed in [expectedCerts].
+     */
+    val VICTOR_MINDMAP_DEBUG = NodeSigningIdentity(
+        packageName = "com.victorious.mindmap",
+        expectedCerts = listOf(SigningCertSha256.parseOrThrow(VICTOR_MINDMAP_DEBUG_SHA256)),
+        memberId = "victormindmap",
+        integrationClass = FleetIntegrationClass.EXTERNAL_NODE,
+        notes = "VictorMindMap debug. Enforceable (committed keystore; " +
+            "Victorious93/VictorMindMap PR #1 merged). RELEASE is TBD — " +
+            "do not invent. KnownFleet.VICTOR_MINDMAP (EXTERNAL_NODE, wiring order 14, " +
+            "PLANNED). Standalone mind maps and outlines. External control default OFF. " +
+            "Never DependencyGuard, never a shared signing key.",
+    )
+
+    /**
      * HackerAI-Commander (`ai.hackerai.companion`). Debug is
      * committed; RELEASE [SHARED_FLEET_RELEASE_SHA256] is FIRSTHAND
      * VERIFIED (v0.1.0 APK signer in CI). This is the **only** member
@@ -412,6 +439,7 @@ object KnownNodeSigningCatalog {
         VICTORIOUS_BROWSER_DEBUG,
         VICTORIOUS_FLASH_DEBUG,
         VICTOR_LAUNCH_DEBUG,
+        VICTOR_MINDMAP_DEBUG,
         HACKERAI,
         KEYBOARD_BENCH,
     )
