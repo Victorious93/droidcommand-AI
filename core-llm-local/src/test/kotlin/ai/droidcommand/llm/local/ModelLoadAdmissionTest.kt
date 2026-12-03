@@ -58,8 +58,15 @@ class ModelLoadAdmissionTest {
             return decision
         }
 
+        var lastPeak: Long? = -1L
+
         override fun onLoaded(modelId: String, residentBytes: Long, loadMs: Long) {
             loaded++
+        }
+
+        override fun onLoadedMeasured(modelId: String, residentBytes: Long, loadMs: Long, peakBytes: Long?) {
+            lastPeak = peakBytes
+            super.onLoadedMeasured(modelId, residentBytes, loadMs, peakBytes)
         }
 
         override fun onLoadFailed(modelId: String, outcome: String, detail: String) {
@@ -71,7 +78,17 @@ class ModelLoadAdmissionTest {
         }
     }
 
-    private fun provider(advisor: Advisor, backend: Backend, tampered: Boolean = false): LocalLlmProvider {
+    private class FakeProbe(var samples: ArrayDeque<ProcessMemorySample?>, val resets: Boolean = false) : ProcessMemoryProbe {
+        var reads = 0
+        override fun read(): ProcessMemorySample? {
+            reads++
+            return samples.removeFirstOrNull()
+        }
+
+        override fun resetPeak() = resets
+    }
+
+    private fun provider(advisor: Advisor, backend: Backend, tampered: Boolean = false, probe: ProcessMemoryProbe? = null): LocalLlmProvider {
         val file = File(dir, "test.gguf")
         file.writeBytes(bytes)
         val repository = ModelRepository(dir).also {
@@ -86,7 +103,7 @@ class ModelLoadAdmissionTest {
                 ),
             )
         }
-        return LocalLlmProvider("test", repository, backend, admission = advisor)
+        return LocalLlmProvider("test", repository, backend, admission = advisor, peakProbe = probe)
     }
 
     @Test
@@ -190,5 +207,32 @@ class ModelLoadAdmissionTest {
         val result = LocalLlmProvider("test", repository, backend, admission = advisor).complete(request)
         assertIs<LlmError.ModelUnavailable>(assertIs<LlmResponse.Error>(result).error)
         assertEquals(0, backend.loads)
+    }
+
+    @Test
+    fun `approved load reports the measured peak`() {
+        val advisor = Advisor(ModelLoadDecision.Accepted(1024))
+        val probe = FakeProbe(ArrayDeque(listOf(ProcessMemorySample(100L, 90L), ProcessMemorySample(900L, 800L))))
+        assertEquals(LlmResponse.Text("ok"), provider(advisor, Backend(), probe = probe).complete(request))
+        assertEquals(900L, advisor.lastPeak)
+        assertEquals(1, advisor.loaded)
+    }
+
+    @Test
+    fun `unreadable memory reports unknown peak and the load still succeeds`() {
+        val advisor = Advisor(ModelLoadDecision.Accepted(1024))
+        val probe = FakeProbe(ArrayDeque(listOf(null, null)))
+        assertEquals(LlmResponse.Text("ok"), provider(advisor, Backend(), probe = probe).complete(request))
+        assertEquals(null, advisor.lastPeak)
+        assertEquals(1, advisor.loaded)
+    }
+
+    @Test
+    fun `stock path never touches the probe`() {
+        val advisor = Advisor(ModelLoadDecision.Unavailable)
+        val probe = FakeProbe(ArrayDeque(listOf(ProcessMemorySample(1L, 1L))))
+        assertEquals(LlmResponse.Text("ok"), provider(advisor, Backend(), probe = probe).complete(request))
+        assertEquals(0, probe.reads)
+        assertEquals(0, advisor.loaded)
     }
 }
