@@ -66,7 +66,7 @@ The bar at the bottom has five tabs.
 ![Advanced tab](images/manual/advanced.png)
 *Advanced: the "These tools can change this phone" note, then the power-user screens (One-step command, Multi-step plan, Memory, Brain, Extra tools, Activity log, Bot maker and more). The Kai capabilities switches and MCP servers are further down.*
 
-**Fleet** lists HackerAI plus the thirteen known Victorious apps. **Pairing** stores that you trust the install that
+**Fleet** lists HackerAI plus the fourteen known Victorious apps. **Pairing** stores that you trust the install that
 is on this phone *now*; if that app is later replaced, the connection stops until you pair again. Pairing does not
 turn on remote control and does not run a command. Live status from other apps is not wired yet; rows say "no
 snapshot yet" until it is.
@@ -310,10 +310,10 @@ A remote SMS or node trigger **never auto-approves**, even with YOLO.
 
 ## Fleet control
 
-Tools → Fleet opens the home list of HackerAI plus the **thirteen**
+Tools → Fleet opens the home list of HackerAI plus the **fourteen**
 `KnownFleet` members (Pentest, RootForge, VictorSuite, EDL-Commander,
 KYC-AuditLab, File Manager, Keyboard, Mesh, Browser, VictorSMS,
-VictorSpoof, Victorious Flash, VictorLaunch). Each row shows a short
+VictorSpoof, Victorious Flash, VictorLaunch, VictorMindMap). Each row shows a short
 role, a color for reachable / trouble / down / unknown, and last seen
 or “no snapshot yet”. Live status from the phone is **not wired**.
 Pair and manage nodes still opens the pairing screen. None is LIVE.

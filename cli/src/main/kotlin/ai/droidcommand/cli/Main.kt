@@ -324,7 +324,7 @@ internal fun printUsage() {
 
         Usage:
           list-tools                     List every registered tool and its spec
-          list-fleet                     List the thirteen room-fleet members and their honest status
+          list-fleet                     List the fourteen room-fleet members and their honest status
           pilot <tool> [key=value ...]   Run a single Pilot Mode tool invocation
           forge <objective text...>      Run a Forge Mode objective via an LLM planner
                                           [--finalization-steps <n>]
@@ -410,7 +410,7 @@ internal fun printUsage() {
         (both set tries Brave first, falling back to SerpAPI on failure); with neither
         set it fails without making any network call. Still requires approval either way.
 
-        list-fleet prints the thirteen room-fleet members from core-security.KnownFleet.
+        list-fleet prints the fourteen room-fleet members from core-security.KnownFleet.
         None is LIVE. Wiring order: Pentest (when repo exists) → RootForge Messenger
         → VictorSuite RUN_COMMAND → EDL companion → KYC last → File Manager
         (when their identity/default-off PR lands) → Keyboard (catalog only;

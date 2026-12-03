@@ -57,6 +57,7 @@ class MainTest {
                 "victorspoof_status",
                 "victorious_flash_status",
                 "victorlaunch_status",
+                "victormindmap_status",
                 // File Manager and Mesh are PARTIAL now, not PLANNED, so they're no longer
                 // KnownFleet.plannedStubs() entries; buildSession registers them explicitly, right
                 // after the stubs, as honest device-free refusals (messengerOnlyNodeTool) — the

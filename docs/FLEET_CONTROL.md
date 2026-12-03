@@ -16,10 +16,10 @@ same-signing. EDL is not auto-bound. Cert gating is not weakened.
 
 Code: `core-security.KnownFleet`. Bound companions also appear in
 `core-companion.KnownCompanions`. RootForge, File Manager, Keyboard,
-Mesh, Browser, VictorSuite, VictorLaunch, and KYC must not be added there.
+Mesh, Browser, VictorSuite, VictorLaunch, VictorMindMap, and KYC must not be added there.
 
 HackerAI (`ai.hackerai.companion`) is already a bound companion and is
-**not** one of these thirteen.
+**not** one of these fourteen.
 
 ## Wiring order
 
@@ -36,6 +36,7 @@ HackerAI (`ai.hackerai.companion`) is already a bound companion and is
 11. **VictorSpoof** — EXTERNAL_NODE, novelty/prank caller-ID; certs TBD / unpinned
 12. **Victorious Flash** — EXTERNAL_NODE, Messenger `FLEET_BRIDGE`; debug cert **enforced**; `gadget.expose` destructive always confirmation_required + on-phone ERASE
 13. **VictorLaunch** — EXTERNAL_NODE, status-tray consumer + bridge node; `config.export`/`config.import`; envelope v1.1; ACTION OPS OFF BY DEFAULT; debug cert **enforced**; release TBD
+14. **VictorMindMap** — EXTERNAL_NODE, standalone mind maps and outlines; Messenger bridge scaffold OFF by default and fail-closed; v1 has no remote actions; debug cert **enforced**; release TBD
 
 ## Integration classes (do not mix)
 
@@ -213,8 +214,9 @@ The catalogue is **partial**. Do **not** invent fingerprints. Victorious
 Flash debug is catalogued and **enforced** (flash PR #18 merged; debug
 cert is stable). VictorLaunch debug is catalogued and **enforced**
 (node PR #6 merged; rotated key in CI secrets only; previous
-`1B:06:A8:…` pin revoked). Flash and VictorLaunch RELEASE certs are TBD
-— do not invent. Fail-closed should be enabled only once remaining
+`1B:06:A8:…` pin revoked). VictorMindMap debug is catalogued and **enforced**
+(committed keystore; VictorMindMap PR #1 merged). Flash, VictorLaunch, and
+VictorMindMap RELEASE certs are TBD — do not invent. Fail-closed should be enabled only once remaining
 members and verified release pins are catalogued.
 
 **Enforceable** (in `expectedSigningCertSha256` / `expectedCerts`; mismatch
@@ -228,6 +230,7 @@ and missing-observed refuse):
 | Victorious Browser (9th wiring-order member, PLANNED catalog) | DEBUG | `com.victorious.browser` | `2D:5D:9E:8B:53:8E:78:51:3D:B5:41:F4:DF:FD:67:BE:27:FF:EC:3F:37:EB:1A:D4:8D:77:83:AE:59:27:C3:E1` |
 | Victorious Flash (12th wiring-order member, PLANNED catalog) | DEBUG | `com.victorious.flash.android` | `2C:52:0F:7A:A4:BE:72:6D:EB:F9:18:3D:04:3D:56:C5:58:E5:67:F7:77:BD:10:BE:3C:98:86:38:1C:6A:F6:ED` |
 | VictorLaunch (13th wiring-order member, PLANNED catalog) | DEBUG | `com.victorious.launch` | `B9:9A:AF:E2:C1:41:8B:5D:64:AA:0D:4B:AC:61:FC:F7:A7:BA:81:44:35:E0:EF:89:E8:AA:55:BE:56:4E:4A:69` |
+| VictorMindMap (14th wiring-order member, PLANNED catalog) | DEBUG | `com.victorious.mindmap` | `BC:CD:C4:C9:22:9B:23:F0:67:B2:4E:6E:56:1F:44:2F:26:5F:C3:83:7E:EB:88:9F:59:0A:06:F5:A9:62:9B:EE` |
 | Pentest-Swarm-AI | DEBUG | `ai.pentestswarm.companion` | `5E:3A:B1:23:1F:7E:DA:18:78:B8:FF:D8:9E:AC:B1:F7:2E:EB:66:AF:3D:BA:2E:01:33:51:24:68:42:23:30:C7` |
 | EDL-Commander | DEBUG | `ai.edlcommander.companion` | `E5:60:B6:92:BD:E6:51:9E:B7:CB:B5:2C:E4:DC:91:5A:19:E4:41:A0:1A:5D:03:68:82:71:AC:99:78:8A:58:C8` |
 | HackerAI-Commander | DEBUG | `ai.hackerai.companion` | `AF:1C:8F:C5:44:9F:58:4A:46:C8:96:CC:C9:7F:35:B0:7B:35:7E:96:EE:66:5F:3A:BF:CB:0D:28:4D:F5:23:55` |
@@ -248,6 +251,7 @@ and missing-observed refuse):
 | Victorious Browser | RELEASE | [planned/unverified] — **own** key (NOT shared fleet `9E:A7`), CI-only, cert TBD — do not invent |
 | Victorious Flash | RELEASE | TBD — do not invent |
 | VictorLaunch | RELEASE | TBD — do not invent. Debug pin is enforced (node PR #6 merged). |
+| VictorMindMap | RELEASE | TBD — do not invent. Debug pin is enforced (VictorMindMap PR #1 merged). |
 
 **Caveated** (documented, **not** enforced — packages stay fail-open):
 
@@ -269,6 +273,7 @@ and missing-observed refuse):
 | VictorLaunch RELEASE | Cert TBD — do not invent. Debug pin is enforced (node PR #6 merged; previous `1B:06:A8:…` pin revoked). |
 | KYC-AuditLab companion RELEASE | Cert TBD — do not invent. Active debug pin stays the provisional 6F:46:… fail-open value until KYC PR #29 merges, then swap to 22:4F:…. |
 | Victorious Flash RELEASE | Cert TBD — do not invent. Debug pin is enforced (flash PR #18 merged). |
+| VictorMindMap RELEASE | Cert TBD — do not invent. Debug pin is enforced (committed keystore; VictorMindMap PR #1 merged). |
 | BakerPi | Out of scope |
 
 ### Default for `[Unknown]`: ALLOW (documented)
@@ -663,3 +668,31 @@ is hashed in `EncryptedSecretsVault`. Later reconnects are TOFU on
 the observed cert. Excluded apps stay unlinkable. External control
 stays OFF. HackerAI / Pentest / EDL same-signer permissions are not
 bypassed. [Certain] JVM-tested. [Certain] no device run.
+
+## 2026-12-02 — VictorMindMap is the 14th member (debug cert ENFORCED)
+
+Does **not** rewrite earlier addenda. VictorMindMap
+(`com.victorious.mindmap`, repo `Victorious93/VictorMindMap`, private)
+**is** `KnownFleet.VICTOR_MINDMAP` (wiring order 14, EXTERNAL_NODE,
+PLANNED). It is a standalone mind-map and outline app and works
+without this controller.
+
+Debug SHA-256
+`BC:CD:C4:C9:22:9B:23:F0:67:B2:4E:6E:56:1F:44:2F:26:5F:C3:83:7E:EB:88:9F:59:0A:06:F5:A9:62:9B:EE`
+comes from the committed debug keystore
+(`signing/victormindmap-debug.keystore`, alias `androiddebugkey`,
+VictorMindMap PR #1 merged) and is **enforced**
+(`expectedSigningCertSha256` / `KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256`).
+Release cert TBD — do not invent.
+
+The peer Messenger bridge (`com.victorious.mindmap.action.BRIDGE`)
+ships **disabled**, stays **OFF by default**, and is fail-closed
+(refuses until paired). v1 defines **no remote actions**, so even a
+paired, verified caller is refused (`unsupported_operation`). No
+auto-bind. Never DependencyGuard, never a shared signing key, never
+`KnownCompanions`. Not an inbound `COMPANION_ASSIST` entry.
+VictoryPed, VictorLink64, MatchVictorious, and VictorOps Zombies stay
+unlinked.
+
+Nothing here is LIVE. Not tested on a device.
+
