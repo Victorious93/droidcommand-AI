@@ -42,6 +42,7 @@ class LocalLlmProvider(
     override val config: LlmConfig = LlmConfig(provider = "local", model = modelId),
     private val memory: DeviceMemory? = null,
     private val admission: ModelLoadAdmission? = null,
+    private val peakProbe: ProcessMemoryProbe? = null,
 ) : StreamingLlmProvider {
     private var loaded = false
     private var reportedAdmission = false
@@ -179,6 +180,8 @@ class LocalLlmProvider(
                             return LlmResponse.Text("")
                         }
                         val loadStarted = System.currentTimeMillis()
+                        // Only measured when an OS governor approved the load; the stock path does not touch /proc.
+                        val peakSession = if (approved) runCatching { peakProbe?.let { LoadPeakSession(it) } }.getOrNull() else null
                         try {
                             backend.load(check.path, contextForLoad)
                         } catch (e: InferenceException) {
@@ -194,10 +197,11 @@ class LocalLlmProvider(
                         reportedAdmission = approved
                         if (approved) {
                             runCatching {
-                                admission?.onLoaded(
+                                admission?.onLoadedMeasured(
                                     modelId,
                                     size ?: actualBytes,
                                     System.currentTimeMillis() - loadStarted,
+                                    runCatching { peakSession?.finish() }.getOrNull(),
                                 )
                             }
                         }
@@ -314,12 +318,13 @@ class LocalProviderPool(
     private val repository: ModelRepository,
     private val memory: DeviceMemory? = null,
     private val admission: ModelLoadAdmission? = null,
+    private val peakProbe: ProcessMemoryProbe? = null,
     private val backendFactory: () -> InferenceBackend,
 ) {
     // Legacy positional call sites (repository, memory, factory) predate
     // the optional OS-governor parameter. Keep their exact constructor valid.
     constructor(repository: ModelRepository, memory: DeviceMemory?, backendFactory: () -> InferenceBackend) :
-        this(repository, memory, null, backendFactory)
+        this(repository, memory, null, null, backendFactory)
 
     private val providers = LinkedHashMap<String, LocalLlmProvider>()
 
@@ -327,7 +332,7 @@ class LocalProviderPool(
     @Synchronized
     fun provider(modelId: String): LocalLlmProvider {
         providers.filterKeys { it != modelId }.values.forEach { it.close() }
-        return providers.getOrPut(modelId) { LocalLlmProvider(modelId, repository, backendFactory(), memory = memory, admission = admission) }
+        return providers.getOrPut(modelId) { LocalLlmProvider(modelId, repository, backendFactory(), memory = memory, admission = admission, peakProbe = peakProbe) }
     }
 
     /** Unloads [modelId] if it is loaded, e.g. before its file is deleted. */
