@@ -18,7 +18,7 @@ enum class FleetIntegrationClass {
     /**
      * Independent product. Live APK = Messenger + shared JSON envelope;
      * desktop/Docker = localhost API + bearer; SSH = CLI/ISO fallback.
-     * Never DependencyGuard. RootForge, File Manager, Keyboard, Mesh, Browser, VictorSMS, VictorSpoof, Victorious Flash, and VictorLaunch are this class.
+     * Never DependencyGuard. RootForge, File Manager, Keyboard, Mesh, Browser, VictorSMS, VictorSpoof, Victorious Flash, VictorLaunch, and VictorMindMap are this class.
      */
     EXTERNAL_NODE,
 
@@ -115,7 +115,7 @@ data class FleetMemberDescriptor(
 }
 
 /**
- * The thirteen room-fleet members. Wiring order (owner, 2026-10-14, File Manager
+ * The fourteen room-fleet members. Wiring order (owner, 2026-10-14, File Manager
  * added 2026-10-15, Keyboard added 2026-10-17, Mesh added 2026-10-18,
  * Browser added 2026-10-18, VictorSMS added 2026-10-20, VictorSpoof added
  * 2026-10-20, Victorious Flash added 2026-10-20, VictorLaunch added
@@ -135,12 +135,15 @@ data class FleetMemberDescriptor(
  * enforced; release TBD)
  * → VictorLaunch (EXTERNAL_NODE, status-tray consumer + bridge node;
  * config.export/import; envelope v1.1; ACTION OPS OFF BY DEFAULT; debug
- * cert enforced; release TBD).
+ * cert enforced; release TBD)
+ * → VictorMindMap (EXTERNAL_NODE, standalone mind maps and outlines;
+ * Messenger bridge scaffold OFF by default, fail-closed, no remote actions in v1;
+ * debug cert enforced; release TBD).
  * KYC-AuditLab's KnownFleet row stays HOST_PROCESS_TOOL (localhost
  * simulator). Its companion APK is a separate `remote.command`
  * EXTERNAL_NODE ([provisional/pending-stable-cert], fail-open).
  *
- * HackerAI is already a bound companion in `KnownCompanions`; not one of these thirteen.
+ * HackerAI is already a bound companion in `KnownCompanions`; not one of these fourteen.
  */
 object KnownFleet {
     val PENTEST_SWARM = FleetMemberDescriptor(
@@ -854,6 +857,74 @@ object KnownFleet {
         expectedSigningCertSha256 = listOf(KnownNodeSigningCatalog.VICTOR_LAUNCH_DEBUG_SHA256),
     )
 
+    /**
+     * VictorMindMap standalone mind-map / outline app.
+     *
+     * Debug SHA-256 is **enforced**
+     * ([KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256]) from the
+     * committed debug keystore in Victorious93/VictorMindMap
+     * (`signing/victormindmap-debug.keystore`, PR #1 merged). Release
+     * cert TBD — do not invent fingerprints.
+     *
+     * The peer ships a Messenger bridge scaffold that is OFF by default
+     * and fail-closed (refuses until paired; v1 defines no remote
+     * actions). No auto-bind. Never DependencyGuard.
+     */
+    val VICTOR_MINDMAP = FleetMemberDescriptor(
+        id = "victormindmap",
+        displayName = "VictorMindMap",
+        repo = "Victorious93/VictorMindMap",
+        packageOrBinary = "com.victorious.mindmap",
+        integrationClass = FleetIntegrationClass.EXTERNAL_NODE,
+        status = FleetHonestyStatus.PLANNED,
+        capabilityId = CapabilityId("fleet.victormindmap.node"),
+        providerId = "victormindmap",
+        existingToolNames = listOf("victormindmap_status"),
+        catalogStubName = "victormindmap_status",
+        wiringOrder = 14,
+        transports = listOf(
+            "messenger+json envelope (planned: action com.victorious.mindmap.action.BRIDGE; " +
+                "service com.victorious.mindmap.fleet.MindMapBridgeService; " +
+                "Message what=1 request / what=2 reply; protocol_major 1; " +
+                "caller identity = Message.sendingUid, not Binder.getCallingUid; " +
+                "node-id prefix ^victormindmap-[0-9a-f]{32}$; " +
+                "external control default OFF; v1 defines no remote actions)",
+        ),
+        usesAidl = false,
+        usesDependencyGuard = false,
+        riskTier = RiskTier.READ_ONLY,
+        nextStep = "Generic Messenger client exists (core-fleet-messenger + :app) but VictorMindMap is not " +
+            "paired and this stub does not bind. Pair the node to call it. External control " +
+            "default OFF. The peer bridge is a v1 scaffold: OFF by default, fail-closed, and " +
+            "even a paired caller is refused (unsupported_operation) until a later PR adds ops. " +
+            "Debug cert is enforced (KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256; " +
+            "committed keystore, VictorMindMap PR #1 merged). Release cert TBD — do not invent. " +
+            "Never DependencyGuard, never a shared signing key.",
+        refusalMessage = "VictorMindMap is PLANNED EXTERNAL_NODE — this stub does not " +
+            "bind Messenger. Planned action com.victorious.mindmap.action.BRIDGE (Message what=1 request / " +
+            "what=2 reply, protocol_major 1). Package com.victorious.mindmap (debug==release). Node-id prefix " +
+            "^victormindmap-[0-9a-f]{32}$. External control default OFF. The v1 peer scaffold " +
+            "defines no remote actions (unsupported_operation even after pairing). " +
+            "Debug SHA-256 " +
+            "BC:CD:C4:C9:22:9B:23:F0:67:B2:4E:6E:56:1F:44:2F:26:5F:C3:83:7E:EB:88:9F:59:0A:06:F5:A9:62:9B:EE " +
+            "(KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256) is catalogued and enforced " +
+            "(VictorMindMap PR #1 merged; committed debug keystore). Release cert TBD — do not invent. " +
+            "Never DependencyGuard, never a shared signing key, never KnownCompanions. " +
+            "Capability state is REQUIRES_EXTERNAL_SERVICE.",
+        notes = "EXTERNAL_NODE like RootForge, File Manager, Keyboard, Mesh, Browser, VictorSMS, " +
+            "VictorSpoof, Flash, and VictorLaunch. Never DependencyGuard, never a shared signing " +
+            "key, never KnownCompanions, never BIND_* signature permission, never AIDL. Standalone " +
+            "app: works without droidcommand-AI. Controller-side DEBUG cert is catalogued and " +
+            "enforced (KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256; committed keystore in " +
+            "Victorious93/VictorMindMap, PR #1 merged). Release cert TBD — do not invent. " +
+            "Peer bridge action com.victorious.mindmap.action.BRIDGE ships disabled, OFF by " +
+            "default, and fail-closed. v1 has no remote actions. " +
+            "Debug SHA-256 " +
+            "BC:CD:C4:C9:22:9B:23:F0:67:B2:4E:6E:56:1F:44:2F:26:5F:C3:83:7E:EB:88:9F:59:0A:06:F5:A9:62:9B:EE.",
+        androidPackages = listOf("com.victorious.mindmap"),
+        expectedSigningCertSha256 = listOf(KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256),
+    )
+
     val ALL: List<FleetMemberDescriptor> = listOf(
         PENTEST_SWARM,
         ROOTFORGE,
@@ -868,6 +939,7 @@ object KnownFleet {
         VICTOR_SPOOF,
         VICTORIOUS_FLASH,
         VICTOR_LAUNCH,
+        VICTOR_MINDMAP,
     )
 
     fun member(id: String): FleetMemberDescriptor? = ALL.find { it.id == id }
@@ -893,9 +965,9 @@ object KnownFleet {
     }
 
     fun formatListing(): String = buildString {
-        appendLine("DroidCommand AI room fleet — 13 members. None is LIVE.")
-        appendLine("Wiring order: Pentest (when repo exists) → RootForge Messenger → VictorSuite RUN_COMMAND → EDL companion → KYC last → File Manager (PARTIAL: their identity/default-off PR already landed; core-fleet-tools has real filemanager_status/filemanager_capabilities tools; no device run yet) → Keyboard (catalog only; direction open) → Mesh (PARTIAL: real mesh_status/mesh_capabilities/mesh_up tools in core-fleet-tools; mesh_down/mesh_get_ip still not implemented; no device run yet) → Browser (catalog only; own signing keys) → VictorSMS (EXTERNAL_NODE, SMS remote-command source; debug cert documented [planned/pending-merge] unenforced; release TBD) → VictorSpoof (EXTERNAL_NODE, novelty/prank caller-ID; isolated from destructive; certs TBD) → Flash (EXTERNAL_NODE, Messenger FLEET_BRIDGE; gadget.expose destructive always confirmation_required + on-phone ERASE; debug cert enforced; release TBD) → VictorLaunch (EXTERNAL_NODE, status-tray consumer + bridge node; config.export/import; envelope v1.1; ACTION OPS OFF BY DEFAULT; debug cert enforced; release TBD). KYC companion APK is a remote.command EXTERNAL_NODE [provisional/pending-stable-cert] (fail-open; remote.command OFF-by-default; all PII ops remoteAllowed:false).")
-        appendLine("AIDL + DependencyGuard apply only to BOUND_COMPANION (Pentest, EDL). RootForge/File Manager/Keyboard/Mesh/Browser/VictorSMS/VictorSpoof/Flash/VictorLaunch/KYC companion Messenger is not that.")
+        appendLine("DroidCommand AI room fleet — 14 members. None is LIVE.")
+        appendLine("Wiring order: Pentest (when repo exists) → RootForge Messenger → VictorSuite RUN_COMMAND → EDL companion → KYC last → File Manager (PARTIAL: their identity/default-off PR already landed; core-fleet-tools has real filemanager_status/filemanager_capabilities tools; no device run yet) → Keyboard (catalog only; direction open) → Mesh (PARTIAL: real mesh_status/mesh_capabilities/mesh_up tools in core-fleet-tools; mesh_down/mesh_get_ip still not implemented; no device run yet) → Browser (catalog only; own signing keys) → VictorSMS (EXTERNAL_NODE, SMS remote-command source; debug cert documented [planned/pending-merge] unenforced; release TBD) → VictorSpoof (EXTERNAL_NODE, novelty/prank caller-ID; isolated from destructive; certs TBD) → Flash (EXTERNAL_NODE, Messenger FLEET_BRIDGE; gadget.expose destructive always confirmation_required + on-phone ERASE; debug cert enforced; release TBD) → VictorLaunch (EXTERNAL_NODE, status-tray consumer + bridge node; config.export/import; envelope v1.1; ACTION OPS OFF BY DEFAULT; debug cert enforced; release TBD) → VictorMindMap (EXTERNAL_NODE, standalone mind maps and outlines; bridge scaffold OFF by default, fail-closed, no remote actions in v1; debug cert enforced; release TBD). KYC companion APK is a remote.command EXTERNAL_NODE [provisional/pending-stable-cert] (fail-open; remote.command OFF-by-default; all PII ops remoteAllowed:false).")
+        appendLine("AIDL + DependencyGuard apply only to BOUND_COMPANION (Pentest, EDL). RootForge/File Manager/Keyboard/Mesh/Browser/VictorSMS/VictorSpoof/Flash/VictorLaunch/VictorMindMap/KYC companion Messenger is not that.")
         appendLine()
         for (member in ALL) {
             val repo = member.repo ?: "(repo unpublished / not found on public GitHub as of 2026-10-14)"
@@ -910,11 +982,11 @@ object KnownFleet {
             appendLine("  next: ${member.nextStep}")
             appendLine()
         }
-        appendLine("HackerAI (ai.hackerai.companion) is a BOUND_COMPANION already in KnownCompanions; not one of these thirteen.")
+        appendLine("HackerAI (ai.hackerai.companion) is a BOUND_COMPANION already in KnownCompanions; not one of these fourteen.")
         appendLine("Controller-side node signature check: NodeSignatureVerifier (core-security). Default missing-expected policy is ALLOW.")
         appendLine("Catalogue is partial — fail-closed should be enabled only once remaining members and verified release pins are catalogued.")
-        appendLine("Enforceable: DCA debug; Mesh debug+own release (com.victorious.mesh); Browser debug (com.victorious.browser); Flash debug (com.victorious.flash.android); VictorLaunch debug (com.victorious.launch); Pentest debug; EDL debug; HackerAI debug+verified release 9E:A7; RootForge debug (ai.rootforge.os.debug); Keyboard debug (not .bench); VictorSuite debug + own release.")
-        appendLine("HackerAI is the only member whose shared-fleet RELEASE 9E:A7:… is firsthand verified and enforced. DCA/Pentest/EDL release stays [planned/unverified]. Browser RELEASE is own-key [planned/unverified] (CI-only, cert TBD). Flash RELEASE is TBD. VictorLaunch RELEASE is TBD.")
+        appendLine("Enforceable: DCA debug; Mesh debug+own release (com.victorious.mesh); Browser debug (com.victorious.browser); Flash debug (com.victorious.flash.android); VictorLaunch debug (com.victorious.launch); VictorMindMap debug (com.victorious.mindmap); Pentest debug; EDL debug; HackerAI debug+verified release 9E:A7; RootForge debug (ai.rootforge.os.debug); Keyboard debug (not .bench); VictorSuite debug + own release.")
+        appendLine("HackerAI is the only member whose shared-fleet RELEASE 9E:A7:… is firsthand verified and enforced. DCA/Pentest/EDL release stays [planned/unverified]. Browser RELEASE is own-key [planned/unverified] (CI-only, cert TBD). Flash RELEASE is TBD. VictorLaunch RELEASE is TBD. VictorMindMap RELEASE is TBD.")
         appendLine("File-Manager DEBUG is [unstable/CI-secrets] — documented, not enforced. VictorSMS DEBUG is [planned/pending-merge] — documented, not enforced. VictorLaunch DEBUG is enforced (node PR #6 merged; rotated key in CI secrets only; previous 1B:06:A8:…:BA:CA pin revoked). KYC-AuditLab companion DEBUG is [provisional/pending-stable-cert] — active fail-open pin is per-machine debug.keystore 6F:46:…; pending permanent 22:4F:… (KYC PR #29, unmerged) recorded not enforced. Do not enforce either. Release cert TBD. BakerPi is not catalogued.")
     }
 }

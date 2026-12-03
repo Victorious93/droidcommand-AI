@@ -113,6 +113,7 @@ class NodeSignatureTest {
             "com.victorious.browser" to KnownNodeSigningCatalog.VICTORIOUS_BROWSER_DEBUG_SHA256,
             "com.victorious.flash.android" to KnownNodeSigningCatalog.VICTORIOUS_FLASH_DEBUG_SHA256,
             "com.victorious.launch" to KnownNodeSigningCatalog.VICTOR_LAUNCH_DEBUG_SHA256,
+            "com.victorious.mindmap" to KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256,
             "ai.pentestswarm.companion" to KnownNodeSigningCatalog.PENTEST_SWARM_DEBUG_SHA256,
             "ai.edlcommander.companion" to KnownNodeSigningCatalog.EDL_COMMANDER_DEBUG_SHA256,
             "ai.hackerai.companion" to KnownNodeSigningCatalog.HACKERAI_DEBUG_SHA256,
@@ -310,6 +311,43 @@ class NodeSignatureTest {
             ),
         )
         assertEquals(NodeSignatureRefusal.CERT_MISMATCH, refused.kind)
+    }
+
+    @Test
+    fun `VictorMindMap debug is enforced from the committed keystore`() {
+        val identity = KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG
+        assertEquals("com.victorious.mindmap", identity.packageName)
+        assertEquals(FleetIntegrationClass.EXTERNAL_NODE, identity.integrationClass)
+        assertEquals("victormindmap", identity.memberId)
+        assertEquals(
+            listOf(KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256),
+            identity.expectedCerts.map { it.canonical },
+        )
+        assertEquals(
+            "BC:CD:C4:C9:22:9B:23:F0:67:B2:4E:6E:56:1F:44:2F:26:5F:C3:83:7E:EB:88:9F:59:0A:06:F5:A9:62:9B:EE",
+            KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256,
+        )
+        assertEquals(identity, KnownNodeSigningCatalog.identityFor("com.victorious.mindmap"))
+        assertTrue(identity.notes.contains("Enforceable"))
+        assertTrue(identity.notes.contains("RELEASE is TBD"))
+        assertEquals(listOf("com.victorious.mindmap"), KnownFleet.VICTOR_MINDMAP.androidPackages)
+        assertEquals(
+            listOf(KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256),
+            KnownFleet.VICTOR_MINDMAP.expectedSigningCertSha256,
+        )
+        assertEquals(14, KnownFleet.VICTOR_MINDMAP.wiringOrder)
+        assertEquals(FleetHonestyStatus.PLANNED, KnownFleet.VICTOR_MINDMAP.status)
+        val allowed = assertIs<NodeSignatureDecision.Allowed>(
+            NodeSignatureVerifier().verify(
+                "com.victorious.mindmap",
+                listOf(KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256),
+            ),
+        )
+        assertEquals(KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256, allowed.matchedFingerprint)
+        val mismatch = assertIs<NodeSignatureDecision.Refused>(
+            NodeSignatureVerifier().verify("com.victorious.mindmap", listOf(KnownNodeSigningCatalog.VICTOR_LAUNCH_DEBUG_SHA256)),
+        )
+        assertEquals(NodeSignatureRefusal.CERT_MISMATCH, mismatch.kind)
     }
 
     @Test

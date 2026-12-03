@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 
 class FleetCatalogTest {
     @Test
-    fun `the room fleet is the thirteen members in wiring order`() {
+    fun `the room fleet is the fourteen members in wiring order`() {
         assertEquals(
             listOf(
                 "pentestswarm",
@@ -27,14 +27,15 @@ class FleetCatalogTest {
                 "victorspoof",
                 "victorious-flash",
                 "victorlaunch",
+                "victormindmap",
             ),
             KnownFleet.ALL.map { it.id },
         )
-        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), KnownFleet.ALL.map { it.wiringOrder })
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14), KnownFleet.ALL.map { it.wiringOrder })
     }
 
     @Test
-    fun `none of the thirteen is LIVE and the static checker never reports AVAILABLE`() {
+    fun `none of the fourteen is LIVE and the static checker never reports AVAILABLE`() {
         val checker = StaticFleetHealthChecker()
         for (member in KnownFleet.ALL) {
             assertNotEquals(FleetHonestyStatus.LIVE, member.status, member.id)
@@ -73,6 +74,8 @@ class FleetCatalogTest {
         assertEquals(FleetHonestyStatus.PLANNED, KnownFleet.VICTORIOUS_FLASH.status)
         assertEquals(FleetIntegrationClass.EXTERNAL_NODE, KnownFleet.VICTOR_LAUNCH.integrationClass)
         assertEquals(FleetHonestyStatus.PLANNED, KnownFleet.VICTOR_LAUNCH.status)
+        assertEquals(FleetIntegrationClass.EXTERNAL_NODE, KnownFleet.VICTOR_MINDMAP.integrationClass)
+        assertEquals(FleetHonestyStatus.PLANNED, KnownFleet.VICTOR_MINDMAP.status)
 
         assertTrue(KnownFleet.PENTEST_SWARM.usesAidl)
         assertTrue(KnownFleet.PENTEST_SWARM.usesDependencyGuard)
@@ -90,6 +93,7 @@ class FleetCatalogTest {
             KnownFleet.VICTOR_SPOOF,
             KnownFleet.VICTORIOUS_FLASH,
             KnownFleet.VICTOR_LAUNCH,
+            KnownFleet.VICTOR_MINDMAP,
         )) {
             assertFalse(member.usesAidl, member.id)
             assertFalse(member.usesDependencyGuard, member.id)
@@ -172,13 +176,14 @@ class FleetCatalogTest {
         assertEquals(CapabilityState.REQUIRES_EXTERNAL_SERVICE, checker.verify(KnownFleet.VICTOR_SPOOF.capabilityId, "victorspoof").state)
         assertEquals(CapabilityState.REQUIRES_EXTERNAL_SERVICE, checker.verify(KnownFleet.VICTORIOUS_FLASH.capabilityId, "victorious-flash").state)
         assertEquals(CapabilityState.REQUIRES_EXTERNAL_SERVICE, checker.verify(KnownFleet.VICTOR_LAUNCH.capabilityId, "victorlaunch").state)
+        assertEquals(CapabilityState.REQUIRES_EXTERNAL_SERVICE, checker.verify(KnownFleet.VICTOR_MINDMAP.capabilityId, "victormindmap").state)
     }
 
     @Test
     fun `registerCapabilities fills the existing CapabilityRegistry`() {
         val registry = InMemoryCapabilityRegistry(StaticFleetHealthChecker())
         KnownFleet.registerCapabilities(registry, now = 1_000L)
-        assertEquals(13, registry.listCapabilities().size)
+        assertEquals(14, registry.listCapabilities().size)
         assertEquals(CapabilityState.REQUIRES_EXTERNAL_SERVICE, registry.getCapability(KnownFleet.PENTEST_SWARM.capabilityId)?.state)
         val reverified = registry.reverify(KnownFleet.KYC_AUDITLAB.capabilityId)
         assertEquals(CapabilityState.REQUIRES_EXTERNAL_SERVICE, reverified.state)
@@ -188,7 +193,7 @@ class FleetCatalogTest {
     }
 
     @Test
-    fun `planned stubs are Pentest EDL KYC Keyboard Browser VictorSMS VictorSpoof Flash and VictorLaunch and never succeed`() {
+    fun `planned stubs are Pentest EDL KYC Keyboard Browser VictorSMS VictorSpoof Flash VictorLaunch and VictorMindMap and never succeed`() {
         // File Manager and Mesh are no longer here: their status flipped PLANNED -> PARTIAL once
         // core-fleet-tools gave them real Tool implementations (see FleetMessengerNodeToolWiringTest
         // in core-fleet-tools, and FILE_MANAGER/MESH's own nextStep/notes above).
@@ -204,6 +209,7 @@ class FleetCatalogTest {
                 "victorspoof_status",
                 "victorious_flash_status",
                 "victorlaunch_status",
+                "victormindmap_status",
             ),
             tools.map { it.spec.name },
         )
@@ -468,6 +474,36 @@ class FleetCatalogTest {
         )
         assertEquals(RiskTier.READ_ONLY, KnownFleet.VICTOR_LAUNCH.riskTier)
         assertEquals(13, KnownFleet.VICTOR_LAUNCH.wiringOrder)
+
+        assertEquals("Victorious93/VictorMindMap", KnownFleet.VICTOR_MINDMAP.repo)
+        assertEquals("com.victorious.mindmap", KnownFleet.VICTOR_MINDMAP.packageOrBinary)
+        assertTrue(KnownFleet.VICTOR_MINDMAP.transports.any { it.contains("com.victorious.mindmap.action.BRIDGE") })
+        assertTrue(KnownFleet.VICTOR_MINDMAP.transports.any { it.contains("^victormindmap-[0-9a-f]{32}$") })
+        assertTrue(KnownFleet.VICTOR_MINDMAP.transports.any { it.contains("external control default OFF") })
+        assertTrue(KnownFleet.VICTOR_MINDMAP.notes.contains("Never DependencyGuard"))
+        assertTrue(KnownFleet.VICTOR_MINDMAP.notes.contains("never KnownCompanions"))
+        assertTrue(KnownFleet.VICTOR_MINDMAP.notes.contains("enforced"))
+        assertTrue(KnownFleet.VICTOR_MINDMAP.notes.contains("KnownNodeSigningCatalog"))
+        assertTrue(
+            KnownFleet.VICTOR_MINDMAP.notes.contains(
+                "BC:CD:C4:C9:22:9B:23:F0:67:B2:4E:6E:56:1F:44:2F:26:5F:C3:83:7E:EB:88:9F:59:0A:06:F5:A9:62:9B:EE",
+            ),
+        )
+        assertTrue(
+            KnownFleet.VICTOR_MINDMAP.refusalMessage.contains(
+                "BC:CD:C4:C9:22:9B:23:F0:67:B2:4E:6E:56:1F:44:2F:26:5F:C3:83:7E:EB:88:9F:59:0A:06:F5:A9:62:9B:EE",
+            ),
+        )
+        assertEquals(listOf("victormindmap_status"), KnownFleet.VICTOR_MINDMAP.existingToolNames)
+        assertEquals(listOf("com.victorious.mindmap"), KnownFleet.VICTOR_MINDMAP.androidPackages)
+        assertEquals(
+            listOf(KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256),
+            KnownFleet.VICTOR_MINDMAP.expectedSigningCertSha256,
+        )
+        assertEquals(RiskTier.READ_ONLY, KnownFleet.VICTOR_MINDMAP.riskTier)
+        assertEquals(14, KnownFleet.VICTOR_MINDMAP.wiringOrder)
+        assertFalse(KnownFleet.VICTOR_MINDMAP.usesAidl)
+        assertFalse(KnownFleet.VICTOR_MINDMAP.usesDependencyGuard)
     }
 
     @Test
@@ -487,15 +523,16 @@ class FleetCatalogTest {
             "victorspoof",
             "victorious-flash",
             "victorlaunch",
+            "victormindmap",
         )) {
             assertTrue(text.contains(id), id)
         }
-        assertTrue(text.contains("13 members"))
-        assertFalse(text.contains("12 members"))
+        assertTrue(text.contains("14 members"))
+        assertFalse(text.contains("13 members"))
         assertFalse(text.contains("victorious-flash / BakerPi are not catalogued"))
         assertTrue(text.contains("None is LIVE"))
         assertTrue(text.contains("Pentest (when repo exists)"))
-        assertTrue(text.contains("RootForge/File Manager/Keyboard/Mesh/Browser/VictorSMS/VictorSpoof/Flash/VictorLaunch/KYC companion Messenger is not that"))
+        assertTrue(text.contains("RootForge/File Manager/Keyboard/Mesh/Browser/VictorSMS/VictorSpoof/Flash/VictorLaunch/VictorMindMap/KYC companion Messenger is not that"))
         assertTrue(text.contains("ai.victorious.filemanager.action.BRIDGE"))
         assertTrue(text.contains("com.victorious.keyboard.action.BRIDGE"))
         assertTrue(text.contains("com.victorious.mesh.action.BRIDGE"))
@@ -506,6 +543,8 @@ class FleetCatalogTest {
         assertTrue(text.contains("com.victorious.flash.android"))
         assertTrue(text.contains("com.victorious.launch.action.BRIDGE"))
         assertTrue(text.contains("com.victorious.launch"))
+        assertTrue(text.contains("com.victorious.mindmap.action.BRIDGE"))
+        assertTrue(text.contains("com.victorious.mindmap"))
         assertTrue(text.contains("HackerAI"))
         assertTrue(text.contains("signingCertSha256: [Unknown]"))
         assertTrue(text.contains("Controller-side node signature check"))
@@ -608,6 +647,10 @@ class FleetCatalogTest {
         assertEquals(
             listOf(KnownNodeSigningCatalog.VICTOR_LAUNCH_DEBUG_SHA256),
             catalog.first { it.packageName == "com.victorious.launch" }.expectedCerts.map { it.canonical },
+        )
+        assertEquals(
+            listOf(KnownNodeSigningCatalog.VICTOR_MINDMAP_DEBUG_SHA256),
+            catalog.first { it.packageName == "com.victorious.mindmap" }.expectedCerts.map { it.canonical },
         )
         assertTrue(KnownFleet.KYC_AUDITLAB.expectedSigningCertSha256.isEmpty())
         assertTrue(

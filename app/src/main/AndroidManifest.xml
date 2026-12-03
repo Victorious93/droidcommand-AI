@@ -111,6 +111,7 @@
         <package android:name="com.victorious.spoof" />
         <package android:name="com.victorious.flash.android" />
         <package android:name="com.victorious.launch" />
+        <package android:name="com.victorious.mindmap" />
         <!-- Fleet "Download your apps" list: ShizukuV and rustdeskV are installable apps of the owner's with no hub
              bridge (FleetExtraApps). Named so the list can show their real launcher icon and install state. -->
         <package android:name="com.victorious.shizukuv" />
