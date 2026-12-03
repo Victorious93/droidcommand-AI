@@ -188,6 +188,23 @@ object ExternalNodeCatalog {
             "rotated key in CI secrets only). Release cert TBD.",
     )
 
+    val VICTOR_MINDMAP = ExternalNodeSpec(
+        id = "victormindmap",
+        displayName = "VictorMindMap",
+        nodeId = "victormindmap",
+        packages = listOf("com.victorious.mindmap"),
+        capabilitiesOperation = "mindmap.capabilities.get",
+        statusOperation = "mindmap.status",
+        notes = "EXTERNAL_NODE. Planned action com.victorious.mindmap.action.BRIDGE, " +
+            "protocol_major 1, what=1 request / what=2 reply. Package com.victorious.mindmap " +
+            "(debug==release). Node-id prefix ^victormindmap-[0-9a-f]{32}$. Standalone mind " +
+            "maps and outlines; works without the controller. External control default OFF. " +
+            "The v1 peer scaffold defines no remote actions (unsupported_operation even " +
+            "after pairing). Never DependencyGuard. Caller identity = Message.sendingUid. " +
+            "Debug cert enforced (committed keystore; VictorMindMap PR #1 merged). " +
+            "Release cert TBD.",
+    )
+
     val KYC_AUDITLAB = ExternalNodeSpec(
         id = "kyc-auditlab",
         displayName = "KYC-AuditLab",
@@ -215,6 +232,7 @@ object ExternalNodeCatalog {
         VICTOR_SPOOF,
         VICTORIOUS_FLASH,
         VICTOR_LAUNCH,
+        VICTOR_MINDMAP,
         KYC_AUDITLAB,
     )
 

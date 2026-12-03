@@ -268,6 +268,7 @@ object FleetAppHelp {
         "victorspoof" -> "Prank caller ID. Isolated from anything that can wipe or lock a phone."
         "victorious-flash" -> "Flashing and gadget tools. Anything that erases a device asks twice."
         "victorlaunch" -> "A launcher that can show this fleet list. Pair to share status with it."
+        "victormindmap" -> "On-device mind maps and outlines. Works on its own. Remote control stays off."
         else -> "Another app in your set. Pair it only if you installed it and trust this copy."
     }
 }
@@ -313,6 +314,9 @@ object FleetAppAbout {
             "Victorious Flash is a flashing and gadget toolkit. Anything that erases a device asks you twice."
         "victorlaunch" ->
             "VictorLaunch is a home-screen launcher that can show this fleet list and shares the fleet theme."
+        "victormindmap" ->
+            "VictorMindMap is a standalone mind-map and outline app that stores everything on this phone. " +
+                "It works without DroidCommand. Pairing does not turn on remote control, and this first version has no remote actions."
         else -> "Another app in your set. Pair it only if you installed it and trust this copy."
     }
 }
