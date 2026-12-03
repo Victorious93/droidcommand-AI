@@ -418,4 +418,87 @@ class InboundEntryPointTest {
             CompanionAssist.verifyCaller("ai.victorious.filemanager", listOf(attacker)),
         )
     }
+
+    private fun obj(json: String) = kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
+
+    private val sampleModels = listOf(
+        CompanionModel("local:abc", "Tiny (GGUF)", "local"),
+        CompanionModel("openai:gpt-4o-mini", "gpt-4o-mini (OpenAI)", "openai"),
+    )
+
+    @Test
+    fun `models task parses with no prompt`() {
+        val parsed = CompanionAssist.parseRequest("""{"v":1,"task":"models"}""")
+        val request = assertIs<CompanionAssistParse.Valid>(parsed).request
+        assertEquals(CompanionAssist.TASK_MODELS, request.task)
+        assertNull(request.model)
+    }
+
+    @Test
+    fun `unknown task is still refused`() {
+        assertIs<CompanionAssistParse.Invalid>(CompanionAssist.parseRequest("""{"v":1,"task":"tools"}"""))
+    }
+
+    @Test
+    fun `models reply lists id label provider and default_id only`() {
+        val root = obj(CompanionAssist.modelsJson(sampleModels, "openai:gpt-4o-mini"))
+        assertEquals("1", root["v"].toString())
+        assertEquals("true", root["ok"].toString())
+        assertEquals("\"openai:gpt-4o-mini\"", root["default_id"].toString())
+        val models = root["models"] as kotlinx.serialization.json.JsonArray
+        assertEquals(2, models.size)
+        val first = models[0] as kotlinx.serialization.json.JsonObject
+        assertEquals(setOf("id", "label", "provider"), first.keys)
+        assertEquals(setOf("v", "ok", "models", "default_id"), root.keys)
+    }
+
+    @Test
+    fun `models reply omits default_id when there is none`() {
+        val root = obj(CompanionAssist.modelsJson(emptyList(), null))
+        assertFalse("default_id" in root.keys)
+        assertEquals(0, (root["models"] as kotlinx.serialization.json.JsonArray).size)
+    }
+
+    @Test
+    fun `assist request carries an optional model id`() {
+        val withModel = assertIs<CompanionAssistParse.Valid>(
+            CompanionAssist.parseRequest("""{"v":1,"task":"assist","prompt":"hi","model":"local:abc"}"""),
+        ).request
+        assertEquals("local:abc", withModel.model)
+        val without = assertIs<CompanionAssistParse.Valid>(
+            CompanionAssist.parseRequest("""{"v":1,"task":"assist","prompt":"hi"}"""),
+        ).request
+        assertNull(without.model)
+        val jsonNull = assertIs<CompanionAssistParse.Valid>(
+            CompanionAssist.parseRequest("""{"v":1,"task":"assist","prompt":"hi","model":null}"""),
+        ).request
+        assertNull(jsonNull.model)
+    }
+
+    @Test
+    fun `unknown model gets unknown_model error with no fallback`() {
+        assertTrue(CompanionAssist.isKnownModel(null, sampleModels))
+        assertTrue(CompanionAssist.isKnownModel("local:abc", sampleModels))
+        assertFalse(CompanionAssist.isKnownModel("nope", sampleModels))
+        assertFalse(CompanionAssist.isKnownModel("", sampleModels))
+        val root = obj(CompanionAssist.unknownModelJson())
+        assertEquals("false", root["ok"].toString())
+        assertEquals("\"unknown_model\"", root["error"].toString())
+        assertEquals("\"call task models\"", root["models_hint"].toString())
+        assertEquals("1", root["v"].toString())
+    }
+
+    @Test
+    fun `success reply adds model_used only when given`() {
+        assertFalse("model_used" in obj(CompanionAssist.successJson("hello")).keys)
+        val root = obj(CompanionAssist.successJson("hello", "local:abc"))
+        assertEquals("\"local:abc\"", root["model_used"].toString())
+        assertEquals("\"hello\"", root["text"].toString())
+    }
+
+    @Test
+    fun `models task still needs a catalogued caller`() {
+        assertIs<NodeSignatureDecision.Refused>(CompanionAssist.verifyCaller("ai.not.a.fleet.member", listOf(attacker)))
+        assertIs<NodeSignatureDecision.Refused>(CompanionAssist.verifyCaller(null, emptyList()))
+    }
 }
