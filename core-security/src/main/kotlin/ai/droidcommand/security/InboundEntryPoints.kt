@@ -2,6 +2,7 @@ package ai.droidcommand.security
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -557,6 +558,10 @@ object CompanionAssist {
     const val CONTRACT_VERSION = 1
     const val TASK_ASSIST = "assist"
     const val TASK_PAIR = "pair"
+    const val TASK_MODELS = "models"
+    const val ERROR_UNKNOWN_MODEL = "unknown_model"
+    const val ERROR_MODEL_SELECTION_DISABLED = "model_selection_disabled_by_policy"
+    const val MODELS_HINT = "call task models"
     const val SHARED_CAPABILITY = "companion.assist"
     const val CODE_ASSIST_CAPABILITY = "code-assist"
     const val PREVIEW_CHARS = 1_200
@@ -595,9 +600,9 @@ object CompanionAssist {
         }
 
         val task = obj.string("task") ?: TASK_ASSIST
-        if (task != TASK_ASSIST && task != TASK_PAIR) {
+        if (task != TASK_ASSIST && task != TASK_PAIR && task != TASK_MODELS) {
             return CompanionAssistParse.Invalid(
-                "REQUEST_JSON field 'task' must be '$TASK_ASSIST' or '$TASK_PAIR' " +
+                "REQUEST_JSON field 'task' must be '$TASK_ASSIST', '$TASK_PAIR' or '$TASK_MODELS' " +
                     "(refusing '$task' — this path never runs tools or remote.command).",
             )
         }
@@ -610,7 +615,7 @@ object CompanionAssist {
             )
         }
         val needChallenge = pairingObj?.boolean("needChallenge") ?: false
-        if (task == TASK_PAIR) {
+        if (task == TASK_PAIR || task == TASK_MODELS) {
             return CompanionAssistParse.Valid(
                 CompanionAssistRequest(
                     capability = obj.string("capability").orEmpty(),
@@ -620,7 +625,7 @@ object CompanionAssist {
                     destructive = false,
                     pairing = pairing,
                     needChallenge = needChallenge,
-                    task = TASK_PAIR,
+                    task = task,
                 ),
             )
         }
@@ -645,6 +650,7 @@ object CompanionAssist {
                 destructive = destructive,
                 pairing = pairing,
                 needChallenge = needChallenge,
+                model = obj.string("model"),
             ),
         )
     }
@@ -713,15 +719,60 @@ object CompanionAssist {
         return extra + body
     }
 
-    fun successJson(text: String): String = JSON.encodeToString(
+    fun successJson(text: String, modelUsed: String? = null): String = JSON.encodeToString(
+        JsonObject(
+            buildMap {
+                put("v", JsonPrimitive(CONTRACT_VERSION))
+                put("ok", JsonPrimitive(true))
+                put("text", JsonPrimitive(text))
+                if (modelUsed != null) put("model_used", JsonPrimitive(modelUsed))
+            },
+        ),
+    )
+
+    /**
+     * `{v:1, ok:true, models:[{id,label,provider}], default_id?}`. Only id, label and provider are
+     * ever written: no keys, endpoints or tokens. `default_id` is omitted when no default applies.
+     */
+    fun modelsJson(models: List<CompanionModel>, defaultId: String?): String = JSON.encodeToString(
+        JsonObject(
+            buildMap {
+                put("v", JsonPrimitive(CONTRACT_VERSION))
+                put("ok", JsonPrimitive(true))
+                put(
+                    "models",
+                    JsonArray(
+                        models.map {
+                            JsonObject(
+                                mapOf(
+                                    "id" to JsonPrimitive(it.id),
+                                    "label" to JsonPrimitive(it.label),
+                                    "provider" to JsonPrimitive(it.provider),
+                                ),
+                            )
+                        },
+                    ),
+                )
+                if (defaultId != null) put("default_id", JsonPrimitive(defaultId))
+            },
+        ),
+    )
+
+    /** `{v:1, ok:false, error:"unknown_model", models_hint:"call task models"}`. Never a silent fallback. */
+    fun unknownModelJson(): String = JSON.encodeToString(
         JsonObject(
             mapOf(
                 "v" to JsonPrimitive(CONTRACT_VERSION),
-                "ok" to JsonPrimitive(true),
-                "text" to JsonPrimitive(text),
+                "ok" to JsonPrimitive(false),
+                "error" to JsonPrimitive(ERROR_UNKNOWN_MODEL),
+                "models_hint" to JsonPrimitive(MODELS_HINT),
             ),
         ),
     )
+
+    /** True when [requested] is omitted (use the default) or exactly the id of one of [models]. */
+    fun isKnownModel(requested: String?, models: List<CompanionModel>): Boolean =
+        requested == null || models.any { it.id == requested }
 
     fun pairingChallengeJson(challengeId: String, nonceHex: String): String = JSON.encodeToString(
         JsonObject(
@@ -788,7 +839,12 @@ data class CompanionAssistRequest(
     val pairing: PairingProof? = null,
     val needChallenge: Boolean = false,
     val task: String = CompanionAssist.TASK_ASSIST,
+    /** Optional model id from task `models`. Null means the default. */
+    val model: String? = null,
 )
+
+/** One selectable model as exposed to callers. Deliberately has no key, endpoint or token field. */
+data class CompanionModel(val id: String, val label: String, val provider: String)
 
 sealed class CompanionAssistParse {
     data class Valid(val request: CompanionAssistRequest) : CompanionAssistParse()

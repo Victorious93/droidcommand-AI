@@ -217,11 +217,15 @@ class CompanionAssistActivity : ComponentActivity() {
                         CompanionAssist.successJson(
                             (decision as PasswordPairingDecision.Allowed).message,
                         )
+                    } else if (request.task == CompanionAssist.TASK_MODELS) {
+                        modelsReply()
                     } else {
                         complete(request)
                     }
                 } else if (request.task == CompanionAssist.TASK_PAIR) {
                     CompanionAssist.successJson(already.message)
+                } else if (request.task == CompanionAssist.TASK_MODELS) {
+                    modelsReply()
                 } else {
                     complete(request)
                 }
@@ -234,6 +238,33 @@ class CompanionAssistActivity : ComponentActivity() {
         }
     }
 
+    private fun availableModels(): List<CompanionModelEntry> {
+        val locals = localModels.list().map { it.id to it.label }
+        val prefs = getSharedPreferences(CHAT_PREFS, MODE_PRIVATE)
+        val clouds = CloudProviderCatalog.all
+            .filter { !vault.getSecret(it.secretId).isNullOrBlank() }
+            .map { ConfiguredCloud(it.id, it.label, prefs.getString("model.${it.id}", null) ?: it.defaultModel) }
+        return CompanionAssistModels.build(locals, clouds)
+    }
+
+    /** Task `models`: ids, labels and providers only. Under a routed policy there is no default to name. */
+    private fun modelsReply(): String {
+        val entries = availableModels()
+        val prefs = getSharedPreferences(CHAT_PREFS, MODE_PRIVATE)
+        val defaultId = if (inference.policy().routed) {
+            null
+        } else {
+            CompanionAssistModels.defaultId(
+                entries,
+                prefs.getString(KEY_LOCAL_MODEL, null)?.takeIf { it.isNotBlank() },
+                (prefs.getString(KEY_PROVIDER, null) ?: CloudProviderCatalog.all.first().id),
+            ) { pid ->
+                CloudProviderCatalog.byId(pid)?.let { prefs.getString("model.${it.id}", null) ?: it.defaultModel }
+            }
+        }
+        return CompanionAssist.modelsJson(entries.map { it.model }, defaultId)
+    }
+
     /**
      * Same provider/model the chat screen last used (`chat_prefs`), through
      * [CloudPromptClient] or [ChatSession.sendLocal]. One-shot: nothing is
@@ -242,10 +273,22 @@ class CompanionAssistActivity : ComponentActivity() {
     private fun complete(request: CompanionAssistRequest): String {
         val prompt = CompanionAssist.buildPrompt(request)
         val prefs = getSharedPreferences(CHAT_PREFS, MODE_PRIVATE)
+        if (request.model != null) {
+            // A named model must exist; there is no fallback. The owner's routed policy is not bypassed.
+            if (inference.policy().routed) {
+                return CompanionAssist.errorJson(CompanionAssist.ERROR_MODEL_SELECTION_DISABLED)
+            }
+            val choice = CompanionAssistModels.resolve(request.model, availableModels())
+            val chosen = (choice as? CompanionModelChoice.Selected)?.entry
+                ?: return CompanionAssist.unknownModelJson()
+            return askChosen(chosen, prompt)
+        }
         val localId = prefs.getString(KEY_LOCAL_MODEL, null)?.takeIf { it.isNotBlank() }
+        var usedDefaultId: String? = null
         val result = if (inference.policy().routed) {
             inference.ask("Companion assist", prompt)
         } else if (localId != null) {
+            usedDefaultId = "local:$localId"
             localModels.list()
             val session = ChatSession(
                 vault,
@@ -262,10 +305,38 @@ class CompanionAssistActivity : ComponentActivity() {
             val spec = CloudProviderCatalog.byId(prefs.getString(KEY_PROVIDER, null).orEmpty())
                 ?: CloudProviderCatalog.all.first()
             val model = prefs.getString("model.${spec.id}", null) ?: spec.defaultModel
+            usedDefaultId = "${spec.id}:$model"
             CloudPromptClient(vault, transport).ask(spec, model, prompt)
         }
         return when (result) {
-            is ChatResult.Reply -> CompanionAssist.successJson(result.text)
+            is ChatResult.Reply -> CompanionAssist.successJson(result.text, usedDefaultId)
+            is ChatResult.Failure -> CompanionAssist.errorJson(result.message)
+        }
+    }
+
+    private fun askChosen(entry: CompanionModelEntry, prompt: String): String {
+        val result = when (val target = entry.target) {
+            is CompanionModelTarget.Local -> {
+                val session = ChatSession(
+                    vault,
+                    InMemoryConversationStore(),
+                    transport = transport,
+                    local = localModels.resources,
+                )
+                try {
+                    session.sendLocal(target.localId, prompt)
+                } finally {
+                    session.close()
+                }
+            }
+            is CompanionModelTarget.Cloud -> {
+                val spec = CloudProviderCatalog.byId(target.providerId)
+                    ?: return CompanionAssist.unknownModelJson()
+                CloudPromptClient(vault, transport).ask(spec, target.model, prompt)
+            }
+        }
+        return when (result) {
+            is ChatResult.Reply -> CompanionAssist.successJson(result.text, entry.model.id)
             is ChatResult.Failure -> CompanionAssist.errorJson(result.message)
         }
     }
