@@ -52,6 +52,7 @@ import ai.droidcommand.skills.SkillPromptAssembler
 import ai.droidcommand.skills.SkillRegistry
 import ai.droidcommand.skills.SkillStateStore
 import ai.droidcommand.termux.TermuxTool
+import ai.droidcommand.termux.VictorSuiteBuildReadinessTool
 import ai.droidcommand.termux.VictorSuiteCapabilitiesTool
 import ai.droidcommand.websearch.WebSearchTool
 import java.nio.file.Path
@@ -235,6 +236,7 @@ internal fun buildSession(
         register(TermuxTool(termuxExecutorFor(device)))
         ShizukuTool.all(NullPrivilegedShell()).forEach { register(it) }
         register(VictorSuiteCapabilitiesTool(termuxExecutorFor(device)))
+        register(VictorSuiteBuildReadinessTool(termuxExecutorFor(device)))
         register(BuildTool(buildPipeline(), ::buildRequestFromInput))
         register(MetasploitTool(metasploitExecutorFor()))
         register(SetTool(setExecutorFor()))
