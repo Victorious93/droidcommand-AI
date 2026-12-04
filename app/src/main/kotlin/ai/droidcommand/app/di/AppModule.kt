@@ -126,6 +126,7 @@ import ai.droidcommand.systemsettings.SystemSettingsReadTool
 import ai.droidcommand.termux.ClientBackedTermuxExecutor
 import ai.droidcommand.termux.TermuxExecutor
 import ai.droidcommand.termux.TermuxTool
+import ai.droidcommand.termux.VictorSuiteBuildReadinessTool
 import ai.droidcommand.voice.android.AndroidSpeechToText
 import ai.droidcommand.voice.android.AndroidTextToSpeech
 import ai.droidcommand.voice.android.SharedPreferencesVoiceSettingsStore
@@ -290,6 +291,7 @@ object AppModule {
         )
         register(RootTool(NullRootExecutor()))
         register(TermuxTool(termux))
+        register(VictorSuiteBuildReadinessTool(termux))
         // Fixed-purpose Shizuku operations only. The arbitrary-command kind (run_shizuku_command) is not registered: a privileged
         // shell on the phone is VictorSuite's job (its privileged switch and owner approval). scripts/ci/check_app_shell_routes.py
         // fails CI if it comes back.
