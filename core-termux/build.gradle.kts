@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":core-agent"))
     implementation(project(":core-security"))
     implementation(project(":core-root"))
+    implementation(project(":core-build"))
     testImplementation(kotlin("test"))
 }
 
