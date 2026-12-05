@@ -37,9 +37,11 @@ class VictorSuiteBuildReadinessTool(private val executor: TermuxExecutor) : Tool
         return when (val result = executor.execute(command)) {
             is TermuxExecutionResult.Failure -> ToolResult.Failure("VictorSuite diagnostic transport failed")
             is TermuxExecutionResult.Success -> {
-                if (result.exitCode !in 0..1) return ToolResult.Failure(
-                    "Diagnostic unavailable or invalid configuration; install the AI Coding Agents pack and check SDK settings",
-                )
+                if (result.exitCode !in 0..1) {
+                    return ToolResult.Failure(
+                        "Diagnostic unavailable or invalid configuration; install the AI Coding Agents pack and check SDK settings",
+                    )
+                }
                 val report = AndroidBuildReadinessReport.parse(result.stdout, api, version)
                     ?: return ToolResult.Failure("Missing or invalid readiness report; check the installed AI Coding Agents pack")
                 val expectedExit = if (report.unavailableChecks.isEmpty()) 0 else 1
