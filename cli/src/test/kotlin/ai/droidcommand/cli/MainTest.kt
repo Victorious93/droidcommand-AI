@@ -44,6 +44,7 @@ class MainTest {
                 "shizuku_read_device_state",
                 "shizuku_pm_grant",
                 "victorsuite_capabilities",
+                "victorsuite_build_readiness",
                 "build_project",
                 "run_metasploit_module",
                 "run_setoolkit_attack",
@@ -102,6 +103,15 @@ class MainTest {
     @Test
     fun `pilot victorsuite_capabilities fails cleanly against NullTermuxExecutor, even when approved`() {
         val exitCode = runPilot(buildSession(ApprovalPrompt { true }), listOf("victorsuite_capabilities"))
+        assertEquals(1, exitCode)
+    }
+
+    @Test
+    fun `pilot victorsuite_build_readiness fails cleanly without a device`() {
+        val exitCode = runPilot(
+            buildSession(ApprovalPrompt { true }),
+            listOf("victorsuite_build_readiness", "api=36", "buildTools=36.0.0"),
+        )
         assertEquals(1, exitCode)
     }
 
