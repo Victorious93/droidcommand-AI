@@ -151,6 +151,49 @@ class BuildPipelineTest {
     }
 
     @Test
+    fun `an Android build that returns no requested APK cannot succeed`() {
+        val before = Files.list(root).use { it.count() }
+        val req = request().copy(projectType = ProjectType.ANDROID, requestedArtifactTypes = setOf(ArtifactType.APK))
+
+        val result = assertIs<BuildResult.Failure>(pipeline().execute(req))
+
+        assertEquals(BuildStage.VALIDATE_RESULT, result.failedStage)
+        assertEquals("ARTIFACT_NOT_FOUND", result.error.code)
+        assertTrue(result.error.message.contains("APK"))
+        assertEquals(before, Files.list(root).use { it.count() })
+    }
+
+    @Test
+    fun `an unrelated output cannot satisfy a requested APK`() {
+        val executor = MockBuildExecutor { context ->
+            val log = Files.createTempFile(Path.of(context.workspace.rootPath), "build", ".log")
+            Files.writeString(log, "build output")
+            val artifact = Artifact("a1", "b1", ArtifactType.LOG, log.toString(), log.fileName.toString(), Files.size(log), "x", Instant.now())
+            BuildExecutionResult.Success(0, "ok", listOf(artifact))
+        }
+        val req = request().copy(projectType = ProjectType.ANDROID, requestedArtifactTypes = setOf(ArtifactType.APK))
+
+        val result = assertIs<BuildResult.Failure>(pipeline(executor = executor).execute(req))
+
+        assertEquals("ARTIFACT_NOT_FOUND", result.error.code)
+    }
+
+    @Test
+    fun `all explicitly requested artifact types must be returned`() {
+        val executor = MockBuildExecutor { context ->
+            val file = Files.createTempFile(Path.of(context.workspace.rootPath), "artifact", ".jar")
+            Files.writeString(file, "fixture")
+            val artifact = Artifact("a1", "b1", ArtifactType.JAR, file.toString(), file.fileName.toString(), Files.size(file), "x", Instant.now())
+            BuildExecutionResult.Success(0, "ok", listOf(artifact))
+        }
+        val incomplete = request().copy(requestedArtifactTypes = setOf(ArtifactType.JAR, ArtifactType.LOG))
+        val complete = request().copy(requestedArtifactTypes = setOf(ArtifactType.JAR))
+
+        assertIs<BuildResult.Failure>(pipeline(executor = executor).execute(incomplete))
+        assertIs<BuildResult.Success>(pipeline(executor = executor).execute(complete))
+    }
+
+    @Test
     fun `an artifact outside the workspace root is rejected at VALIDATE_RESULT, even if it exists and matches its declared size`() {
         // A file that genuinely exists with the right size, but sitting directly
         // under the top-level authorized root rather than inside the workspace
