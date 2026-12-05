@@ -168,7 +168,7 @@ class BuildPipelineTest {
         val executor = MockBuildExecutor { context ->
             val log = Files.createTempFile(Path.of(context.workspace.rootPath), "build", ".log")
             Files.writeString(log, "build output")
-            val artifact = Artifact("a1", "b1", ArtifactType.LOG, log.toString(), log.fileName.toString(), Files.size(log), "x", Instant.now())
+            val artifact = Artifact("a1", "b1", ArtifactType.LOG, log.toString(), log.fileName.toString(), sizeBytes = Files.size(log), checksumSha256 = "x", createdAt = Instant.now())
             BuildExecutionResult.Success(0, "ok", listOf(artifact))
         }
         val req = request().copy(projectType = ProjectType.ANDROID, requestedArtifactTypes = setOf(ArtifactType.APK))
@@ -183,7 +183,7 @@ class BuildPipelineTest {
         val executor = MockBuildExecutor { context ->
             val file = Files.createTempFile(Path.of(context.workspace.rootPath), "artifact", ".jar")
             Files.writeString(file, "fixture")
-            val artifact = Artifact("a1", "b1", ArtifactType.JAR, file.toString(), file.fileName.toString(), Files.size(file), "x", Instant.now())
+            val artifact = Artifact("a1", "b1", ArtifactType.JAR, file.toString(), file.fileName.toString(), sizeBytes = Files.size(file), checksumSha256 = "x", createdAt = Instant.now())
             BuildExecutionResult.Success(0, "ok", listOf(artifact))
         }
         val incomplete = request().copy(requestedArtifactTypes = setOf(ArtifactType.JAR, ArtifactType.LOG))
