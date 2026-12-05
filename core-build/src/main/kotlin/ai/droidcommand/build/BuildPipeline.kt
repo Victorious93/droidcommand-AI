@@ -129,6 +129,15 @@ class BuildPipeline(
         }
 
         // STAGE: VALIDATE_RESULT
+        val missingTypes = request.requestedArtifactTypes - artifacts.map { it.type }.toSet()
+        if (missingTypes.isNotEmpty()) {
+            workspace.transition(WorkspaceState.FAILED)
+            cleanupBestEffort(workspace, events) { t, m, md -> emit(t, m, md) }
+            return terminate(
+                BuildStage.VALIDATE_RESULT,
+                BuildError.ArtifactNotFound("Missing requested artifact type(s): ${missingTypes.sortedBy { it.name }.joinToString()}"),
+            )
+        }
         val workspaceRoot = Path.of(workspace.rootPath).normalize()
         for (artifact in artifacts) {
             val path = Path.of(artifact.path).normalize()
