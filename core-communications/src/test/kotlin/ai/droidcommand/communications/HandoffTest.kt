@@ -15,7 +15,9 @@ import kotlin.test.assertTrue
 /** Bots text and respond by CONVERSATION, as a draft the owner sends. No number is accepted and nothing here sends. */
 class HandoffTest {
     private val archive = FakeArchive()
-    private val handoff = FakeArchive().apply { answer = { _, _ -> ok("draftId" to "x", "state" to "received") } }
+    private val handoff = FakeArchive().apply {
+        answer = { _, params -> ok("draftId" to params.getValue("draftId").jsonPrimitive.content, "state" to "received") }
+    }
     private val backend = VictorSmsCommsBackend(archive, { 1_000L }, handoff = handoff)
     private val uid = "0123456789abcdef0123456789abcdef"
     private fun ctx(id: String = "req-000001") = BackendContext("com.victorious.bots", "bot1", id, "approved", null)
@@ -43,13 +45,40 @@ class HandoffTest {
 
     @Test fun `missing or terminal handoff states never claim a draft is queued`() {
         for (state in listOf(null, "submitted", "declined", "failed", "unknown", "unexpected")) {
-            handoff.answer = { _, _ -> if (state == null) ok() else ok("state" to state) }
+            handoff.answer = { _, params ->
+                val id = "draftId" to params.getValue("draftId").jsonPrimitive.content
+                if (state == null) ok(id) else ok(id, "state" to state)
+            }
             val j = json(backend.call("communications.send_sms", mapOf("conversation" to uid, "body" to "hi"), ctx()))
             assertEquals("false", j["queued_for_owner"]!!.jsonPrimitive.content)
             assertEquals("false", j["awaiting_owner"]!!.jsonPrimitive.content)
             assertEquals("false", j["sent"]!!.jsonPrimitive.content)
             assertFalse(j["note"]!!.jsonPrimitive.content.contains("Waiting for the owner"))
             if (state == null) assertEquals("unknown", j["state"]!!.jsonPrimitive.content)
+        }
+    }
+
+    @Test fun `missing malformed or unrelated draft IDs cannot confirm review or status`() {
+        val args = mapOf("conversation" to uid, "body" to "Synthetic draft")
+        val badIds = listOf(
+            null,
+            kotlinx.serialization.json.JsonNull,
+            kotlinx.serialization.json.JsonPrimitive(1),
+            kotlinx.serialization.json.JsonObject(emptyMap()),
+            kotlinx.serialization.json.JsonPrimitive("dca-other"),
+        )
+        for (bad in badIds) {
+            handoff.answer = { _, _ ->
+                val result = buildJsonObject {
+                    if (bad != null) put("draftId", bad)
+                    put("state", "received")
+                }
+                ArchiveAnswer.Ok(result)
+            }
+            handoff.calls.clear()
+            assertTrue(backend.call("communications.create_draft", args, ctx()) is BackendResult.Uncertain)
+            assertTrue(backend.call("communications.get_delivery_status", mapOf("message_id" to "dca-req-000001"), ctx()) is BackendResult.Uncertain)
+            assertEquals(listOf(HandoffWire.FROM_ARCHIVE, HandoffWire.STATUS), handoff.calls.map { it.first })
         }
     }
 
