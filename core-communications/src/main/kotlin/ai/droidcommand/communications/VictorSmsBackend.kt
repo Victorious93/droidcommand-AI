@@ -130,7 +130,8 @@ class VictorSmsCommsBackend(
             if (!DRAFT_ID.matches(id)) return BackendResult.Refused("invalid_parameters", "That is not a draft id this connector issued.")
             return when (val a = ch.call(HandoffWire.STATUS, buildJsonObject { put("draftId", id) })) {
                 is ArchiveAnswer.Ok -> {
-                    val state = (a.result["state"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    if (!matchesDraft(a.result, id)) return unconfirmedDraft()
+                    val state = draftState(a.result)
                     BackendResult.Ok(
                         buildJsonObject {
                             put("draft_id", id)
@@ -155,7 +156,8 @@ class VictorSmsCommsBackend(
         }
         return when (val a = ch.call(HandoffWire.FROM_ARCHIVE, params)) {
             is ArchiveAnswer.Ok -> {
-                val state = (a.result["state"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty()
+                if (!matchesDraft(a.result, draftId)) return unconfirmedDraft()
+                val state = draftState(a.result)
                 BackendResult.Ok(
                     buildJsonObject {
                         put("draft_id", draftId)
@@ -170,6 +172,17 @@ class VictorSmsCommsBackend(
             else -> handoffFailure(a)
         }
     }
+
+    // The outer bridge request ID correlates the RPC, not the stored draft carried inside the reply.
+    private fun matchesDraft(result: JsonObject, expectedId: String): Boolean =
+        (result["draftId"] as? JsonPrimitive)?.takeIf { it.isString }?.content == expectedId
+
+    private fun draftState(result: JsonObject): String =
+        (result["state"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty()
+
+    private fun unconfirmedDraft() = BackendResult.Uncertain(
+        "VictorSMS did not confirm the expected draft. Check its review queue before trying again.",
+    )
 
     private fun handoffFailure(a: ArchiveAnswer, statusCheck: Boolean = false): BackendResult = when (a) {
         // VictorSMS answers not_found to a status check for a draft it has no record of; for a new draft it means the conversation is not shared.
