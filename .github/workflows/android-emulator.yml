@@ -172,6 +172,37 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Reuse the exact debug app that passed the emulator suite; do not build or publish a release.
+      # This QA artifact is optional and does not affect the existing release validation result.
+      - name: Prepare verified emulator APK for reuse
+        id: emulator_apk
+        if: success()
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          [[ -f "$apk" ]] || apk=app/build/intermediates/apk/debug/app-debug.apk
+          [[ -f "$apk" ]] || { echo "::error::Emulator debug APK was not found"; exit 1; }
+          abis="$(unzip -Z1 "$apk" | awk -F/ '$1 == "lib" && $3 ~ /[.]so$/ {print $2}' | sort -u)"
+          [[ "$abis" == x86_64 ]] || { echo "::error::Expected only x86_64 native libraries"; exit 1; }
+          [[ "$(stat -c %s "$apk")" -le 300000000 ]] || { echo "::error::APK exceeds the 300 MB emulator upload limit"; exit 1; }
+          mkdir -p emulator-apk
+          cp "$apk" emulator-apk/app-x86_64-debug.apk
+          (cd emulator-apk && sha256sum app-x86_64-debug.apk > SHA256SUMS)
+
+      - name: Upload verified x86_64 emulator APK
+        if: success() && steps.emulator_apk.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: app-x86_64-emulator-apk
+          path: |
+            emulator-apk/app-x86_64-debug.apk
+            emulator-apk/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Upload emulator screenshots
         if: always()
         uses: actions/upload-artifact@v4
