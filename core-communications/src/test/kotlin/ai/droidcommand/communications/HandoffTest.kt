@@ -60,14 +60,20 @@ class HandoffTest {
 
     @Test fun `missing malformed or unrelated draft IDs cannot confirm review or status`() {
         val args = mapOf("conversation" to uid, "body" to "Synthetic draft")
-        val badIds = listOf(null, kotlinx.serialization.json.JsonNull, kotlinx.serialization.json.JsonPrimitive(1),
-            kotlinx.serialization.json.JsonObject(emptyMap()), kotlinx.serialization.json.JsonPrimitive("dca-other"))
+        val badIds = listOf(
+            null,
+            kotlinx.serialization.json.JsonNull,
+            kotlinx.serialization.json.JsonPrimitive(1),
+            kotlinx.serialization.json.JsonObject(emptyMap()),
+            kotlinx.serialization.json.JsonPrimitive("dca-other"),
+        )
         for (bad in badIds) {
             handoff.answer = { _, _ ->
-                ArchiveAnswer.Ok(buildJsonObject {
+                val result = buildJsonObject {
                     if (bad != null) put("draftId", bad)
                     put("state", "received")
-                })
+                }
+                ArchiveAnswer.Ok(result)
             }
             handoff.calls.clear()
             assertTrue(backend.call("communications.create_draft", args, ctx()) is BackendResult.Uncertain)
