@@ -11,12 +11,12 @@ import kotlin.test.assertTrue
 class LocalVoicePreviewTest {
     @Test
     fun `a local preview has bounded mono PCM and cannot be mutated through a byte copy`() {
-        val preview = assertIs<LocalVoicePreviewResult.Ready>(
-            LocalVoicePreviewBuilder(engine { emit ->
-                assertTrue(emit(floatArrayOf(-1f, 0f)))
-                assertTrue(emit(floatArrayOf(1f)))
-            }).build("Review me", maxBytes = 50),
-        ).preview
+        val synth = engine { emit ->
+            assertTrue(emit(floatArrayOf(-1f, 0f)))
+            assertTrue(emit(floatArrayOf(1f)))
+        }
+        val result = LocalVoicePreviewBuilder(synth).build("Review me", maxBytes = 50)
+        val preview = assertIs<LocalVoicePreviewResult.Ready>(result).preview
         assertEquals("audio/wav", preview.mimeType)
         assertEquals(50, preview.sizeBytes)
         val bytes = preview.copyWavBytes()
@@ -36,44 +36,49 @@ class LocalVoicePreviewTest {
 
     @Test
     fun `oversize records no partial preview even when engine ignores refusal`() {
-        val builder = LocalVoicePreviewBuilder(engine { emit ->
+        val builderSynth = engine { emit ->
             assertTrue(emit(floatArrayOf(0f)))
             assertFalse(emit(floatArrayOf(0f, 1f)))
             assertFalse(emit(floatArrayOf(0f)))
-        })
+        }
+        val builder = LocalVoicePreviewBuilder(builderSynth)
         assertEquals(LocalVoicePreviewResult.Rejected.TOO_LARGE, builder.build("Review me", maxBytes = 48))
     }
 
     @Test
     fun `hard limit applies even if caller requests a higher cap`() {
-        val builder = LocalVoicePreviewBuilder(engine { emit ->
+        val builderSynth = engine { emit ->
             assertFalse(emit(FloatArray(65_515)))
-        })
+        }
+        val builder = LocalVoicePreviewBuilder(builderSynth)
         assertEquals(LocalVoicePreviewResult.Rejected.TOO_LARGE, builder.build("Review me", maxBytes = Int.MAX_VALUE))
     }
 
     @Test
     fun `cancellation and thrown synthesis discard partial data`() {
         var cancelled = false
-        val interrupted = LocalVoicePreviewBuilder(engine { emit ->
+        val interruptedSynth = engine { emit ->
             assertTrue(emit(floatArrayOf(0f)))
             cancelled = true
             assertFalse(emit(floatArrayOf(0f)))
-        })
+        }
+        val interrupted = LocalVoicePreviewBuilder(interruptedSynth)
         assertEquals(LocalVoicePreviewResult.Rejected.CANCELLED, interrupted.build("Review me") { cancelled })
 
-        val late = LocalVoicePreviewBuilder(engine { emit ->
+        val lateSynth = engine { emit ->
             cancelled = false
             assertTrue(emit(floatArrayOf(0f)))
             cancelled = true
-        })
+        }
+        val late = LocalVoicePreviewBuilder(lateSynth)
         cancelled = false
         assertEquals(LocalVoicePreviewResult.Rejected.CANCELLED, late.build("Review me") { cancelled })
 
-        val failed = LocalVoicePreviewBuilder(engine { emit ->
+        val failedSynth = engine { emit ->
             assertTrue(emit(floatArrayOf(0f)))
             error("Engine failure after output")
-        })
+        }
+        val failed = LocalVoicePreviewBuilder(failedSynth)
         assertEquals(LocalVoicePreviewResult.Rejected.SYNTHESIS_FAILED, failed.build("Review me"))
     }
 
