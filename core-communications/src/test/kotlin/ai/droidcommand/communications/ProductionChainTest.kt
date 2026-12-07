@@ -29,6 +29,7 @@ class ProductionChainTest {
 
     private class Handoff : ArchiveChannel {
         val calls = mutableListOf<Pair<String, JsonObject>>()
+        var status = "submitted"
 
         override fun call(operation: String, params: JsonObject): ArchiveAnswer {
             calls.add(operation to params)
@@ -50,7 +51,7 @@ class ProductionChainTest {
                 HandoffWire.STATUS -> ArchiveAnswer.Ok(
                     buildJsonObject {
                         put("draftId", params.getValue("draftId").jsonPrimitive.content)
-                        put("state", "submitted")
+                        put("state", status)
                     },
                 )
                 else -> ArchiveAnswer.Refused("unsupported_operation", operation)
@@ -88,6 +89,61 @@ class ProductionChainTest {
         assertEquals("submitted", s.getValue("state").jsonPrimitive.content)
         assertEquals("false", s.getValue("delivery_confirmed").jsonPrimitive.content)
         assertTrue(archive.calls.none { it.first == HandoffWire.FROM_ARCHIVE || it.first == HandoffWire.STATUS }, "drafts never travel the read channel")
+    }
+
+    @Test fun `VictorBots can queue once and read a decline with draft and read permissions only`() {
+        val rig = Rig(withModel = false, backendOverride = chain)
+        val text = "  Synthetic Fleet marker.\nSecond line."
+        val args = mapOf("conversation" to uid, "body" to text)
+        val requestId = "vb-0123456789abcdef01234567"
+        val draftId = "dca-$requestId"
+        val draft = "communications.create_draft"
+        val status = "communications.get_delivery_status"
+        val statusArgs = mapOf("message_id" to draftId)
+        val draftGrant = rig.grant(Rig.APP, CommsPermission.CREATE_DRAFTS)
+        val readGrant = rig.grant(Rig.APP, CommsPermission.READ_MESSAGES)
+
+        val queued = rig.call(draft, args, rid = requestId, expires = rig.now + 120_000, minV = 1)
+        assertEquals("completed", queued.state)
+        assertEquals(requestId, queued.getValue("request_id").jsonPrimitive.content)
+        val result = queued.getValue("result").jsonObject
+        assertEquals(draftId, result.getValue("draft_id").jsonPrimitive.content)
+        assertEquals(JsonPrimitive(false), result.getValue("sent"))
+        assertEquals(JsonPrimitive(true), result.getValue("awaiting_owner"))
+        assertEquals("awaiting_owner", result.getValue("state").jsonPrimitive.content)
+        val frame = handoff.calls.single()
+        assertEquals(HandoffWire.FROM_ARCHIVE, frame.first)
+        assertEquals(
+            buildJsonObject {
+                put("draftId", draftId)
+                put("conversation", uid)
+                put("body", text)
+            },
+            frame.second,
+        )
+
+        assertEquals(queued, rig.call(draft, args, rid = requestId, expires = rig.now + 120_000, minV = 1))
+        assertEquals(1, handoff.calls.size)
+        assertEquals("not_granted", rig.call("communications.send_sms", args).code)
+        assertEquals(1, handoff.calls.size)
+
+        handoff.status = "declined" // Simulate only the owner's local Decline in the receiving app.
+        val checked = rig.call(status, statusArgs)
+        assertEquals("completed", checked.state)
+        val checkedResult = checked.getValue("result").jsonObject
+        assertEquals(draftId, checkedResult.getValue("draft_id").jsonPrimitive.content)
+        assertEquals("declined", checkedResult.getValue("state").jsonPrimitive.content)
+        assertEquals(JsonPrimitive(false), checkedResult.getValue("delivery_confirmed"))
+        assertEquals(listOf(HandoffWire.FROM_ARCHIVE, HandoffWire.STATUS), handoff.calls.map { it.first })
+        assertEquals(setOf("draftId"), handoff.calls.last().second.keys)
+
+        rig.grants.revoke(readGrant.id)
+        rig.grants.revoke(draftGrant.id)
+        assertEquals("not_granted", rig.call(status, statusArgs).code)
+        assertEquals("not_granted", rig.call(draft, args).code)
+        assertEquals(2, handoff.calls.size)
+        assertTrue(rig.approvals.pending().isEmpty())
+        assertTrue(rig.model.prompts.isEmpty())
     }
 
     @Test fun `a read capability passes through both wrappers to the archive channel`() {
