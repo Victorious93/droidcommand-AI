@@ -28,6 +28,11 @@ plugins {
 // Optional; only "arm64-v8a" changes packaging. Any other value (including unset)
 // is the existing 4-ABI debug APK.
 val abiFilter: String? = providers.gradleProperty("abiFilter").orNull
+val fleetHostedTest = providers.gradleProperty("fleetHostedTest").map { it.toBooleanStrict() }.getOrElse(false)
+if (fleetHostedTest) {
+    // Keep debug QA intermediates and artifacts away from production packaging and local builds.
+    layout.buildDirectory.set(layout.projectDirectory.dir("build/fleet-hosted-test"))
+}
 
 repositories {
     google()
@@ -78,6 +83,12 @@ android {
         }
     }
 
+    if (fleetHostedTest) {
+        buildTypes.getByName("debug") {
+            versionNameSuffix = "-fleet-hosted-test"
+        }
+    }
+
     if (abiFilter == "arm64-v8a") {
         packaging {
             jniLibs {
@@ -101,6 +112,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+}
+
+// The hosted QA option can only produce debug APKs. Regular builds still bundle the same payload.
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
+    if (fleetHostedTest) it.enable = false
 }
 
 dependencies {
@@ -242,14 +258,16 @@ val fetchShizukuPayload = tasks.register("fetchShizukuPayload", Exec::class) {
     outputs.dir(layout.buildDirectory.dir("generated/shizuku/jniLibs"))
 }
 
-android.sourceSets.getByName("main") {
-    assets.srcDir(layout.buildDirectory.dir("generated/shizuku/assets"))
-    jniLibs.srcDir(layout.buildDirectory.dir("generated/shizuku/jniLibs"))
+if (!fleetHostedTest) {
+    android.sourceSets.getByName("main") {
+        assets.srcDir(layout.buildDirectory.dir("generated/shizuku/assets"))
+        jniLibs.srcDir(layout.buildDirectory.dir("generated/shizuku/jniLibs"))
+    }
 }
 
 tasks.named("preBuild") {
     dependsOn(":core-voice-neural-android:fetchSherpaOnnx")
-    dependsOn(fetchShizukuPayload)
+    if (!fleetHostedTest) dependsOn(fetchShizukuPayload)
 }
 tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Aidl") }.configureEach {
     dependsOn(":core-voice-neural-android:fetchSherpaOnnx")
