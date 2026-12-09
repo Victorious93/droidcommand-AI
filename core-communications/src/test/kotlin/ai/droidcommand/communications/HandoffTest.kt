@@ -143,12 +143,13 @@ class HandoffTest {
     @Test fun `only recognized review outcomes refine a correlated declined receipt`() {
         fun status(state: String, supplied: kotlinx.serialization.json.JsonElement?): kotlinx.serialization.json.JsonObject {
             handoff.answer = { _, _ ->
-                ArchiveAnswer.Ok(buildJsonObject {
+                val reply = buildJsonObject {
                     put("draftId", "dca-r1")
                     put("state", state)
                     if (supplied != null) put("review_outcome", supplied)
                     put("detail", "Untrusted peer text")
-                })
+                }
+                ArchiveAnswer.Ok(reply)
             }
             val receipt = json(backend.call("communications.get_delivery_status", mapOf("message_id" to "dca-r1"), ctx()))
             assertEquals(HandoffWire.STATUS, handoff.calls.last().first)
