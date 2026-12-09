@@ -48,7 +48,7 @@ private val APPS = listOf("com.victorious.bots" to "VictorBots", "com.victorious
  * default. A send always asks you each time unless you also allow automatic replies for one bot.
  */
 @Composable
-fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
+fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel(), onReviewVoicePreview: ((String) -> Unit)? = null) {
     val ui by vm.ui.collectAsState()
     val reviewing by vm.reviewing.collectAsState()
     val checking by vm.checking.collectAsState()
@@ -237,6 +237,11 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel()) {
                 if (d.state == "pending" && d.text.isNotBlank()) {
                     OutlinedButton(enabled = !ui.stopped && !reviewing, onClick = { vm.reviewDraft(d.id) }) {
                         Text("Review in VictorSMS")
+                    }
+                    if (onReviewVoicePreview != null) {
+                        OutlinedButton(onClick = { onReviewVoicePreview(d.id) }) {
+                            Text("Review voice preview")
+                        }
                     }
                     Row {
                         TextButton(enabled = !reviewing, onClick = { vm.reviewDraft(d.id, statusOnly = true) }) { Text("Check review status") }
