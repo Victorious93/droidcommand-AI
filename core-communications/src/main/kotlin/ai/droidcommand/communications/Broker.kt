@@ -126,7 +126,8 @@ class CommsBroker(
         }
         return when (p.task) {
             CommsContract.TASK_DISCOVER -> discover(negotiated)
-            CommsContract.TASK_RECEIPT -> receipts.get(caller, p.requestId)?.let(::receiptJson) ?: unknownReceipt(p.requestId)
+            CommsContract.TASK_RECEIPT ->
+                receipts.get(caller, p.requestId)?.let { cachedReceipt(caller, it) } ?: unknownReceipt(p.requestId)
             else -> call(caller, p, local = false)
         }
     }
@@ -211,7 +212,12 @@ class CommsBroker(
     private fun call(caller: String, p: Parsed, local: Boolean): String {
         val rid = p.requestId
         // 1. Idempotency: a request id is executed at most once, and only for the payload it was first used with.
-        receipts.get(caller, rid)?.let { r -> return if (r.payloadHash != p.hash) err("request_id_reused", "This request id was already used for a different request.", rid) else receiptJson(r) }
+        receipts.get(caller, rid)?.let { receipt ->
+            if (receipt.payloadHash != p.hash) {
+                return err("request_id_reused", "This request id was already used for a different request.", rid)
+            }
+            return cachedReceipt(caller, receipt, botId = p.botId, local = local)
+        }
         val now = clock()
         if (!local) {
             if (p.expiresAt <= now) return err("expired", "The request expired before it was processed.", rid)
@@ -433,6 +439,23 @@ class CommsBroker(
 
     private fun mk(caller: String, p: Parsed, cap: CommsCapability, state: CommsState, code: String, detail: String, json: String, job: String? = null) =
         Receipt(caller, p.requestId, p.hash, cap.id, state, code, detail.take(300), json.take(CommsContract.MAX_RESULT_CHARS), job, clock())
+
+    /**
+     * A status receipt is read evidence, not a continuing permission to see it.
+     * A receipt-only lookup has no authenticated original bot context, so only
+     * a read grant that is not bot-specific is sufficient there. A matching original call can
+     * use its original bot context. Rechecking never re-executes or consumes
+     * a grant, and an unavailable grant does not erase the idempotency record.
+     */
+    private fun cachedReceipt(caller: String, receipt: Receipt, botId: String? = null, local: Boolean = false): String {
+        if (!local && receipt.capability == "communications.get_delivery_status" &&
+            authorizer.check(caller, botId, emptySet(), setOf(CommsPermission.READ_MESSAGES)) is AuthDecision.Denied
+        ) {
+            audit(AuditEventType.ACCESS_DENIED, caller, "stored review status requires a current read grant")
+            return err("not_granted", "A current message-read grant is required to read stored review status.", receipt.requestId)
+        }
+        return receiptJson(receipt)
+    }
 
     private fun receiptJson(r: Receipt): String = CommsContract.JSON.encodeToString(
         JsonObject.serializer(),
