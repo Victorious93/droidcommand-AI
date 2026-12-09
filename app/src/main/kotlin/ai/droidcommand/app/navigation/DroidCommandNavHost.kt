@@ -116,6 +116,7 @@ object Routes {
     const val SYSTEM_TOOLBOX = "advanced/toolbox"
     const val SYSTEM_SETTINGS = "advanced/system-settings"
     const val COMMUNICATIONS = "advanced/communications"
+    const val VOICE_PREVIEW_REVIEW = "advanced/communications/voice-preview/{draftId}"
     const val NOTES_STUDIO = "advanced/notes-studio"
     const val BOT_MAKER = "advanced/bot-maker"
     const val SKILL_FILES = "advanced/skill-files"
@@ -255,7 +256,20 @@ fun DroidCommandNavHost(
             composable(Routes.N8N) { N8nScreen() }
             composable(Routes.SYSTEM_TOOLBOX) { SystemToolboxScreen() }
             composable(Routes.SYSTEM_SETTINGS) { SystemSettingsScreen() }
-            composable(Routes.COMMUNICATIONS) { ai.droidcommand.app.ui.communications.CommunicationsScreen() }
+            composable(Routes.COMMUNICATIONS) {
+                ai.droidcommand.app.ui.communications.CommunicationsScreen(
+                    onReviewVoicePreview = { id -> navController.navigate("advanced/communications/voice-preview/" + android.net.Uri.encode(id)) },
+                )
+            }
+            composable(
+                Routes.VOICE_PREVIEW_REVIEW,
+                arguments = listOf(androidx.navigation.navArgument("draftId") { type = androidx.navigation.NavType.StringType }),
+            ) { entry ->
+                ai.droidcommand.app.ui.voicepreview.VoicePreviewReviewScreen(
+                    draftId = entry.arguments?.getString("draftId").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                )
+            }
             composable(Routes.NOTES_STUDIO) { NotesStudioScreen() }
             composable(Routes.BOT_MAKER) {
                 BotMakerScreen(onRunInChat = {
@@ -372,6 +386,7 @@ private val advancedChildRoutes = setOf(
     Routes.SYSTEM_TOOLBOX,
     Routes.SYSTEM_SETTINGS,
     Routes.COMMUNICATIONS,
+    Routes.VOICE_PREVIEW_REVIEW,
     Routes.NOTES_STUDIO,
     Routes.BOT_MAKER,
     Routes.SKILL_FILES,
