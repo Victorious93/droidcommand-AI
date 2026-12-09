@@ -132,11 +132,18 @@ class VictorSmsCommsBackend(
                 is ArchiveAnswer.Ok -> {
                     if (!matchesDraft(a.result, id)) return unconfirmedDraft()
                     val state = draftState(a.result)
+                    // Older or inconsistent peers leave the reason ambiguous.
+                    val outcome = reviewOutcome(a.result, state)
                     BackendResult.Ok(
                         buildJsonObject {
                             put("draft_id", id)
                             put("state", plainState(state))
-                            put("detail", plainDetail(state))
+                            put("detail", when (outcome) {
+                                "owner_declined" -> "The owner declined the draft. Nothing was sent."
+                                "expired" -> "The draft expired without a decision. Nothing was sent."
+                                else -> plainDetail(state)
+                            })
+                            if (outcome != null) put("review_outcome", outcome)
                             put("delivery_confirmed", false)
                         }.toString(),
                     )
@@ -179,6 +186,15 @@ class VictorSmsCommsBackend(
 
     private fun draftState(result: JsonObject): String =
         (result["state"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty()
+
+    private fun reviewOutcome(result: JsonObject, state: String): String? {
+        if (state != "declined") return null
+        val outcome = (result["review_outcome"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return when (outcome) {
+            "owner_declined", "expired" -> outcome
+            else -> null
+        }
+    }
 
     private fun unconfirmedDraft() = BackendResult.Uncertain(
         "VictorSMS did not confirm the expected draft. Check its review queue before trying again.",
