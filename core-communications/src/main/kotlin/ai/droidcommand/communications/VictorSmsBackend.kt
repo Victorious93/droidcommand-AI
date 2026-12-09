@@ -134,15 +134,16 @@ class VictorSmsCommsBackend(
                     val state = draftState(a.result)
                     // Older or inconsistent peers leave the reason ambiguous.
                     val outcome = reviewOutcome(a.result, state)
+                    val detail = when (outcome) {
+                        "owner_declined" -> "The owner declined the draft. Nothing was sent."
+                        "expired" -> "The draft expired without a decision. Nothing was sent."
+                        else -> plainDetail(state)
+                    }
                     BackendResult.Ok(
                         buildJsonObject {
                             put("draft_id", id)
                             put("state", plainState(state))
-                            put("detail", when (outcome) {
-                                "owner_declined" -> "The owner declined the draft. Nothing was sent."
-                                "expired" -> "The draft expired without a decision. Nothing was sent."
-                                else -> plainDetail(state)
-                            })
+                            put("detail", detail)
                             if (outcome != null) put("review_outcome", outcome)
                             put("delivery_confirmed", false)
                         }.toString(),
