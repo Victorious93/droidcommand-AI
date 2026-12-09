@@ -131,7 +131,8 @@ class ProductionChainTest {
 
         handoff.status = "declined" // Simulate only the owner's local Decline in the receiving app.
         handoff.reviewOutcome = "owner_declined"
-        val checked = rig.call(status, statusArgs)
+        val statusRequestId = "vb-status-0123456789abcdef"
+        val checked = rig.call(status, statusArgs, rid = statusRequestId)
         assertEquals("completed", checked.state)
         val checkedResult = checked.getValue("result").jsonObject
         assertEquals(draftId, checkedResult.getValue("draft_id").jsonPrimitive.content)
@@ -140,10 +141,15 @@ class ProductionChainTest {
         assertEquals(JsonPrimitive(false), checkedResult.getValue("delivery_confirmed"))
         assertEquals(listOf(HandoffWire.FROM_ARCHIVE, HandoffWire.STATUS), handoff.calls.map { it.first })
         assertEquals(setOf("draftId"), handoff.calls.last().second.keys)
+        assertEquals(checked, rig.receipt(statusRequestId))
+        assertEquals(checked, rig.call(status, statusArgs, rid = statusRequestId))
+        assertEquals(2, handoff.calls.size)
 
         rig.grants.revoke(readGrant.id)
         rig.grants.revoke(draftGrant.id)
         assertEquals("not_granted", rig.call(status, statusArgs).code)
+        assertEquals("not_granted", rig.receipt(statusRequestId).code)
+        assertEquals("not_granted", rig.call(status, statusArgs, rid = statusRequestId).code)
         assertEquals("not_granted", rig.call(draft, args).code)
         assertEquals(2, handoff.calls.size)
         assertTrue(rig.approvals.pending().isEmpty())
