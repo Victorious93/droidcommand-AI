@@ -71,7 +71,8 @@ class HandoffTest {
             handoff.answer = { _, _ ->
                 val result = buildJsonObject {
                     if (bad != null) put("draftId", bad)
-                    put("state", "received")
+                    put("state", "declined")
+                    put("review_outcome", "owner_declined")
                 }
                 ArchiveAnswer.Ok(result)
             }
@@ -137,6 +138,57 @@ class HandoffTest {
             assertEquals(plain, j["state"]!!.jsonPrimitive.content, raw)
             assertEquals("false", j["delivery_confirmed"]!!.jsonPrimitive.content, "submitted is not delivered")
         }
+    }
+
+    @Test fun `only recognized review outcomes refine a correlated declined receipt`() {
+        fun status(state: String, supplied: kotlinx.serialization.json.JsonElement?): kotlinx.serialization.json.JsonObject {
+            handoff.answer = { _, _ ->
+                val reply = buildJsonObject {
+                    put("draftId", "dca-r1")
+                    put("state", state)
+                    if (supplied != null) put("review_outcome", supplied)
+                    put("detail", "Untrusted peer text")
+                }
+                ArchiveAnswer.Ok(reply)
+            }
+            val receipt = json(backend.call("communications.get_delivery_status", mapOf("message_id" to "dca-r1"), ctx()))
+            assertEquals(HandoffWire.STATUS, handoff.calls.last().first)
+            return receipt
+        }
+
+        val outcomes = mapOf(
+            "owner_declined" to "The owner declined the draft. Nothing was sent.",
+            "expired" to "The draft expired without a decision. Nothing was sent.",
+        )
+        for ((outcome, detail) in outcomes) {
+            val supplied = kotlinx.serialization.json.JsonPrimitive(outcome)
+            val receipt = status("declined", supplied)
+            assertEquals(outcome, receipt.getValue("review_outcome").jsonPrimitive.content)
+            assertEquals(detail, receipt.getValue("detail").jsonPrimitive.content)
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(false), receipt.getValue("delivery_confirmed"))
+            for (state in listOf("received", "submitted", "failed", "unknown", "unexpected")) {
+                assertFalse(status(state, supplied).containsKey("review_outcome"), state)
+            }
+        }
+        val invalidOutcomes = listOf(
+            null,
+            kotlinx.serialization.json.JsonNull,
+            kotlinx.serialization.json.JsonPrimitive(false),
+            buildJsonObject { put("owner_declined", true) },
+            kotlinx.serialization.json.JsonPrimitive("OWNER_DECLINED"),
+            kotlinx.serialization.json.JsonPrimitive("arbitrary reason"),
+        )
+        for (invalid in invalidOutcomes) {
+            val receipt = status("declined", invalid)
+            assertFalse(receipt.containsKey("review_outcome"))
+            assertEquals("The owner declined it or it expired. Nothing was sent.", receipt.getValue("detail").jsonPrimitive.content)
+        }
+        handoff.answer = { _, params ->
+            ok("draftId" to params.getValue("draftId").jsonPrimitive.content, "state" to "declined", "review_outcome" to "expired")
+        }
+        val stage = json(backend.call("communications.create_draft", mapOf("conversation" to uid, "body" to "Synthetic draft"), ctx()))
+        assertFalse(stage.containsKey("review_outcome"))
+        assertFalse(handoff.calls.any { it.first.startsWith("sms.") })
     }
 
     @Test fun `a malformed draft id is refused before anything is sent to VictorSMS`() {
