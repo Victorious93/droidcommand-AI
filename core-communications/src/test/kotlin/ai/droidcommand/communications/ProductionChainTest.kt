@@ -30,6 +30,7 @@ class ProductionChainTest {
     private class Handoff : ArchiveChannel {
         val calls = mutableListOf<Pair<String, JsonObject>>()
         var status = "submitted"
+        var reviewOutcome: String? = null
 
         override fun call(operation: String, params: JsonObject): ArchiveAnswer {
             calls.add(operation to params)
@@ -52,6 +53,7 @@ class ProductionChainTest {
                     buildJsonObject {
                         put("draftId", params.getValue("draftId").jsonPrimitive.content)
                         put("state", status)
+                        reviewOutcome?.let { put("review_outcome", it) }
                     },
                 )
                 else -> ArchiveAnswer.Refused("unsupported_operation", operation)
@@ -128,11 +130,13 @@ class ProductionChainTest {
         assertEquals(1, handoff.calls.size)
 
         handoff.status = "declined" // Simulate only the owner's local Decline in the receiving app.
+        handoff.reviewOutcome = "owner_declined"
         val checked = rig.call(status, statusArgs)
         assertEquals("completed", checked.state)
         val checkedResult = checked.getValue("result").jsonObject
         assertEquals(draftId, checkedResult.getValue("draft_id").jsonPrimitive.content)
         assertEquals("declined", checkedResult.getValue("state").jsonPrimitive.content)
+        assertEquals("owner_declined", checkedResult.getValue("review_outcome").jsonPrimitive.content)
         assertEquals(JsonPrimitive(false), checkedResult.getValue("delivery_confirmed"))
         assertEquals(listOf(HandoffWire.FROM_ARCHIVE, HandoffWire.STATUS), handoff.calls.map { it.first })
         assertEquals(setOf("draftId"), handoff.calls.last().second.keys)
