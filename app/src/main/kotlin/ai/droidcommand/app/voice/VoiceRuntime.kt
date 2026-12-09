@@ -70,6 +70,23 @@ class VoiceRuntime @Inject constructor(@ApplicationContext context: Context) {
     /** Speaks with the installed neural voice; reports itself unavailable until that voice is installed and loadable. */
     fun neuralTts(): TextToSpeechEngine = InstalledNeuralTts()
 
+    /**
+     * The installed neural voice as a raw [ai.droidcommand.voice.NeuralSynthesizer] for building listen-only
+     * [ai.droidcommand.voice.LocalVoicePreview]s, or null when that voice is not installed. Uses the same pinned,
+     * SHA-256-checked model files as [neuralTts]. Call [refresh] first and use the synthesizer on one worker thread.
+     */
+    fun neuralSynthesizer(): ai.droidcommand.voice.NeuralSynthesizer? {
+        if (VoiceModelCatalog.TTS_LJS_ID !in installed) return null
+        val dir = modelDir(VoiceModelCatalog.TTS_LJS_ID)
+        return SherpaOnnxSynthesizer(
+            NeuralVoiceFiles(
+                model = File(dir, VoiceModelCatalog.LJS_MODEL),
+                tokens = File(dir, VoiceModelCatalog.LJS_TOKENS),
+                lexicon = File(dir, VoiceModelCatalog.LJS_LEXICON),
+            ),
+        )
+    }
+
     /** A wake-word detector over the microphone and the installed keyword model; unavailable until that is installed. */
     fun wakeWordDetector(): WakeWordDetector = InstalledWakeWordDetector()
 
