@@ -166,7 +166,10 @@ class ReplayGuard(private val clock: () -> Long, private val windowMs: Long = 10
     @Synchronized fun firstUse(caller: String, nonce: String): Boolean {
         val now = clock()
         val it = seen.entries.iterator()
-        while (it.hasNext() && (seen.size > capacity || now - it.next().value > windowMs)) it.remove()
+        while (it.hasNext()) {
+            val oldest = it.next()
+            if (seen.size > capacity || now - oldest.value > windowMs) it.remove() else break
+        }
         return seen.putIfAbsent("$caller|$nonce", now) == null
     }
 }
