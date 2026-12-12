@@ -113,7 +113,7 @@ KYC-AuditLab must not get them.
 
 | Member | Repo | Class | How DCA reaches it | Status |
 |---|---|---|---|---|
-| **HackerAI** | [Victorious93/hackeraiETC](https://github.com/Victorious93/hackeraiETC) | Bound companion | AIDL `IHackerAIService`; `core-hackerai` | PARTIAL (not one of the nine room-fleet items) |
+| **HackerAI** | [Victorious93/HackerAI-Commander](https://github.com/Victorious93/HackerAI-Commander) | Bound companion | AIDL `IHackerAIService`; `core-hackerai` | PARTIAL (not one of the nine room-fleet items) |
 | **Pentest-Swarm-AI** | [Victorious93/Pentest-Swarm-AI](https://github.com/Victorious93/Pentest-Swarm-AI) | Bound companion | One command-envelope AIDL (planned). Older REST/AIDL copies in this repo are not LIVE | PLANNED |
 | **VictorSuite** | `Victorious93/VictorSuite` (documented; not publicly resolvable 2026-10-14) | Termux IPC | `com.termux` + `RUN_COMMAND` / plugin IPC; gated on their PR #15 | PARTIAL |
 | **RootForge OS** | [Victorious93/rootforge-os](https://github.com/Victorious93/rootforge-os) | External node | Their main already has Messenger + JSON (`ai.rootforge.os.action.BRIDGE`). This repo speaks SSH fallback only. No DependencyGuard, no shared signing key | PARTIAL |
