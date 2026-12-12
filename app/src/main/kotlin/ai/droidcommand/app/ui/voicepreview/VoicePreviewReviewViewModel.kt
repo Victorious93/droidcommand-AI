@@ -13,9 +13,11 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -28,11 +30,15 @@ data class VoicePreviewReviewUi(
     val fingerprint: String? = null,
     /** Set when the draft can no longer be reviewed at all. */
     val unavailable: String? = null,
+    /** True while drafts are switched off for the draft's conversation. */
+    val revoked: Boolean = false,
 )
 
 /**
  * Owner-facing review of one listen-only voice preview made from a reply draft, using the on-device neural voice.
- * It never sends, never hands the audio to VictorSMS and never changes the draft. COMPILES; NEVER RUN on a device.
+ * It never sends, never hands the audio to VictorSMS and never changes the draft. The review rules, expiry and the
+ * fail-closed check of the conversation's draft permission live in [VoicePreviewReviewSession].
+ * COMPILES; NEVER RUN on a device.
  */
 @HiltViewModel
 class VoicePreviewReviewViewModel @Inject constructor(
@@ -42,9 +48,10 @@ class VoicePreviewReviewViewModel @Inject constructor(
     private val mutable = MutableStateFlow(VoicePreviewReviewUi())
     val ui: StateFlow<VoicePreviewReviewUi> = mutable.asStateFlow()
 
-    private var review: VoicePreviewReview? = null
+    private var session: VoicePreviewReviewSession? = null
     private var draftId: String? = null
     private var generationJob: Job? = null
+    private var tickerJob: Job? = null
     private val player = WavPreviewPlayer()
 
     /** Opens the review for [id] and generates the first preview. */
@@ -52,14 +59,22 @@ class VoicePreviewReviewViewModel @Inject constructor(
         if (draftId == id) return
         draftId = id
         viewModelScope.launch {
-            val binding = withContext(Dispatchers.IO) { currentBinding(id) }
-            if (binding == null) {
-                mutable.value = VoicePreviewReviewUi(unavailable = "That reply draft is no longer available.")
-                return@launch
-            }
-            review = VoicePreviewReview(binding)
+            val s = VoicePreviewReviewSession(
+                draftId = id,
+                currentBinding = ::currentBinding,
+                localSnapshot = ::localSnapshot,
+                conversationAllowed = { conversation -> conversation in drafts.inbox.enabledAt() },
+                synthesize = { text ->
+                    voice.refresh()
+                    val synth = voice.neuralSynthesizer()
+                    if (synth == null) LocalVoicePreviewResult.Rejected.UNAVAILABLE else LocalVoicePreviewBuilder(synth).build(text)
+                },
+            )
+            val generateFirst = withContext(Dispatchers.IO) { s.open() }
+            session = s
             publish()
-            generate()
+            startTicker()
+            if (generateFirst) generate()
         }
     }
 
@@ -74,44 +89,44 @@ class VoicePreviewReviewViewModel @Inject constructor(
         )
     }
 
+    /** Local read only: no VictorSMS call. */
+    private fun localSnapshot(id: String): VoicePreviewDraftSnapshot? {
+        val draft = drafts.inbox.pending().firstOrNull { it.id == id && it.text.isNotBlank() } ?: return null
+        return VoicePreviewDraftSnapshot(draft.id, draft.text, draft.conversation)
+    }
+
     fun regenerate() = generate()
 
     private fun generate() {
-        val r = review ?: return
-        val id = draftId ?: return
+        val s = session ?: return
         if (generationJob?.isActive == true) return
         stopPlayback()
-        r.beginGeneration()
-        mutable.value = mutable.value.copy(generating = true)
-        publish()
         generationJob = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                // Re-read the draft so an edited text or a changed recipient invalidates the old decision.
-                val latest = currentBinding(id)
-                if (latest == null) {
-                    null
-                } else {
-                    r.invalidateIfChanged(latest)
-                    voice.refresh()
-                    val synth = voice.neuralSynthesizer()
-                    if (synth == null) LocalVoicePreviewResult.Rejected.UNAVAILABLE else LocalVoicePreviewBuilder(synth).build(latest.transcript)
-                }
-            }
-            if (result == null) {
-                mutable.value = mutable.value.copy(generating = false, unavailable = "That reply draft is no longer available.")
+            val forBinding = withContext(Dispatchers.IO) { s.beginGeneration() }
+            if (forBinding == null) {
+                publish()
                 return@launch
             }
-            r.recordGeneration(result)
+            mutable.value = mutable.value.copy(generating = true)
+            publish()
+            val result = withContext(Dispatchers.IO) { s.synthesize(forBinding) }
+            // Re-check consent and the draft: a result that finished after drafts were switched off is dropped.
+            withContext(Dispatchers.IO) { s.finishGeneration(forBinding, result) }
             mutable.value = mutable.value.copy(generating = false)
             publish()
         }
     }
 
     fun play() {
-        val preview = review?.state?.preview ?: return
-        mutable.value = mutable.value.copy(playing = true)
-        player.play(preview.copyWavBytes()) {
-            viewModelScope.launch { mutable.value = mutable.value.copy(playing = false) }
+        val s = session ?: return
+        viewModelScope.launch {
+            val preview = withContext(Dispatchers.IO) { s.playablePreview() }
+            publish()
+            if (preview == null) return@launch
+            mutable.value = mutable.value.copy(playing = true)
+            player.play(preview.copyWavBytes()) {
+                viewModelScope.launch { mutable.value = mutable.value.copy(playing = false) }
+            }
         }
     }
 
@@ -121,39 +136,62 @@ class VoicePreviewReviewViewModel @Inject constructor(
     }
 
     fun approve() {
-        val r = review ?: return
-        val id = draftId ?: return
+        val s = session ?: return
         viewModelScope.launch {
-            // Re-read the draft so an edited text or changed recipient cannot be approved against a stale preview.
-            val latest = withContext(Dispatchers.IO) { currentBinding(id) }
-            if (latest == null) {
-                mutable.value = mutable.value.copy(unavailable = "That reply draft is no longer available.")
-                return@launch
-            }
-            r.invalidateIfChanged(latest)
-            r.approve()
+            // Re-read consent and the draft so an expired preview, a revoked conversation, or an edited text or
+            // changed recipient cannot be approved against a stale preview.
+            withContext(Dispatchers.IO) { s.approve() }
             publish()
         }
     }
 
     fun decline() {
+        val s = session ?: return
         stopPlayback()
-        review?.decline()
-        publish()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { s.decline() }
+            publish()
+        }
+    }
+
+    /** While the screen is open, notice expiry and a switched-off conversation without waiting for a tap. */
+    private fun startTicker() {
+        tickerJob?.cancel()
+        tickerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(TICK_MS)
+                val s = session ?: continue
+                if (mutable.value.generating) continue
+                withContext(Dispatchers.IO) { s.refreshLocal() }
+                publish()
+            }
+        }
     }
 
     private fun publish() {
-        val s = review?.state
-        val info = s?.preview?.let { WavHeader.parse(it.copyWavBytes()) }
+        val s = session
+        val st = s?.state
+        val info = st?.preview?.let { WavHeader.parse(it.copyWavBytes()) }
         mutable.value = mutable.value.copy(
-            review = s,
+            review = st,
             durationMs = info?.durationMs,
-            fingerprint = s?.preview?.let { VoicePreviewReview.audioFingerprint(it) },
+            fingerprint = st?.preview?.let { VoicePreviewReview.audioFingerprint(it) },
+            unavailable = if (s != null) s.unavailable else mutable.value.unavailable,
+            revoked = s?.revoked ?: false,
         )
+        if (mutable.value.playing && (st?.preview == null || s?.revoked == true)) {
+            player.stop()
+            mutable.value = mutable.value.copy(playing = false)
+        }
     }
 
     override fun onCleared() {
         generationJob?.cancel()
+        tickerJob?.cancel()
         player.release()
+    }
+
+    private companion object {
+        const val TICK_MS = 1_000L
     }
 }

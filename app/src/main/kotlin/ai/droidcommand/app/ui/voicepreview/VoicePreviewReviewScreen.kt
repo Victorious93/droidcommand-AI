@@ -38,7 +38,9 @@ private val NeonMuted = Color(0xFF8FA3C2)
 
 /**
  * Review screen for a listen-only voice preview of one reply draft: listen, then Decline, Regenerate or Approve.
- * Approving is a local note only; nothing is sent and the draft stays a draft.
+ * Approving is a local note only; nothing is sent and the draft stays a draft. A preview expires after
+ * [ai.droidcommand.voice.VoicePreviewReview.DEFAULT_TTL_MS]; an expired preview is shown as expired and cannot be
+ * played or approved until it is regenerated.
  */
 @Composable
 fun VoicePreviewReviewScreen(
@@ -98,12 +100,14 @@ fun VoicePreviewReviewScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = NeonBackground),
                     ) { Text(if (ui.playing) "Stop" else "▶ Listen") }
                 }
+                review.phase == VoicePreviewPhase.EXPIRED -> Text("Expired. This voice preview is no longer valid. Tap Regenerate to make a new one.", color = NeonMagenta)
+                ui.revoked -> Text("No preview. Drafts are switched off for this conversation.", color = NeonMagenta)
                 else -> Text(if (review.phase == VoicePreviewPhase.FAILED) "No preview." else "No preview yet.", color = NeonMuted)
             }
             review.message?.let { Text(it, color = NeonMuted) }
         }
 
-        val hasPreview = review.phase == VoicePreviewPhase.READY && !ui.generating
+        val hasPreview = review.phase == VoicePreviewPhase.READY && !ui.generating && !ui.revoked
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = vm::decline, enabled = hasPreview && review.decision != VoicePreviewDecision.DECLINED) {
                 Text("Decline", color = NeonMagenta)
@@ -118,10 +122,11 @@ fun VoicePreviewReviewScreen(
             ) { Text("Approve") }
         }
         Text(
-            when (review.decision) {
-                VoicePreviewDecision.APPROVED -> "Status: approved (local review only)"
-                VoicePreviewDecision.DECLINED -> "Status: declined"
-                VoicePreviewDecision.NONE -> "Status: not decided"
+            when {
+                review.phase == VoicePreviewPhase.EXPIRED -> "Status: expired"
+                review.decision == VoicePreviewDecision.APPROVED -> "Status: approved (local review only)"
+                review.decision == VoicePreviewDecision.DECLINED -> "Status: declined"
+                else -> "Status: not decided"
             },
             color = NeonText,
             fontWeight = FontWeight.Bold,
