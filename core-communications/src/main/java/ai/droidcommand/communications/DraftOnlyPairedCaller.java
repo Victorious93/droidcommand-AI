@@ -11,7 +11,7 @@ import java.util.function.IntFunction;
 /** Authenticate the sole archive-draft fixture caller before evaluating its separate operation grant. */
 final class DraftOnlyPairedCaller {
     private static final String HEX = "0123456789abcdef";
-    private static final String VICTOR_BOTS = "com.victorious.bots";
+    static final String VICTOR_BOTS = "com.victorious.bots";
 
     @FunctionalInterface
     interface CurrentPairing {
