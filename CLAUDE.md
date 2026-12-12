@@ -1,5 +1,24 @@
 # DroidCommand AI — orientation for Claude sessions
 
+> **State check 2026-12-12 (`docs/claude-md-state-2026-12`).** Read this before the older banner below.
+> - **`Victorious93/hackeraiETC` is now `Victorious93/HackerAI-Commander`.** GitHub redirects the old
+>   name (same HEAD). References in this file, `README.md` and `COMPANION_PROTOCOL.md` now use the new
+>   name; dated audit docs (`docs/HACKERAI_SOURCE_AUDIT.md`, `docs/AUDIT_2026-09-05.md`) keep the old name
+>   as written. The companion APK lives at `HackerAI-Commander/android/` (package `ai.hackerai.companion`);
+>   its own status table is `android/ARCHITECTURE.md` in that repo.
+> - `settings.gradle.kts` names 64 distinct modules (JVM plus the opt-in Android set). Module counts
+>   further down (24, 25, "17th module") are historical.
+> - CI on `main` is seven workflows: `ci.yml`, `android-apk.yml`, `android-emulator.yml`,
+>   `android-checks.yml`, `android-system-settings.yml`, `hosted-fleet-debug.yml`, `fdroid-ping.yml`.
+> - **Live trackers** (newer than the Consumer Product Roadmap statuses below, which were last set in
+>   October): `docs/FLEET_REMAINING_WORK.md` (fleet worker, VictorTasker, VictorSuite broker, companion
+>   forks), `docs/COMMUNICATIONS_REMAINING_WORK.md` (communications, VictorSMS), and the bottom of
+>   `docs/AUDIT_2026-09-05.md`. Check them and open PRs before picking work.
+> - Nothing in this repo has a recorded physical-device result yet. P0 in `FLEET_REMAINING_WORK.md`
+>   (owner phone test) is still open.
+> - Several agents push here (branches `auto/`, `cursor/`, `dot/`, `feat/`). Rebase on current `main`
+>   and keep PRs small to avoid stepping on each other.
+
 > **Docs refresh 2026-10-15 (`docs/update-claude-md`):** several claims below are stale.
 > Verified against `settings.gradle.kts` and `.github/workflows/` on this date:
 > - Always-on JVM modules in `settings.gradle.kts` now include (among others)
@@ -62,7 +81,7 @@ re-verifying something.
   PR description's claim of what shipped without checking the actual diff. Read this doc before
   starting any graph/memory work.
 - **`docs/HACKERAI_SOURCE_AUDIT.md`** — a focused audit (2026-09-26) of
-  `Victorious93/hackeraiETC` ("HackerAI"), the project owner's other repo,
+  `Victorious93/HackerAI-Commander` (formerly `hackeraiETC`, "HackerAI"), the project owner's other repo,
   read against a migration brief that referred to it as "HackerGPT" (no
   such separate repo exists). Covers its AI agent/tool orchestration
   domain only (multi-agent delegation, runtime re-authorization, step-
@@ -349,9 +368,11 @@ added to the companion app fleet" (2026-09-29) addenda for status. Three
 repos, three different stages — don't re-derive this list, and don't
 inflate any entry's status past what those addenda actually say:
 
-- **`Victorious93/hackeraiETC`** ("HackerAI") — `core-hackerai` (this repo)
-  is a Kotlin port of its subagent-orchestration logic; the companion AIDL
-  binding it will eventually run over is still PLANNED.
+- **`Victorious93/HackerAI-Commander`** (formerly `hackeraiETC`, "HackerAI") —
+  `core-hackerai` (this repo) is a Kotlin port of its subagent-orchestration
+  logic. The companion side of the AIDL binding (`IHackerAIService`,
+  remote-control envelope v1.1) is implemented in that repo's `android/`
+  (its status table, dated 2026-09-30); no device binding has been recorded.
 - **`Victorious93/Pentest-Swarm-AI`** (a fork of the AGPL-3.0
   `Armur-Ai/Pentest-Swarm-AI` — keep that upstream attribution and license
   intact) — `core-pentest-swarm` (this repo) is a real REST client for its
@@ -880,7 +901,7 @@ until RootForge repairs the gates listed there.
 
 DCA integrates with companion APKs via Android Bound Services:
 
-- **HackerAI companion** (`hackeraiETC/android/`) — exposes HackerAI's agent
+- **HackerAI companion** (`HackerAI-Commander/android/`) — exposes HackerAI's agent
   orchestration, skill catalog, and finding validation via `IHackerAIService`
 - **Pentest-Swarm companion** (`Pentest-Swarm-AI/android/`) — exposes the Go
   pentestswarm binary's campaign/chain/playbook capabilities via
@@ -904,7 +925,7 @@ adding companion capabilities, or working on the modules below.
 | `core-hackerai` | `droidcommand-AI/core-hackerai/` | JVM | IMPLEMENTED |
 | `core-pentest-swarm` | `droidcommand-AI/core-pentest-swarm/` | JVM | IMPLEMENTED |
 | `core-companion` | `droidcommand-AI/core-companion/` | Android (excluded from build) | IMPLEMENTED (source only) |
-| HackerAI companion APK | `hackeraiETC/android/` | Android standalone | IMPLEMENTED (source only) |
+| HackerAI companion APK | `HackerAI-Commander/android/` | Android standalone | IMPLEMENTED (source only) |
 | Pentest-Swarm companion APK | `Pentest-Swarm-AI/android/` | Android standalone | IMPLEMENTED (source only) |
 | EDL-Commander companion APK | `Victorious93/EDL-Commander` | Android standalone | PLANNED (`applicationId` `ai.edlcommander.companion`; `IEdlCompanion` AIDL copied here; never device-bound) |
 

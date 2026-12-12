@@ -607,7 +607,7 @@ These files are in `.gitignore` and must be present before the APK assembles.
 
 ```bash
 # HackerAI companion
-cd hackeraiETC/android/
+cd HackerAI-Commander/android/
 ./gradlew :app:assembleDebug
 
 # Pentest-Swarm companion
@@ -641,7 +641,7 @@ do not re-home it under `ai.droidcommand.companion`.
 When modifying any AIDL file, update all three locations atomically:
 
 1. Edit `core-companion/src/main/aidl/...` (source of truth)
-2. Copy to `hackeraiETC/android/app/src/main/aidl/...`
+2. Copy to `HackerAI-Commander/android/app/src/main/aidl/...`
 3. Copy to `Pentest-Swarm-AI/android/app/src/main/aidl/...`
 
 A diverged AIDL file causes a `RemoteException: Binder interface mismatch`
@@ -690,7 +690,7 @@ Each companion APK's `src/test/` directory also has JVM tests (mockk +
 Robolectric) that run without a device:
 
 ```bash
-# In hackeraiETC/android/
+# In HackerAI-Commander/android/
 ./gradlew :app:test
 
 # In Pentest-Swarm-AI/android/
@@ -724,7 +724,7 @@ app (Android)
   └── core-pentest-swarm (JVM)
         └── core-agent, core-security, core-remote, kotlinx-serialization, yamlkt
 
-hackeraiETC/android/ (Android, standalone)
+HackerAI-Commander/android/ (Android, standalone)
   └── core-hackerai via mavenLocal()
 
 Pentest-Swarm-AI/android/ (Android, standalone)
