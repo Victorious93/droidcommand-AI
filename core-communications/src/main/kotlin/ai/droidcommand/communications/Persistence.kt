@@ -185,6 +185,21 @@ class JsonFileReceiptStore(private val file: Path, private val capacity: Int = 5
         // Never drop evidence of what ran to make room: when full, stop accepting (the caller sees a refusal).
         if (cache.size >= capacity) return r.copy(state = CommsState.REFUSED, code = "receipt_store_full", detail = "Receipt store is full; nothing was recorded.")
         cache["${r.caller}|${r.requestId}"] = r
+        try {
+            persist()
+        } catch (e: Exception) {
+            cache.remove("${r.caller}|${r.requestId}") // not on disk, so it must not look recorded
+            throw e
+        }
+        r
+    }
+
+    override fun complete(r: Receipt) = synchronized(lock) {
+        cache["${r.caller}|${r.requestId}"] = r
+        persist() // if this throws, memory has the outcome and disk keeps the reservation ("unknown")
+    }
+
+    private fun persist() {
         JsonFiles.writeAtomic(
             file,
             CommsContract.JSON.encodeToString(
@@ -207,7 +222,6 @@ class JsonFileReceiptStore(private val file: Path, private val capacity: Int = 5
                 ),
             ),
         )
-        r
     }
 }
 
