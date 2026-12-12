@@ -4,6 +4,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.function.LongSupplier
 
 /**
  * A standing authorisation the OWNER created in droidcommand-AI's own UI. Scoped to an app, optionally a bot and a
@@ -61,8 +62,10 @@ sealed class AuthDecision {
 
 class Authorizer(private val grants: GrantStore, private val clock: () -> Long) {
     private fun usable(g: CommsGrant, caller: String, botId: String?, targets: Set<String>): Boolean =
-        !g.revoked && g.caller == caller && (g.expiresAtMs == null || clock() < g.expiresAtMs) && !(g.oneTime && g.uses > 0) &&
-            (g.botId == null || g.botId == botId) && (g.contacts == null || targets.all { it in g.contacts })
+        OwnerGrantScope.usable(
+            g.caller, g.botId, g.contacts, g.expiresAtMs, g.oneTime, g.uses, g.revoked,
+            caller, botId, targets, LongSupplier { clock() },
+        )
 
     /** Every needed permission must be covered by some usable grant for this caller, bot and every named contact. */
     fun check(caller: String, botId: String?, targets: Set<String>, needed: Set<CommsPermission>): AuthDecision {
