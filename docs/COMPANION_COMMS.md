@@ -45,7 +45,8 @@ bot id, lifetime, one use), Remove. The transport never receives the admin objec
 
 State (`files/communications`): `grants.json`, `approvals.json`, `receipts.json`, `emergency-stop`, written atomically. An unreadable grants or approvals
 file is quarantined (`*.corrupt-<time>`) and reads as **no authority**; an unreadable receipts file makes sends refuse (`receipts_unavailable`) because a
-repeat could no longer be detected. Nonces are memory-only, so a request stamped before the last restart is answered `stale_timestamp` and must be re-sent.
+repeat could no longer be detected. That refusal lasts across restarts while the quarantined copy exists (`JsonFileReceiptStore.acknowledgeLoss()` clears it; no screen
+calls it yet, so on a phone only clearing the app's data does). Nonces are memory-only, so a request stamped before the last restart is answered `stale_timestamp` and must be re-sent.
 
 ## Wire
 
