@@ -174,6 +174,20 @@ class JsonFileReceiptStore(private val file: Path, private val capacity: Int = 5
             JsonFiles.quarantine(file)
             healthy = false // receipts were lost: a resend could repeat a send, so sends stop until the owner resets it
         }
+        // The unreadable file is moved aside, so the next start finds none. The kept copy is what remembers the loss.
+        if (quarantined().isNotEmpty()) healthy = false
+    }
+
+    private fun quarantined(): List<Path> = file.toAbsolutePath().parent?.toFile()?.listFiles()
+        ?.filter { it.name.startsWith("${file.fileName}.corrupt-") }?.map { it.toPath() }.orEmpty()
+
+    /**
+     * For the owner only, after checking what was sent: allows sends again. The unreadable copies are kept, renamed.
+     * No screen calls this yet.
+     */
+    fun acknowledgeLoss() = synchronized(lock) {
+        quarantined().forEach { Files.move(it, it.resolveSibling("reviewed-${it.fileName}"), StandardCopyOption.REPLACE_EXISTING) }
+        healthy = true
     }
 
     override fun get(caller: String, requestId: String) = synchronized(lock) { cache["$caller|$requestId"] }

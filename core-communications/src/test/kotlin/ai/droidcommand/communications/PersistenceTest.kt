@@ -119,6 +119,23 @@ class PersistenceTest {
         assertTrue(backend.calls.none { it.first.endsWith("send_sms") })
     }
 
+    @Test fun lostReceiptsStillStopSendsAfterARestartUntilTheOwnerAcknowledges() {
+        Files.write(dir.resolve("receipts.json"), "garbage".toByteArray())
+        val first = Instance()
+        first.admin.addGrant("com.victorious.bots", setOf(SEND_MESSAGES, READ_CONTACTS))
+        eqm("a read writes a new receipts file", "completed", first.call("communications.list_contacts", rid = "read-loss-1").st())
+
+        val restarted = Instance()
+        assertFalse(restarted.receipts.healthy)
+        assertEquals("receipts_unavailable", restarted.call("communications.send_sms", to, "send-loss-1").cd())
+        assertTrue(backend.calls.none { it.first.endsWith("send_sms") })
+
+        restarted.receipts.acknowledgeLoss()
+        assertTrue(restarted.receipts.healthy)
+        assertTrue(Instance().receipts.healthy)
+        assertTrue("copy kept", Files.list(dir).use { s -> s.anyMatch { it.fileName.toString().startsWith("reviewed-receipts.json.corrupt-") } })
+    }
+
     @Test fun grantsCanBeListedScopedRevokedPerAppAndAreValidated() {
         val a = Instance()
         a.admin.addGrant("com.victorious.bots", setOf(READ_CONTACTS), botId = "bot-1", contacts = setOf("to:5550100101"), ttlMs = 3_600_000)
