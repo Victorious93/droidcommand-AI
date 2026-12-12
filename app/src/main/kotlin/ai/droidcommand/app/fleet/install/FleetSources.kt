@@ -24,7 +24,7 @@ object FleetSources {
         FleetAppSource("rootforge", "RootForge OS", FleetCatalog.ROOTFORGE_PACKAGE, "$OWNER/rootforge-os"),
         FleetAppSource("edl-commander", "EDL-Commander", FleetCatalog.EDLCOMMANDER_PACKAGE, "$OWNER/EDL-Commander"),
         FleetAppSource("kyc-auditlab", "KYC-AuditLab", FleetCatalog.KYC_PACKAGE, "$OWNER/KYC-AuditLab"),
-        FleetAppSource("file-manager", "Victorious File Manager", FleetCatalog.FILEMANAGER_PACKAGE, "$OWNER/File-Manager"),
+        FleetAppSource("file-manager", "Victorious File Manager", FleetCatalog.FILEMANAGER_PACKAGE, "$OWNER/VictorFiles"),
         FleetAppSource("keyboard", "Victorious Keyboard", FleetCatalog.KEYBOARD_PACKAGE, "$OWNER/Victorious-Keyboard"),
         FleetAppSource("mesh", "Victorious Mesh", FleetCatalog.MESH_PACKAGE, "$OWNER/victorious-mesh"),
         FleetAppSource("browser", "Victorious Browser", FleetCatalog.BROWSER_PACKAGE, "$OWNER/victorious-browser"),

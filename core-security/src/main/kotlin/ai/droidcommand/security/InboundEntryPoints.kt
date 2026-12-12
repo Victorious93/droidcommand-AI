@@ -255,7 +255,7 @@ object InboundEntryPointCatalog {
         kind = InboundEntryKind.PATTERN,
         certTodo = "TODO: pin File-Manager RELEASE cert when one exists — do not invent. " +
             "Inbound CODE_ASSIST (PR #255) uses KnownNodeSigningCatalog.FILE_MANAGER_DEBUG_UNSTABLE_CI_SECRETS.",
-        packageSource = "KnownFleet.FILE_MANAGER / Victorious93/File-Manager applicationId",
+        packageSource = "KnownFleet.FILE_MANAGER / Victorious93/VictorFiles applicationId",
         notes = "Pattern from PR #255. Not one of the 14 COMPANION_ASSIST callers. " +
             "Outbound Messenger stays fail-open; this inbound pin is the documented debug constant.",
     )

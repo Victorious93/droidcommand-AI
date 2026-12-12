@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FleetUpdateTest {
-    private val repo = "Victorious93/File-Manager"
+    private val repo = "Victorious93/VictorFiles"
     private val source = FleetAppSource("file-manager", "File Manager", "ai.victorious.filemanager", repo)
     private fun url(file: String, r: String = repo) = "https://github.com/$r/releases/download/v1/$file"
     private fun asset(file: String) = ReleaseAsset(file, url(file), 10, null)
@@ -55,8 +55,8 @@ class FleetUpdateTest {
     @Test
     fun `download policy accepts only https github release paths of that repo`() {
         assertTrue(DownloadPolicy.isAllowedAsset(url("a.apk"), repo))
-        assertTrue(DownloadPolicy.isAllowedAsset(url("a.apk").replace("Victorious93/File-Manager", "victorious93/file-manager"), repo))
-        assertFalse(DownloadPolicy.isAllowedAsset(url("a.apk", "Evil/File-Manager"), repo))
+        assertTrue(DownloadPolicy.isAllowedAsset(url("a.apk").replace("Victorious93/VictorFiles", "victorious93/victorfiles"), repo))
+        assertFalse(DownloadPolicy.isAllowedAsset(url("a.apk", "Evil/VictorFiles"), repo))
         assertFalse(DownloadPolicy.isAllowedAsset("http://github.com/$repo/releases/download/v1/a.apk", repo))
         assertFalse(DownloadPolicy.isAllowedAsset("https://github.com.evil.com/$repo/releases/download/v1/a.apk", repo))
         assertFalse(DownloadPolicy.isAllowedAsset("https://user@github.com/$repo/releases/download/v1/a.apk", repo))
