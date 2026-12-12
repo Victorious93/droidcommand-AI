@@ -12,6 +12,16 @@ Updated 2026-11-30. Maintainer: Victorious. This is a cross-repository handoff, 
 
 ## Remaining implementation checklist (priority order)
 
+### P0 — isolated archive-draft acceptance
+
+**NOT RUN (2026-12-12).** The [VictorBots acceptance runbook](https://github.com/Victorious93/VictorBots/blob/main/docs/FLEET_NO_SEND_SMOKE.md) is the controlling test procedure. It uses a synthetic saved archive, not live SMS or VictorSMS #70. The existing `fleetHostedTest` flavor compiles the shared application; excluding Shizuku and selecting x86_64 does not make that output eligible.
+
+- [ ] Separate the actual post-#409 archive-draft path from the broad build before assembling anything. Start at `CompanionCommsService` (inbound caller identity), the grant and receipt checks in `CommsBroker`, and `VictorSmsCommsBackend` (outbound archive handoff). Preserve the existing package, certificate and owner-pairing checks on both channels. Do not replace the broker with a simulated success response.
+- [ ] Define a positive operation boundary: discovery, `communications.list_conversations`, `communications.read_conversation`, `communications.create_draft` and `communications.get_delivery_status` for the exact review receipt. The VictorSMS handoff uses `message.draft.from_archive` and `message.draft.status`. Keep the current read grant for cached status and explicit owner review on the receiver. Confirm actual client discovery and request identifiers against VictorBots before treating the proposed list as exhaustive.
+- [ ] The existing Gradle packages are not the isolation boundary: `:core-communications` depends on the agent and security projects, the mixed capability catalogue includes send, and `:core-fleet-messenger` brings a wider project transitively. Extract only the shared, required draft, consent and identity logic into a narrow dependency set, then connect it to a separate limited Android entry point. Do not inherit the regular app sources, package the generic operation catalogue, include privileged control or real send backends, or rely on a flag to disable them at runtime.
+- [ ] Before any device run, prove the exact artifact’s merged manifest, packaged classes/dependencies and allowed operations match the narrow set. Keep package and signer verification intact; a new suffix or signer is not a workaround. Bind the evidence to one exact CI commit, run and digest. Any signer plan must use already authorized test identity or stop for owner review.
+- [ ] Using only the reviewed synthetic archive, verify one draft, exact correlated `owner_declined`, explicit `delivery_confirmed: false`, zero delivery callbacks and denial after revocation. Do not start the separate hosted emulator or reopen its declined file picker. A source audit, simulated wire test or launch is not this acceptance result.
+
 ### P0 — generated audio (DroidCommand-AI, VictorSMS, VictorBots)
 - [ ] Inspect existing system/neural TTS and policy routing. Add a bounded synthesis-to-file/bytes path, using supported audio encoding and explicit provider selection; never silently send private text to a cloud service.
 - [ ] Bind generated audio, transcript, conversation, actor and recipient to a review request. Preview/play, decline, regenerate and approve; changes invalidate approval.
