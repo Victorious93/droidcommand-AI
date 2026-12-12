@@ -338,7 +338,7 @@ class FleetCatalogTest {
         assertEquals(listOf("com.identityshield.companion"), KnownFleet.KYC_AUDITLAB.androidPackages)
         assertTrue(KnownFleet.KYC_AUDITLAB.expectedSigningCertSha256.isEmpty())
         assertEquals("Victorious93/EDL-Commander", KnownFleet.EDL_COMMANDER.repo)
-        assertEquals("Victorious93/File-Manager", KnownFleet.FILE_MANAGER.repo)
+        assertEquals("Victorious93/VictorFiles", KnownFleet.FILE_MANAGER.repo)
         assertTrue(KnownFleet.FILE_MANAGER.packageOrBinary.contains("ai.victorious.filemanager"))
         assertTrue(KnownFleet.FILE_MANAGER.transports.any { it.contains("ai.victorious.filemanager.action.BRIDGE") })
         assertTrue(KnownFleet.FILE_MANAGER.notes.contains("Never DependencyGuard"))
