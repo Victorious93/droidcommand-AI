@@ -300,6 +300,24 @@ class CommsBroker(
         ) {
             return refuse(caller, p, cap, "audit_unavailable", "The audit log could not record this, so it was not run.")
         }
+        // Write-ahead for anything that sends or calls: if the process dies mid-operation, the request id already
+        // reads "unknown", so a resend (including an auto-reply, which needs no approval) cannot run it twice.
+        var reserved = false
+        if (cap.risk == CommsRisk.SEND || cap.risk == CommsRisk.CALL) {
+            val intent = mk(caller, p, cap, CommsState.UNKNOWN, "outcome_unknown", "Started, but no result was recorded; it may or may not have gone out.", "{}")
+            val stored = try {
+                receipts.putIfAbsent(intent)
+            } catch (_: Exception) {
+                return refuse(caller, p, cap, "receipts_unavailable", "The receipt could not be saved, so a send could be repeated. Nothing was sent.", record = false)
+            }
+            if (stored !== intent) {
+                // Either the store is full, or the same request is already recorded or running. Run nothing.
+                if (stored.code == "receipt_store_full") return refuse(caller, p, cap, stored.code, stored.detail, record = false)
+                if (stored.payloadHash != p.hash) return err("request_id_reused", "This request id was already used for a different request.", rid)
+                return cachedReceipt(caller, stored, botId = p.botId, local = local)
+            }
+            reserved = true
+        }
         val result: BackendResult = try {
             when (cap.id) {
                 "communications.generate_reply" -> replies!!.generateReply(p.args, p.botId, backend)
@@ -333,7 +351,13 @@ class CommsBroker(
             is BackendResult.Failed -> mk(caller, p, cap, CommsState.FAILED, "failed", result.message, "{}")
             is BackendResult.Uncertain -> mk(caller, p, cap, CommsState.UNKNOWN, "outcome_unknown", result.message, "{}")
         }
-        val stored = receipts.putIfAbsent(receipt)
+        val stored = if (reserved) {
+            // The operation already ran: report its outcome even if it cannot be written over the reservation.
+            runCatching { receipts.complete(receipt) }
+            receipt
+        } else {
+            receipts.putIfAbsent(receipt)
+        }
         audit(if (stored.state == CommsState.COMPLETED || stored.state == CommsState.RUNNING) AuditEventType.ACCESS_GRANTED else AuditEventType.ACCESS_DENIED, caller, "${cap.id} -> ${stored.state.name.lowercase()} (${stored.code}) request $rid")
         return receiptJson(stored)
     }

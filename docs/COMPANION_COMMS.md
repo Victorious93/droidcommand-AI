@@ -130,6 +130,8 @@ There is deliberately **no** capability that creates, widens or extends a grant 
 * **Audit before action**: anything that sends, calls or changes automation is audited first; a full audit log fails closed
   (`audit_unavailable`).
 * **Uncertain outcomes** are `unknown`, stored, and never retried. A crash during a read is `failed`; during a send/call it is `unknown`.
+  A send or call writes an `unknown` receipt **before** it starts and replaces it with the outcome, so a process death in between,
+  or a resend while it is still running, never repeats it. If that receipt cannot be saved (or the store is full), nothing is sent.
 * **Prompt injection**: conversation text reaches a model only as JSON-quoted data between `<<<DATA` and `DATA>>>`; look-alike
   delimiters in messages are defused. Model output is validated: no tool-call or code text, no leaked instructions, no link,
   email or phone number the **owner** did not supply (links appearing only in incoming messages are not trusted), bounded
