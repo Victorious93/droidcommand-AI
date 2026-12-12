@@ -1,0 +1,1 @@
+package android.content.pm; public abstract class PackageManager { public static final int GET_SIGNING_CERTIFICATES=0x08000000; public abstract PackageInfo getPackageInfo(String name,int flags) throws NameNotFoundException; public abstract String[] getPackagesForUid(int uid); public static class NameNotFoundException extends Exception {} }
