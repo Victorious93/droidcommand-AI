@@ -83,7 +83,11 @@ class JsonFileDraftStore(private val file: File) : DraftStore {
     }
 }
 
-class DraftInbox(private val store: DraftStore = InMemoryDraftStore(), private val clock: () -> Long = System::currentTimeMillis, private val handledCap: Int = 5_000, private val draftCap: Int = 300) {
+/**
+ * [handledCap] applies to each conversation on its own and must stay above what one [ArchivePoller] scan can return
+ * (10 pages of 20), or old messages would be drafted again. [draftCap] drops dismissed drafts before any other.
+ */
+class DraftInbox(private val store: DraftStore = InMemoryDraftStore(), private val clock: () -> Long = System::currentTimeMillis, private val handledCap: Int = 1_000, private val draftCap: Int = 300) {
     private var state = store.load()
 
     private fun key(conversation: String, messageId: String) = "$conversation|$messageId"
@@ -116,14 +120,27 @@ class DraftInbox(private val store: DraftStore = InMemoryDraftStore(), private v
         if (eligible(conversation, messageId, timestamp)) add(conversation, messageId, text, needsInfo, state_) else null
 
     @Synchronized fun markHandled(conversation: String, messageId: String) {
-        commit(state.copy(handled = (state.handled + key(conversation, messageId)).takeLast(handledCap)))
+        commit(state.copy(handled = remember(conversation, messageId)))
     }
 
     /** Records the outcome and marks the message handled in one write, so a crash cannot leave a draft that would be made twice. */
     @Synchronized fun add(conversation: String, messageId: String, text: String, needsInfo: String?, state_: String = "pending"): Draft {
         val d = Draft("d-" + java.util.UUID.randomUUID().toString(), conversation, messageId, text, needsInfo, clock(), state_)
-        commit(state.copy(drafts = (state.drafts + d).takeLast(draftCap), handled = (state.handled + key(conversation, messageId)).takeLast(handledCap)))
+        commit(state.copy(drafts = bounded(state.drafts + d), handled = remember(conversation, messageId)))
         return d
+    }
+
+    /** The handled list with this message added and only this conversation's oldest entries trimmed. */
+    private fun remember(conversation: String, messageId: String): List<String> {
+        val next = state.handled + key(conversation, messageId)
+        var excess = next.count { it.substringBeforeLast('|') == conversation } - handledCap
+        return if (excess <= 0) next else next.filterNot { it.substringBeforeLast('|') == conversation && excess-- > 0 }
+    }
+
+    private fun bounded(drafts: List<Draft>): List<Draft> {
+        var excess = drafts.size - draftCap
+        if (excess <= 0) return drafts
+        return drafts.filterNot { it.state == "dismissed" && excess-- > 0 }.takeLast(draftCap)
     }
 
     @Synchronized fun drafts(): List<Draft> = state.drafts
