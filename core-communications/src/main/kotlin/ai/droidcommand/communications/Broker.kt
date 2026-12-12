@@ -302,6 +302,8 @@ class CommsBroker(
         }
         // Write-ahead for anything that sends or calls: if the process dies mid-operation, the request id already
         // reads "unknown", so a resend (including an auto-reply, which needs no approval) cannot run it twice.
+        // Media review drafts also store their VictorSMS draft id on that reservation so a later attempt can
+        // look the draft up instead of creating another. Approval is still consumed before this write.
         var reserved = false
         if (cap.risk == CommsRisk.SEND || cap.risk == CommsRisk.CALL) {
             val intent = mk(caller, p, cap, CommsState.UNKNOWN, "outcome_unknown", "Started, but no result was recorded; it may or may not have gone out.", "{}")
@@ -461,8 +463,16 @@ class CommsBroker(
     private fun tooLarge(caller: String, p: Parsed, cap: CommsCapability) =
         mk(caller, p, cap, CommsState.FAILED, "result_too_large", "The answer is larger than ${CommsContract.MAX_RESULT_CHARS} characters. Ask for fewer items.", "{}")
 
-    private fun mk(caller: String, p: Parsed, cap: CommsCapability, state: CommsState, code: String, detail: String, json: String, job: String? = null) =
-        Receipt(caller, p.requestId, p.hash, cap.id, state, code, detail.take(300), json.take(CommsContract.MAX_RESULT_CHARS), job, clock())
+    private fun mk(caller: String, p: Parsed, cap: CommsCapability, state: CommsState, code: String, detail: String, json: String, job: String? = null): Receipt {
+        val result = if (cap.id in MediaDraftIds.CAPABILITIES) ensureMediaDraftId(json, MediaDraftIds.of(caller, p.botId, p.requestId)) else json
+        return Receipt(caller, p.requestId, p.hash, cap.id, state, code, detail.take(300), result.take(CommsContract.MAX_RESULT_CHARS), job, clock())
+    }
+
+    private fun ensureMediaDraftId(json: String, draftId: String): String {
+        val o = runCatching { CommsContract.JSON.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: JsonObject(emptyMap())
+        if ((o["draft_id"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull == draftId) return json
+        return JsonObject(o + ("draft_id" to JsonPrimitive(draftId))).toString()
+    }
 
     /**
      * A status receipt is read evidence, not a continuing permission to see it.
@@ -470,6 +480,9 @@ class CommsBroker(
      * a read grant that is not bot-specific is sufficient there. A matching original call can
      * use its original bot context. Rechecking never re-executes or consumes
      * a grant, and an unavailable grant does not erase the idempotency record.
+     *
+     * An unknown media review-draft is not treated as finished: VictorSMS is asked whether
+     * that draft exists, and the answer is reported. The hand-off is never retried.
      */
     private fun cachedReceipt(caller: String, receipt: Receipt, botId: String? = null, local: Boolean = false): String {
         if (!local && receipt.capability == "communications.get_delivery_status" &&
@@ -478,7 +491,58 @@ class CommsBroker(
             audit(AuditEventType.ACCESS_DENIED, caller, "stored review status requires a current read grant")
             return err("not_granted", "A current message-read grant is required to read stored review status.", receipt.requestId)
         }
-        return receiptJson(receipt)
+        return receiptJson(reconcileUnknownMediaDraft(caller, receipt, botId))
+    }
+
+    /**
+     * Same-request restart of an attachment/MMS/voice review draft. Looks the draft up through
+     * `communications.get_delivery_status` (`message.draft.status`). Never calls `from_archive`
+     * again, never sends, and stays unknown when the lookup cannot be completed.
+     */
+    private fun reconcileUnknownMediaDraft(caller: String, receipt: Receipt, botId: String?): Receipt {
+        if (receipt.state != CommsState.UNKNOWN || receipt.capability !in MediaDraftIds.CAPABILITIES) return receipt
+        val draftId = storedMediaDraftId(receipt) ?: botId?.let { MediaDraftIds.of(receipt.caller, it, receipt.requestId) } ?: return receipt
+        val lookedUp = try {
+            backend.call(
+                "communications.get_delivery_status",
+                mapOf("message_id" to draftId),
+                BackendContext(caller, botId, receipt.requestId, "none", null),
+            )
+        } catch (_: Exception) {
+            return receipt
+        }
+        val found = (lookedUp as? BackendResult.Ok)?.takeIf { it.json.length <= CommsContract.MAX_RESULT_CHARS }
+            ?.let { mediaLookupResult(draftId, it.json) } ?: return receipt
+        val completed = receipt.copy(
+            state = CommsState.COMPLETED,
+            code = "ok",
+            detail = "",
+            resultJson = found,
+            finishedAtMs = clock(),
+        )
+        runCatching { receipts.complete(completed) }
+        return completed
+    }
+
+    private fun storedMediaDraftId(receipt: Receipt): String? {
+        val o = runCatching { CommsContract.JSON.parseToJsonElement(receipt.resultJson) as? JsonObject }.getOrNull() ?: return null
+        return (o["draft_id"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotBlank() }
+    }
+
+    /** Null when VictorSMS did not confirm this draft; the reservation then stays unknown. */
+    private fun mediaLookupResult(expectedId: String, statusJson: String): String? {
+        val o = runCatching { CommsContract.JSON.parseToJsonElement(statusJson) as? JsonObject }.getOrNull() ?: return null
+        if ((o["draft_id"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull != expectedId) return null
+        val state = (o["state"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return null
+        if (state.isBlank()) return null
+        return buildJsonObject {
+            put("draft_id", expectedId)
+            put("state", state)
+            put("awaiting_owner", state == "awaiting_owner")
+            put("delivery_confirmed", false)
+            (o["detail"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.let { put("detail", it) }
+            (o["review_outcome"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.let { put("review_outcome", it) }
+        }.toString()
     }
 
     private fun receiptJson(r: Receipt): String = CommsContract.JSON.encodeToString(

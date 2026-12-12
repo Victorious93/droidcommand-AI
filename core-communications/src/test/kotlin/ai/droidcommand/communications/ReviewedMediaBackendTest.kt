@@ -85,6 +85,7 @@ class ReviewedMediaBackendTest {
         assertNull(backend.availability("communications.send_mms"))
         val result = assertIs<BackendResult.Ok>(backend.call("communications.send_mms", args, ctx))
         val draft = channel.drafts.single()
+        assertEquals(MediaDraftIds.of(ctx.caller, ctx.botId, ctx.requestId), draft.getValue("draftId").jsonPrimitive.content)
         assertEquals(recipient, draft.getValue("expected_recipient").jsonPrimitive.content)
         assertEquals(uid, draft.getValue("conversation").jsonPrimitive.content)
         val media = draft.getValue("attachments").jsonArray.single().jsonObject
