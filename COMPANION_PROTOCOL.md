@@ -109,7 +109,7 @@ EXTERNAL_NODE. Catalog id `kyc-auditlab`; tool `kyc_auditlab_status`
 
 ### Victorious File Manager — EXTERNAL_NODE (Messenger)
 
-Victorious File Manager (`Victorious93/File-Manager`) is an independent
+Victorious File Manager (`Victorious93/VictorFiles`) is an independent
 product, the same class as RootForge. It is **not** a companion.
 
 - Package: `ai.victorious.filemanager` (debug: `ai.victorious.filemanager.debug`).

@@ -47,7 +47,7 @@ class FleetRepoLinksTest {
     @Test
     fun `a plain owner and name becomes a github page`() {
         assertEquals("https://github.com/Victorious93/ShizukuV", FleetRepoLinks.url("Victorious93/ShizukuV"))
-        assertEquals("https://github.com/Victorious93/File-Manager", FleetRepoLinks.url("Victorious93/File-Manager"))
+        assertEquals("https://github.com/Victorious93/VictorFiles", FleetRepoLinks.url("Victorious93/VictorFiles"))
     }
 
     @Test
