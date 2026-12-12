@@ -228,6 +228,10 @@ interface ReceiptStore {
 
     fun get(caller: String, requestId: String): Receipt?
     fun putIfAbsent(r: Receipt): Receipt
+
+    /** Replaces the receipt reserved by [putIfAbsent] for the same (caller, request id) with its final outcome. */
+    fun complete(r: Receipt)
+
     fun byJob(caller: String, jobId: String): Receipt?
 }
 
@@ -237,6 +241,10 @@ class InMemoryReceiptStore : ReceiptStore {
     @Synchronized override fun get(caller: String, requestId: String) = map["$caller|$requestId"]
 
     @Synchronized override fun putIfAbsent(r: Receipt): Receipt = map.getOrPut("${r.caller}|${r.requestId}") { r }
+
+    @Synchronized override fun complete(r: Receipt) {
+        map["${r.caller}|${r.requestId}"] = r
+    }
 
     @Synchronized override fun byJob(caller: String, jobId: String) = map.values.firstOrNull { it.caller == caller && it.jobId == jobId }
 }
