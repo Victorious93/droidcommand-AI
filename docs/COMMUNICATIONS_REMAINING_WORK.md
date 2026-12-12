@@ -31,6 +31,7 @@ Updated 2026-12-12. Maintainer: Victorious. This is a cross-repository handoff, 
 ### P1 — reliable conversation management
 - [ ] Connect live incoming events to the existing draft scheduler where not already wired; bounded queues, debounce, per-conversation ordering, isolated context, cancellation, backpressure and emergency stop.
 - [ ] Verify persistent deduplication, restart recovery, rate limits, audit records and uncertain outcomes. No automatic outbound sending.
+  - Rate limits (2026-12-12, branch `auto/comms-rate-limit-restart`): the broker's per-minute limit on sends and calls was memory-only, so a restart reset it. It is now restored from the last minute of send/call receipts. Read, draft, write and admin limits are still memory-only. JVM-tested; not device-verified. The rest of this item is still open.
 - [ ] Run real-model load tests for at least 20 concurrent conversations; measure latency, memory, battery and fairness; retain synthetic 20/50/100 regression coverage.
 
 ### P1 — supported providers and unified inbox (VictorSMS)
