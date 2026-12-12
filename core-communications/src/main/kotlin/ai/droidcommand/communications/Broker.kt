@@ -110,6 +110,18 @@ class CommsBroker(
 ) {
     private val authorizer = Authorizer(grants, clock)
 
+    // The limiter lives in memory. Restore the last minute of sends and calls so a restart does not reset their limit.
+    init {
+        val now = clock()
+        receipts.finishedAfter(now - RateLimiter.WINDOW_MS)
+            .filter { it.state != CommsState.REFUSED && it.finishedAtMs <= now }
+            .sortedBy { it.finishedAtMs }
+            .forEach { r ->
+                val risk = CommsCatalog.get(r.capability)?.risk
+                if (risk == CommsRisk.SEND || risk == CommsRisk.CALL) rate.record(r.caller, risk, r.finishedAtMs)
+            }
+    }
+
     /**
      * Handles one request from a caller whose package and signing certificate the transport has ALREADY verified
      * (same catalogue and pairing as COMPANION_ASSIST). [caller] must come from that verification, never from the payload.
