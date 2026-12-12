@@ -68,12 +68,7 @@ class ReviewedMediaBackend(
         }
         if (!allowed()) return BackendResult.Refused("file_not_shared", "File access changed during preparation.")
         val name = check.safeName.map { if (it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "._ -") it else '_' }.joinToString("")
-        val seed = buildJsonObject {
-            put("caller", ctx.caller)
-            put("bot", ctx.botId.orEmpty())
-            put("request", ctx.requestId)
-        }
-        val draftId = "dca-media-" + Hashes.sha256(seed.toString()).take(48)
+        val draftId = MediaDraftIds.of(ctx.caller, ctx.botId, ctx.requestId)
         val attachment = buildJsonObject {
             put("name", name)
             put("mime", check.mime)
@@ -109,7 +104,7 @@ class ReviewedMediaBackend(
         const val MEDIA_TARGET = "message.draft.media_target"
         const val MAX_BYTES = 128 * 1024
         val UID = Regex("[a-f0-9]{32}")
-        val MEDIA_CAPABILITIES = setOf("communications.send_mms", "communications.send_attachment", "communications.send_voice_message")
+        val MEDIA_CAPABILITIES = MediaDraftIds.CAPABILITIES
         val TYPES = setOf("image/jpeg", "image/png", "image/gif", "audio/amr", "audio/mpeg", "audio/mp4")
         val STATES = setOf("received", "submitted", "declined", "failed", "unknown")
     }

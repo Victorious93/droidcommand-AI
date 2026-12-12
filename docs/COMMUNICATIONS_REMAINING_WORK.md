@@ -1,6 +1,6 @@
 # Victorious Framework — communications remaining work
 
-Updated 2026-11-30. Maintainer: Victorious. This is a cross-repository handoff, not a claim of release readiness. Read [integration report](COMMUNICATIONS_INTEGRATION_REPORT.md) and [companion protocol](COMPANION_COMMS.md) first; inspect current main and open PRs before starting any item.
+Updated 2026-12-12. Maintainer: Victorious. This is a cross-repository handoff, not a claim of release readiness. Read [integration report](COMMUNICATIONS_INTEGRATION_REPORT.md) and [companion protocol](COMPANION_COMMS.md) first; inspect current main and open PRs before starting any item.
 
 ## Existing baseline
 
@@ -23,6 +23,7 @@ Updated 2026-11-30. Maintainer: Victorious. This is a cross-repository handoff, 
 
 ### P0 — durable recovery and scoped media (DroidCommand-AI, VictorBots, File-Manager)
 - [ ] Inspect existing receipt/outbox persistence; close restart gaps in attachment requests and reconcile uncertain acknowledgements without duplicate sends.
+  - Attachment/MMS/voice review drafts (2026-12-12, after #417): an unknown reservation now stores the deterministic VictorSMS media draft id (`dca-media-…`). A later same-request attempt or receipt lookup asks `message.draft.status` and reports what VictorSMS has. It does not create another review draft and never sends. If the lookup fails, or VictorSMS has no record, the receipt stays `unknown` and the hand-off is not retried. JVM-tested (`MediaDraftRecoveryTest`); **not device-verified**. Approval is still consumed before the reservation is written: a crash in that gap still returns `approval_used` for the same request. `CommsBroker.local()` still mints a new request id on every call (a new request is a new media draft id). Text SMS unknown receipts are not looked up in VictorSMS.
 - [ ] Complete File-Manager external-node integration with owner-picked SAF references, exact conversation/bot scopes, metadata-only navigation, preview and revocation. Do not widen Android storage permissions or expose raw paths.
 - [ ] Verify grant expiry/release, shared URI ownership, nested-folder containment, recipient changes and process death. Avoid releasing grants owned by unrelated features.
 - [ ] Keep attachment payloads private; no public hosting workaround.
