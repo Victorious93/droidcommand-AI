@@ -374,7 +374,7 @@ object KnownFleet {
     val FILE_MANAGER = FleetMemberDescriptor(
         id = "file-manager",
         displayName = "Victorious File Manager",
-        repo = "Victorious93/File-Manager",
+        repo = "Victorious93/VictorFiles",
         packageOrBinary = "ai.victorious.filemanager (debug: ai.victorious.filemanager.debug)",
         integrationClass = FleetIntegrationClass.EXTERNAL_NODE,
         status = FleetHonestyStatus.PARTIAL,
