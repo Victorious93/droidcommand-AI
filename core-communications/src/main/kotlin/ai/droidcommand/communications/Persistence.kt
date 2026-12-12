@@ -180,6 +180,8 @@ class JsonFileReceiptStore(private val file: Path, private val capacity: Int = 5
 
     override fun byJob(caller: String, jobId: String) = synchronized(lock) { cache.values.firstOrNull { it.caller == caller && it.jobId == jobId } }
 
+    override fun finishedAfter(afterMs: Long) = synchronized(lock) { cache.values.filter { it.finishedAtMs > afterMs } }
+
     override fun putIfAbsent(r: Receipt): Receipt = synchronized(lock) {
         cache["${r.caller}|${r.requestId}"]?.let { return it }
         // Never drop evidence of what ran to make room: when full, stop accepting (the caller sees a refusal).

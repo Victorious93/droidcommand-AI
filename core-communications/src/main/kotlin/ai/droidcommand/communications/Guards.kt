@@ -177,11 +177,17 @@ class ReplayGuard(private val clock: () -> Long, private val windowMs: Long = 10
 class RateLimiter(private val clock: () -> Long, private val perMinute: (CommsRisk) -> Int = ::defaultLimit) {
     private val hits = ConcurrentHashMap<String, ArrayDeque<Long>>()
 
+    /** Counts an operation that already happened at [atMs] (restored after a restart). Call oldest first. */
+    fun record(caller: String, risk: CommsRisk, atMs: Long) {
+        val q = hits.getOrPut("$caller|${risk.name}") { ArrayDeque() }
+        synchronized(q) { q.addLast(atMs) }
+    }
+
     fun allow(caller: String, risk: CommsRisk): Boolean {
         val q = hits.getOrPut("$caller|${risk.name}") { ArrayDeque() }
         synchronized(q) {
             val now = clock()
-            while (q.isNotEmpty() && now - q.first() >= 60_000) q.removeFirst()
+            while (q.isNotEmpty() && now - q.first() >= WINDOW_MS) q.removeFirst()
             if (q.size >= perMinute(risk)) return false
             q.addLast(now)
             return true
@@ -189,6 +195,8 @@ class RateLimiter(private val clock: () -> Long, private val perMinute: (CommsRi
     }
 
     companion object {
+        const val WINDOW_MS = 60_000L
+
         fun defaultLimit(r: CommsRisk) = when (r) {
             CommsRisk.READ -> 120
             CommsRisk.DRAFT, CommsRisk.WRITE -> 30
@@ -233,6 +241,9 @@ interface ReceiptStore {
     fun complete(r: Receipt)
 
     fun byJob(caller: String, jobId: String): Receipt?
+
+    /** Receipts finished (or reserved) after [afterMs], used to restore the rate limit after a restart. */
+    fun finishedAfter(afterMs: Long): List<Receipt>
 }
 
 class InMemoryReceiptStore : ReceiptStore {
@@ -245,6 +256,8 @@ class InMemoryReceiptStore : ReceiptStore {
     @Synchronized override fun complete(r: Receipt) {
         map["${r.caller}|${r.requestId}"] = r
     }
+
+    @Synchronized override fun finishedAfter(afterMs: Long) = map.values.filter { it.finishedAtMs > afterMs }
 
     @Synchronized override fun byJob(caller: String, jobId: String) = map.values.firstOrNull { it.caller == caller && it.jobId == jobId }
 }
