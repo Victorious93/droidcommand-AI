@@ -142,7 +142,7 @@ class VictorSmsCommsBackend(
                     BackendResult.Ok(
                         buildJsonObject {
                             put("draft_id", id)
-                            put("state", plainState(state))
+                            put("state", ArchiveDraftReceipt.clientState(state))
                             put("detail", detail)
                             if (outcome != null) put("review_outcome", outcome)
                             put("delivery_confirmed", false)
@@ -169,7 +169,7 @@ class VictorSmsCommsBackend(
                 BackendResult.Ok(
                     buildJsonObject {
                         put("draft_id", draftId)
-                        put("state", plainState(state))
+                        put("state", ArchiveDraftReceipt.clientState(state))
                         put("sent", false)
                         put("awaiting_owner", state == "received")
                         if (capability == "communications.send_sms") put("queued_for_owner", state == "received")
@@ -183,19 +183,19 @@ class VictorSmsCommsBackend(
 
     // The outer bridge request ID correlates the RPC, not the stored draft carried inside the reply.
     private fun matchesDraft(result: JsonObject, expectedId: String): Boolean =
-        (result["draftId"] as? JsonPrimitive)?.takeIf { it.isString }?.content == expectedId
+        ArchiveDraftReceipt.matches(
+            expectedId,
+            (result["draftId"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+        )
 
     private fun draftState(result: JsonObject): String =
         (result["state"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty()
 
-    private fun reviewOutcome(result: JsonObject, state: String): String? {
-        if (state != "declined") return null
-        val outcome = (result["review_outcome"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        return when (outcome) {
-            "owner_declined", "expired" -> outcome
-            else -> null
-        }
-    }
+    private fun reviewOutcome(result: JsonObject, state: String): String? =
+        ArchiveDraftReceipt.reviewOutcome(
+            state,
+            (result["review_outcome"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+        )
 
     private fun unconfirmedDraft() = BackendResult.Uncertain(
         "VictorSMS did not confirm the expected draft. Check its review queue before trying again.",
@@ -219,15 +219,6 @@ class VictorSmsCommsBackend(
         "invalid_parameters" -> "VictorSMS did not accept the text (empty, over 1,600 characters, or a bad conversation id)."
         "expired" -> "The draft expired before it could be handed over."
         else -> explain(code, message)
-    }
-
-    private fun plainState(state: String): String = when (state) {
-        "received" -> "awaiting_owner"
-        "submitted" -> "submitted"
-        "declined" -> "declined"
-        "failed" -> "failed"
-        "unknown" -> "unknown"
-        else -> "unknown"
     }
 
     private fun plainDetail(state: String): String = when (state) {
