@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.function.BooleanSupplier;
 
 /** A single owner-confirmed test archive selection; never reads production settings or grants. */
 final class DraftOnlyArchiveSelection {
@@ -73,9 +74,20 @@ final class DraftOnlyArchiveSelection {
 
     /** Separate local owner confirmation; refuses if its reviewed selection has changed. */
     boolean allowTestDrafts(Snapshot reviewed, long now) {
+        return allowTestDrafts(reviewed, now, () -> true);
+    }
+
+    boolean allowTestDrafts(Snapshot reviewed, long now, BooleanSupplier currentReview) {
         if (reviewed == null || !TIMESTAMP.matcher(Long.toString(now)).matches()) return false;
         synchronized (OWNER_WRITES) {
-            return reviewed.equals(read()) && replace(reviewed.conversation(), now);
+            return reviewed.equals(read()) && currentReview.getAsBoolean() && replace(reviewed.conversation(), now);
+        }
+    }
+
+    /** Serialize re-pairing with owner consent writes, including multiple Activity instances. */
+    boolean changePairing(BooleanSupplier change) {
+        synchronized (OWNER_WRITES) {
+            return revokeTestDrafts() && change.getAsBoolean();
         }
     }
 

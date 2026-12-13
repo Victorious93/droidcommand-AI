@@ -2,6 +2,7 @@ package ai.droidcommand.communications;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.content.pm.PackageManager;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -35,7 +36,16 @@ public class DraftOnlyBotsPairingActivity extends Activity {
     private Button revoke;
     private boolean busy;
     private boolean previewed;
-    private int generation;
+    private volatile int generation;
+    private TextView draftStatus;
+    private Button reviewDrafts, allowDrafts, revokeDrafts;
+    private DraftReview draftReview;
+    private DraftOnlyVictorSmsPeer draftSmsPeer;
+    private DraftOnlyAndroidCaller draftBotsCaller;
+
+    private record DraftReview(DraftOnlyArchiveSelection.Snapshot archive,
+                               int botsUid, DraftOnlyVictorSmsPeer.Expected sms, long reviewedAt) {}
+
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -85,6 +95,50 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         smsTrusted = privateInput(layout, "SHA-256 from the trusted VictorSMS test artifact");
         smsSave = button(layout, "Confirm and save VictorSMS test pairing");
         smsRevoke = button(layout, "Revoke VictorSMS test pairing");
+        var draftIntro = new TextView(this);
+        draftIntro.setText("Optional test access: for 30 minutes VictorBots may look up the one "
+                + "selected synthetic archive and stage a draft for on-phone review. "
+                + "Nothing can be sent through this fixture. Pair both test apps first.");
+        layout.addView(draftIntro);
+        draftStatus = new TextView(this);
+        draftStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        draftStatus.setSaveEnabled(false);
+        layout.addView(draftStatus);
+        reviewDrafts = button(layout, "Review 30-minute draft access");
+        allowDrafts = button(layout, "Allow synthetic draft access");
+        revokeDrafts = button(layout, "Revoke synthetic draft access");
+        draftSmsPeer = DraftOnlyInstalledSmsPeer.fromContext(this);
+        draftBotsCaller = new DraftOnlyAndroidCaller(getPackageManager(),
+                DraftOnlyAndroidBotsPairing.fromContext(this));
+        reviewDrafts.setOnClickListener(v -> {
+            if (busy) return;
+            clearDraftReview("Checking the selected archive and installed test peers…");
+            launch(this::readDraftReview, review -> {
+                draftReview = review;
+                draftStatus.setText(review == null
+                        ? "Select a synthetic archive and verify both installed test peers first."
+                        : "Ready for review: one synthetic archive, draft and status only, 30 minutes, no sending.");
+                refreshControls();
+            });
+        });
+        allowDrafts.setOnClickListener(v -> {
+            if (busy || draftReview == null) return;
+            var reviewed = draftReview;
+            int request = generation + 1;
+            clearDraftReview("Confirming synthetic draft access…");
+            launch(() -> confirmDrafts(request, reviewed), ok -> clearDraftReview(Boolean.TRUE.equals(ok)
+                    ? "Synthetic draft access approved for 30 minutes. Sending is unavailable."
+                    : "Draft access was not approved. Review the test peers and archive again."));
+        });
+        revokeDrafts.setOnClickListener(v -> {
+            if (busy) return;
+            clearDraftReview("Revoking synthetic draft access…");
+            launch(archive::revokeTestDrafts, ok -> clearDraftReview(Boolean.TRUE.equals(ok)
+                    ? "Synthetic draft access revoked."
+                    : "Could not revoke synthetic draft access. Do not run the test."));
+        });
+        clearDraftReview("Draft access is separate from pairing and archive selection.");
+
         smsInspect.setOnClickListener(v -> {
             if (busy) return;
             clearSmsReview("Checking installed VictorSMS…");
@@ -102,15 +156,17 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         smsSave.setOnClickListener(v -> {
             if (busy || !smsPreviewed) return;
             String verified = smsTrusted.getText().toString().trim();
+            clearDraftReview("Peer changes require a fresh draft review.");
             clearSmsReview("Checking and saving VictorSMS pairing…");
-            launch(() -> smsOwner.saveConfirmed(verified), ok -> clearSmsReview(Boolean.TRUE.equals(ok)
+            launch(() -> archive.changePairing(() -> smsOwner.saveConfirmed(verified)), ok -> clearSmsReview(Boolean.TRUE.equals(ok)
                     ? "VictorSMS test pairing saved. No access granted."
                     : "VictorSMS pairing not saved. Review the installed signer again."));
         });
         smsRevoke.setOnClickListener(v -> {
             if (busy) return;
+            clearDraftReview("Peer changes require a fresh draft review.");
             clearSmsReview("Revoking VictorSMS test pairing…");
-            launch(smsOwner::revoke, ok -> clearSmsReview(Boolean.TRUE.equals(ok)
+            launch(() -> archive.changePairing(smsOwner::revoke), ok -> clearSmsReview(Boolean.TRUE.equals(ok)
                     ? "VictorSMS test pairing revoked."
                     : "Could not revoke the VictorSMS test pairing. Do not run the test."));
         });
@@ -120,6 +176,7 @@ public class DraftOnlyBotsPairingActivity extends Activity {
             if (busy) return;
             String candidate = archiveId.getText().toString();
             String confirmation = archiveConfirmation.getText().toString();
+            clearDraftReview("Archive changes require a fresh draft review.");
             clearArchiveInput("Saving test archive selection…");
             launch(() -> archive.saveConfirmed(candidate, confirmation),
                     ok -> clearArchiveInput(Boolean.TRUE.equals(ok)
@@ -128,6 +185,7 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         });
         revokeArchive.setOnClickListener(v -> {
             if (busy) return;
+            clearDraftReview("Archive changes require a fresh draft review.");
             clearArchiveInput("Revoking test archive selection…");
             launch(archive::revoke, ok -> clearArchiveInput(Boolean.TRUE.equals(ok)
                     ? "Synthetic archive selection revoked."
@@ -152,14 +210,16 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         save.setOnClickListener(v -> {
             if (busy || !previewed) return;
             String verified = trusted.getText().toString().trim();
+            clearDraftReview("Peer changes require a fresh draft review.");
             clearReview("Checking and saving test pairing…");
-            launch(() -> owner.saveConfirmed(verified), ok -> clearReview(Boolean.TRUE.equals(ok)
+            launch(() -> archive.changePairing(() -> owner.saveConfirmed(verified)), ok -> clearReview(Boolean.TRUE.equals(ok)
                     ? "Test pairing saved." : "Test pairing not saved. Review the installed signer again."));
         });
         revoke.setOnClickListener(v -> {
             if (busy) return;
+            clearDraftReview("Peer changes require a fresh draft review.");
             clearReview("Revoking test pairing…");
-            launch(owner::revoke, ok -> clearReview(Boolean.TRUE.equals(ok)
+            launch(() -> archive.changePairing(owner::revoke), ok -> clearReview(Boolean.TRUE.equals(ok)
                     ? "Test pairing revoked." : "Could not revoke test pairing. Do not run the test."));
         });
         clearReview("Review the installed signer to begin.");
@@ -175,6 +235,7 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         clearReview("Review the installed signer to begin.");
         clearArchiveInput("Choose only the canonical synthetic archive for this run.");
         clearSmsReview("Review the installed VictorSMS signer to begin.");
+        clearDraftReview("Draft access is separate from pairing and archive selection.");
         enqueue(owner::cancelPreview);
         enqueue(smsOwner::cancelPreview);
         super.onStop();
@@ -223,7 +284,41 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         refreshControls();
     }
 
+    private DraftReview readDraftReview() {
+        var selected = archive.read();
+        if (selected == null) return null;
+        try {
+            var info = getPackageManager().getPackageInfo(DraftOnlyPairedCaller.VICTOR_BOTS,
+                    PackageManager.GET_SIGNING_CERTIFICATES);
+            if (info == null || info.applicationInfo == null) return null;
+            int uid = info.applicationInfo.uid;
+            if (!draftBotsCaller.current(uid).getAsBoolean()) return null;
+            // This verifies only local package identity; it never binds to VictorSMS.
+            var sms = draftSmsPeer.beforeConnect("dca-local-review");
+            return sms == null ? null : new DraftReview(selected, uid, sms, System.currentTimeMillis());
+        } catch (PackageManager.NameNotFoundException unavailable) {
+            return null;
+        }
+    }
+
+    private boolean confirmDrafts(int request, DraftReview reviewed) {
+        long now = System.currentTimeMillis();
+        if (now < reviewed.reviewedAt() || now - reviewed.reviewedAt() >= 60_000) return false;
+        return archive.allowTestDrafts(reviewed.archive(), now, () -> request == generation
+                && draftBotsCaller.current(reviewed.botsUid()).getAsBoolean()
+                && draftSmsPeer.stillPaired(reviewed.sms()) && request == generation);
+    }
+
+    private void clearDraftReview(String message) {
+        draftReview = null;
+        draftStatus.setText(message);
+        refreshControls();
+    }
+
     private void refreshControls() {
+        reviewDrafts.setEnabled(!busy);
+        allowDrafts.setEnabled(!busy && draftReview != null);
+        revokeDrafts.setEnabled(!busy);
         smsInspect.setEnabled(!busy);
         smsRevoke.setEnabled(!busy);
         smsSave.setEnabled(!busy && smsPreviewed);

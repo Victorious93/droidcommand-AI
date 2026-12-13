@@ -191,6 +191,68 @@ public final class DraftOnlyBotsPairingActivityChecks {
             var second = smsReader.beforeConnect(request);
             check(second != null && !first.nodeId().equals(second.nodeId()) && !smsReader.stillPaired(first),
                     "same signer reconfirmation does not resurrect an old run");
+            Button reviewDrafts = findButton(fields, "Review 30-minute draft access");
+            Button allowDrafts = findButton(fields, "Allow synthetic draft access");
+            Button revokeDrafts = findButton(fields, "Revoke synthetic draft access");
+            check(!allowDrafts.isEnabled(), "draft access needs a separate local review");
+            selectArchive(screen, selection, confirmation, select, synthetic);
+            reviewDrafts.performClick();
+            screen.drain();
+            check(!allowDrafts.isEnabled(), "a missing VictorBots pairing cannot open draft access");
+
+            preview.performClick();
+            screen.drain();
+            trusted.setText(cert);
+            save.performClick();
+            screen.drain();
+            reviewDrafts.performClick();
+            screen.drain();
+            check(allowDrafts.isEnabled() && archive.grants(System.currentTimeMillis()).isEmpty(),
+                    "review with both peers never activates a grant");
+            screen.onStop();
+            screen.drain();
+            check(!allowDrafts.isEnabled(), "backgrounding invalidates draft review");
+
+            reviewDrafts.performClick();
+            screen.drain();
+            screen.signer++;
+            allowDrafts.performClick();
+            screen.drain();
+            check(archive.grants(System.currentTimeMillis()).isEmpty(), "changed installed signer rejects draft access");
+            screen.signer--;
+
+            reviewDrafts.performClick();
+            screen.drain();
+            allowDrafts.performClick();
+            screen.onStop();
+            screen.drain();
+            check(archive.grants(System.currentTimeMillis()).isEmpty(),
+                    "a queued confirmation cannot commit after leaving the review screen");
+
+            reviewDrafts.performClick();
+            screen.drain();
+            selectArchive(screen, selection, confirmation, select, "3cd4".repeat(8));
+            check(!allowDrafts.isEnabled() && archive.grants(System.currentTimeMillis()).isEmpty(),
+                    "archive replacement invalidates review");
+
+            reviewDrafts.performClick();
+            screen.drain();
+            allowDrafts.performClick();
+            screen.drain();
+            check(archive.grants(System.currentTimeMillis()).size() == 1, "explicit confirmation persists one grant");
+            revokeDrafts.performClick();
+            screen.drain();
+            check(archive.grants(System.currentTimeMillis()).isEmpty() && archive.read() != null,
+                    "revoking draft access keeps the synthetic archive selected");
+
+            reviewDrafts.performClick();
+            screen.drain();
+            allowDrafts.performClick();
+            screen.drain();
+            smsRevoke.performClick();
+            screen.drain();
+            check(archive.grants(System.currentTimeMillis()).isEmpty() && smsReader.beforeConnect(request) == null,
+                    "revoking a test peer also revokes the local draft grant");
         } finally {
             screen.onDestroy();
             try (var paths = Files.walk(root)) {
@@ -199,6 +261,19 @@ public final class DraftOnlyBotsPairingActivityChecks {
             }
         }
         System.out.println(cases + " isolated local owner screen host checks passed");
+    }
+
+    private static Button findButton(java.util.List<?> views, String label) {
+        for (var v : views) if (v instanceof Button b && label.equals(b.getText().toString())) return b;
+        throw new AssertionError("Missing owner control: " + label);
+    }
+
+    private static void selectArchive(Fixture screen, EditText selection, EditText confirmation,
+                                      Button select, String synthetic) {
+        selection.setText(synthetic);
+        confirmation.setText(synthetic);
+        select.performClick();
+        screen.drain();
     }
 
     private static void check(boolean condition, String label) {
