@@ -32,8 +32,12 @@ the pairing, and acknowledges only success. Revocation clears pending review,
 removes the active record, and is observed by existing readers on the next
 check. A valid pairing alone cannot grant archive or draft permission.
 
-The future owner screen must compare the preview with independently trusted
-artifact evidence, keep the session local, discard it when closed and surface
-any failure to save or revoke. Android filesystem behavior, the owner screen,
-archive discovery, the service entry point, and packaged isolation are not
-verified by these host checks.
+The isolated owner screen asks for the signer digest from independently
+trusted artifact evidence and never prefills it from the installed signer.
+Changing the signer during review, providing the wrong digest, or leaving
+and resuming without another review cannot create a pairing. The host runner
+exercises the screen against tiny Android API doubles. A future isolated
+manifest must register it as non-exported and launch it only from a local
+owner flow. Android rendering and filesystem behavior, archive discovery,
+the inbound service entry point, packaged isolation and the actual three-app
+handoff are not verified here.

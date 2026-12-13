@@ -94,6 +94,10 @@ final class DraftOnlyAndroidBotsPairingFile {
             return snapshot != null && store.replace(snapshot);
         }
 
+        synchronized void cancelPreview() {
+            enrollment.confirm(null);
+        }
+
         synchronized boolean revoke() {
             enrollment.confirm(null);
             return store.remove();
