@@ -26,6 +26,13 @@ public final class DraftOnlySmsRequestChecks {
         check((PREFIX + "\"operation\":\"message.draft.from_archive\",\"parameters\":{\"conversation\":\""
                 + CONVERSATION + "\",\"draftId\":\"" + DRAFT + "\",\"body\":\"" + body + "\",\"channel\":\"sms\"}}")
                 .equals(stage), "exact synthetic stage wire shape");
+        check((PREFIX + "\"operation\":\"comms.conversations.list\",\"parameters\":{\"conversation\":\""
+                + CONVERSATION + "\"}}").equals(DraftOnlySmsRequest.list(expected, CONVERSATION).body()),
+                "exact conversation lookup never sends wide-list parameters");
+        check(DraftOnlySmsRequest.list(expected, "") == null
+                && DraftOnlySmsRequest.list(expected, "A".repeat(32)) == null,
+                "bad exact selector cannot become an unfiltered request");
+        check(DraftOnlySmsRequest.list(null, CONVERSATION) == null, "exact lookup still requires a verified peer");
         check((PREFIX + "\"operation\":\"message.draft.status\",\"parameters\":{\"draftId\":\"" + DRAFT + "\"}}")
                 .equals(DraftOnlySmsRequest.status(expected, DRAFT).body()), "only draft reference in status request");
         for (String bad : List.of("ordinary text", body + "\"", body + "\n", body + " ", body + "a".repeat(35))) {

@@ -41,3 +41,10 @@ manifest must register it as non-exported and launch it only from a local
 owner flow. Android rendering and filesystem behavior, archive discovery,
 the inbound service entry point, packaged isolation and the actual three-app
 handoff are not verified here.
+
+Exact saved-conversation discovery has a separate request frame: one known
+opaque conversation ID, no provider filter or general list. It needs current
+READ_MESSAGES consent scoped to that ID alone; unscoped consent and a denied
+exact lookup must not fall back to a broad read. The frame and consent are
+host-tested, but the Android inbound handler and exact downstream reply are
+not yet connected.
