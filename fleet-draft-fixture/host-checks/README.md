@@ -23,7 +23,13 @@ The typed inbound entry is checked using fake Android caller identity. No actual
 inbound Android service, manifest, APK, or three-app handoff is tested.
 
 The fixture reads only its own app-private, single-pairing record for VictorBots.
-It never imports the production password-pairing vault or establishes a pairing.
-An absent, disabled, changed, or malformed pairing must refuse the draft flow.
-An owner-controlled fixture enrollment UI and the Android service entry point are
-still required. A valid record alone cannot grant archive or draft permission.
+It never imports the production password-pairing vault. An absent, disabled,
+changed, or malformed pairing refuses the draft flow. The enrollment helper
+previews one installed signer and produces a proposed record only after an
+explicit digest confirmation and a fresh check of the current UID and signer.
+A failed, cancelled, or successful confirmation consumes the preview. The
+future local owner screen must compare that digest against independently
+trusted artifact evidence, discard its session when closed, and confirm
+persistence before showing a pairing as enabled. No preference write or
+Android service is provided by this helper. A valid record alone cannot grant
+archive or draft permission.
