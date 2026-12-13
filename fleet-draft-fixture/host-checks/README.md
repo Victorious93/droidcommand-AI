@@ -112,9 +112,11 @@ for precisely one synthetic archive, one caller and only READ_MESSAGES and
 CREATE_DRAFTS. It refuses a stale selection and expires after 30 minutes.
 Confirming or revoking consent changes the generation so an old broker run
 cannot carry over. Selecting an archive alone does not create a grant. The
-runtime is not yet wired to this projection. Before connecting it, add an
-explicit local owner confirmation and invalidate consent whenever either
-peer's owner pairing is changed or revoked. VictorSMS still needs its own
+private owner screen now reviews the exact selected archive and both
+installed peer identities before a separate confirmation. Leaving the screen
+invalidates pending review. Re-pairing either peer or revoking its pairing
+first clears consent. The Messenger runtime is not yet wired to this
+projection. VictorSMS still needs its own
 independent approval and synthetic archive selection; this is not a way to
 authorize sends or read live conversations.
 
