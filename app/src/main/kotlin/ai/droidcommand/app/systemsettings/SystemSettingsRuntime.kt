@@ -5,9 +5,13 @@ import ai.droidcommand.security.ApprovalPrompt
 import ai.droidcommand.security.JsonFileAuditLog
 import ai.droidcommand.systemsettings.AccessAutoSetup
 import ai.droidcommand.systemsettings.AccessKind
+import ai.droidcommand.systemsettings.AndroidProperties
+import ai.droidcommand.systemsettings.AndroidProperty
+import ai.droidcommand.systemsettings.BackupService
 import ai.droidcommand.systemsettings.BootReplayCoordinator
 import ai.droidcommand.systemsettings.ChangeApprover
 import ai.droidcommand.systemsettings.DeviceContext
+import ai.droidcommand.systemsettings.FileBackupStore
 import ai.droidcommand.systemsettings.FileOperationJournal
 import ai.droidcommand.systemsettings.FileProfileStore
 import ai.droidcommand.systemsettings.FileReplayStateStore
@@ -68,6 +72,9 @@ class SystemSettingsRuntime @Inject constructor(
         statusCacheMs = 2_000,
     )
 
+    /** Whole-table JSON backups, taken before the first change and on demand. Restores go through [engine], never around it. */
+    val backups = BackupService(engine, FileBackupStore(root.resolve("backups")), ::device)
+
     private val profileStore = FileProfileStore(root.resolve("profiles"))
     val profileService = ProfileService(engine, ::device)
 
@@ -78,8 +85,37 @@ class SystemSettingsRuntime @Inject constructor(
 
     val replay = BootReplayCoordinator(engine, profileService, ::findProfile, FileReplayStateStore(root.resolve("replay.json")), ::device)
 
+    /** Android system properties, read-only, from the `getprop` tool. Returns the rows or a plain-words reason it failed. */
+    fun readProperties(): Pair<List<AndroidProperty>, String?> = try {
+        val p = ProcessBuilder("getprop").redirectErrorStream(true).start()
+        val out = p.inputStream.use { it.readBytes(MAX_PROPS_BYTES) }
+        if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
+            p.destroyForcibly()
+            emptyList<AndroidProperty>() to "getprop did not finish in time."
+        } else {
+            AndroidProperties.parse(String(out, Charsets.UTF_8)) to null
+        }
+    } catch (e: java.io.IOException) {
+        emptyList<AndroidProperty>() to "This phone would not let the app read its properties (${e.message ?: "I/O error"})."
+    }
+
+    private fun java.io.InputStream.readBytes(limit: Int): ByteArray {
+        val buf = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(8192)
+        while (buf.size() < limit) {
+            val n = read(chunk, 0, minOf(chunk.size, limit - buf.size()))
+            if (n < 0) break
+            buf.write(chunk, 0, n)
+        }
+        return buf.toByteArray()
+    }
+
     /** Reads (never replays) any operation a crash left half-done. Safe to call often. */
     fun recoverInterrupted() = engine.recoverInterrupted()
 
     fun bootId(): String = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1).toString()
+
+    private companion object {
+        const val MAX_PROPS_BYTES = 2 * 1024 * 1024
+    }
 }
