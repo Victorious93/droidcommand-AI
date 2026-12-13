@@ -183,5 +183,8 @@ python3 fleet-draft-fixture/host-checks/stage_fixture_sources.py "$PWD" "$work/p
 ```
 
 The package matches DroidCommand for peer discovery, not as an upgrade path.
-Do not install it over the normal app. No CI workflow, APK generation, external
-signing or accepted device test is enabled by staging this project.
+Do not install it over the normal app. The dedicated source-branch CI only
+assembles an unsigned APK and inspects its packaged manifest, archive and DEX
+class inventory. It uploads the package digest and evidence, not the APK.
+A successful run is not a signed candidate or evidence for a device test.
+It does not run the regular app build or use a signing key.

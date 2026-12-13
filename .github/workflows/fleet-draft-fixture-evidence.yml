@@ -1,0 +1,57 @@
+name: Fleet draft-only package evidence
+
+on:
+  push:
+    branches: [dot/fleet-draft-only-source-boundary]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fleet-draft-fixture-source-boundary
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    if: github.repository == 'Victorious93/droidcommand-AI'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+      - name: Validate isolated inputs
+        run: |
+          python3 fleet-draft-fixture/host-checks/check_source_manifest.py
+          python3 fleet-draft-fixture/host-checks/test_stage_fixture_sources.py
+          python3 fleet-draft-fixture/host-checks/test_verify_fixture_apk.py
+          python3 fleet-draft-fixture/host-checks/stage_fixture_sources.py "$GITHUB_WORKSPACE" "$RUNNER_TEMP/fleet-no-send" --android-project
+      - name: Assemble only the unsigned no-send fixture
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;35.0.0'
+          gradle -p "$RUNNER_TEMP/fleet-no-send" --no-daemon assembleRelease
+      - name: Check the packaged manifest and class inventory
+        run: |
+          shopt -s nullglob
+          packages=("$RUNNER_TEMP"/fleet-no-send/build/outputs/apk/release/*-unsigned.apk)
+          test "${#packages[@]}" -eq 1
+          mkdir "$RUNNER_TEMP/fleet-evidence"
+          python3 fleet-draft-fixture/host-checks/verify_fixture_apk.py "${packages[0]}" \
+            --apkanalyzer "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" \
+            --dexdump "$ANDROID_HOME/build-tools/35.0.0/dexdump" > "$RUNNER_TEMP/fleet-evidence/package.json"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/fleet-evidence/commit.txt"
+      - name: Keep evidence only (no APK or signing material)
+        uses: actions/upload-artifact@v4
+        with:
+          name: fleet-draft-fixture-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/fleet-evidence
+          if-no-files-found: error
+          retention-days: 7
