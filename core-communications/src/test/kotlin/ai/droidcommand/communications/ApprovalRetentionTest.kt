@@ -1,6 +1,6 @@
 package ai.droidcommand.communications
 
-import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,7 +9,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class ApprovalRetentionTest {
-    @TempDir lateinit var dir: Path
+    private val dir: Path = Files.createTempDirectory("comms-approvals")
 
     private var now = 1_000_000L
     private fun queue() = ApprovalQueue({ now }, JsonFileApprovalStore(dir.resolve("approvals.json")))
