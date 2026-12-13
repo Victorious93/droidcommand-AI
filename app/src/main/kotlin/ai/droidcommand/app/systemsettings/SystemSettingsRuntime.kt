@@ -5,9 +5,11 @@ import ai.droidcommand.security.ApprovalPrompt
 import ai.droidcommand.security.JsonFileAuditLog
 import ai.droidcommand.systemsettings.AccessAutoSetup
 import ai.droidcommand.systemsettings.AccessKind
+import ai.droidcommand.systemsettings.BackupService
 import ai.droidcommand.systemsettings.BootReplayCoordinator
 import ai.droidcommand.systemsettings.ChangeApprover
 import ai.droidcommand.systemsettings.DeviceContext
+import ai.droidcommand.systemsettings.FileBackupStore
 import ai.droidcommand.systemsettings.FileOperationJournal
 import ai.droidcommand.systemsettings.FileProfileStore
 import ai.droidcommand.systemsettings.FileReplayStateStore
@@ -67,6 +69,9 @@ class SystemSettingsRuntime @Inject constructor(
         audit = auditLog,
         statusCacheMs = 2_000,
     )
+
+    /** Whole-table JSON backups, taken before the first change and on demand. Restores go through [engine], never around it. */
+    val backups = BackupService(engine, FileBackupStore(root.resolve("backups")), ::device)
 
     private val profileStore = FileProfileStore(root.resolve("profiles"))
     val profileService = ProfileService(engine, ::device)
