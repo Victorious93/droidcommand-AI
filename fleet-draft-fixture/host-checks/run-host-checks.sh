@@ -12,6 +12,8 @@ core="$repo/core-communications/src"
 package_path=ai/droidcommand/communications
 doubles="$fixture/host-checks/installed-peer"
 
+python3 "$fixture/host-checks/check_source_manifest.py"
+
 # Accept only the five AOSP Android 14 parser source files reviewed for this suite.
 # No SDK, dependency resolver, or network access is used by the runner.
 (
