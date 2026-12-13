@@ -7,6 +7,9 @@ import ai.droidcommand.systemsettings.AccessKind
 import ai.droidcommand.systemsettings.AccessSetupInstructions
 import ai.droidcommand.systemsettings.ApplyResult
 import ai.droidcommand.systemsettings.BackendStatus
+import ai.droidcommand.systemsettings.BackupReason
+import ai.droidcommand.systemsettings.BackupRestorePlan
+import ai.droidcommand.systemsettings.BackupResult
 import ai.droidcommand.systemsettings.Change
 import ai.droidcommand.systemsettings.ChangeRequest
 import ai.droidcommand.systemsettings.Confirmation
@@ -32,6 +35,7 @@ import ai.droidcommand.systemsettings.SettingsRisk
 import ai.droidcommand.systemsettings.SettingsTable
 import ai.droidcommand.systemsettings.Snapshot
 import ai.droidcommand.systemsettings.SystemSettingsEngine
+import ai.droidcommand.systemsettings.TableBackup
 import ai.droidcommand.systemsettings.UnsupportedEntry
 import android.content.Context
 import android.net.Uri
@@ -110,6 +114,8 @@ class SystemSettingsViewModel @Inject constructor(
         private set
     var browse by mutableStateOf(BrowseState())
         private set
+    var backups by mutableStateOf<List<TableBackup>>(emptyList())
+        private set
     var readout by mutableStateOf<AdvancedReadout?>(null)
         private set
     var pending by mutableStateOf<PendingPlan?>(null)
@@ -150,6 +156,7 @@ class SystemSettingsViewModel @Inject constructor(
                     val cur = timed("curated") { engine.curated() }
                     val mod = timed("modified") { engine.modified() }
                     val his = timed("history") { engine.history() }
+                    val bks = timed("backups") { rt.backups.list() }
                     val profs = timed("profiles") { rt.profiles() }
                     val rep = timed("replay") { rt.replay.records().associateBy { it.profileId } }
                     val reqs = timed("requirements") { profs.associate { it.id to rt.replay.requirement(it, includeOptional = false) } }
@@ -158,7 +165,7 @@ class SystemSettingsViewModel @Inject constructor(
                         rt.dnsVerifier.status()?.let { if (it.active) "Encrypted DNS is in use${it.serverName?.let { n -> " ($n)" } ?: ""}." else "Encrypted DNS is not in use on the active network." }
                             ?: "No active network, so the active resolver cannot be checked."
                     }
-                    Snapshots(dev, st, cur, mod, his, profs, rep, rate, reqs, dns)
+                    Snapshots(dev, st, cur, mod, his, profs, rep, rate, reqs, dns, bks)
                 }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
@@ -172,6 +179,7 @@ class SystemSettingsViewModel @Inject constructor(
             curated = snapshot.curated
             modified = snapshot.modified
             history = snapshot.history
+            backups = snapshot.backups
             profiles = snapshot.profiles
             replay = snapshot.replay
             requirements = snapshot.requirements
@@ -226,6 +234,7 @@ class SystemSettingsViewModel @Inject constructor(
         val rate: Float?,
         val requirements: Map<String, String>,
         val dns: String?,
+        val backups: List<TableBackup>,
     )
 
     // ---- changes ---------------------------------------------------------------------------------------------------------------
@@ -263,10 +272,11 @@ class SystemSettingsViewModel @Inject constructor(
         pending = null
         viewModelScope.launch {
             busy = true
+            val backupNote = withContext(Dispatchers.IO) { backupBeforeChange(p.plan.entries.filter { !it.noop }.map { it.change.key.table }.toSet()) }
             val result = withContext(Dispatchers.IO) { engine.apply(p.request, Confirmation.UserConfirmed(p.plan.digest)) }
             busy = false
             when (result) {
-                is ApplyResult.Finished -> outcome = ApplyOutcome(p.title, result.operation, emptyList(), null)
+                is ApplyResult.Finished -> outcome = ApplyOutcome(p.title, result.operation, emptyList(), backupNote)
                 is ApplyResult.PlanChanged -> {
                     pending = p.copy(plan = result.newPlan)
                     banner = "The phone changed after the preview. Check the new values and confirm again."
@@ -278,6 +288,59 @@ class SystemSettingsViewModel @Inject constructor(
             }
             refresh()
         }
+    }
+
+    // ---- backups and properties --------------------------------------------------------------------------------------------------
+
+    /**
+     * Called just before a confirmed write. Saves one whole-table backup per table the first time it is about to change in this app session.
+     * A backup that cannot be saved does not stop the change (the history still records every old value) but the owner is told.
+     */
+    private fun backupBeforeChange(tables: Set<SettingsTable>): String? {
+        val results = rt.backups.ensureBackupsBeforeChange(tables)
+        val saved = results.filterIsInstance<BackupResult.Saved>().map { it.backup }
+        val failed = results.filterIsInstance<BackupResult.Failed>()
+        val lines = mutableListOf<String>()
+        if (saved.isNotEmpty()) lines += "A backup of the " + saved.joinToString(" and ") { it.table } + " table was saved first. Find it in the Backups tab."
+        failed.forEach { lines += "A full backup of the ${it.table.wire} table could not be saved (${it.message}). The history still records each old value." }
+        return lines.joinToString(" ").ifBlank { null }
+    }
+
+    fun backupNow(table: SettingsTable) {
+        viewModelScope.launch {
+            busy = true
+            val r = withContext(Dispatchers.IO) { rt.backups.backup(table, BackupReason.MANUAL) }
+            busy = false
+            banner = when (r) {
+                is BackupResult.Saved -> "Saved a backup of the ${table.wire} table (${r.backup.entries.size} entries)." + if (r.backup.partial) " Some multi-line values could not be listed, so it may be incomplete." else ""
+                is BackupResult.Failed -> "Could not back up the ${table.wire} table: ${r.message}"
+            }
+            refresh()
+        }
+    }
+
+    /** Compares a backup with the phone and shows the usual old-to-new preview. Nothing is written until the owner confirms it. */
+    fun previewBackupRestore(backup: TableBackup) {
+        viewModelScope.launch {
+            busy = true
+            val plan = withContext(Dispatchers.IO) { rt.backups.planRestore(backup.id) }
+            busy = false
+            when (plan) {
+                is BackupRestorePlan.Failed -> banner = plan.message
+                is BackupRestorePlan.NothingToRestore -> banner = "Nothing to restore: the ${backup.table} table already matches this backup." + skippedText(plan.diff)
+                is BackupRestorePlan.Ready -> {
+                    val skipped = skippedText(plan.diff)
+                    if (skipped.isNotBlank()) banner = skipped.trim()
+                    previewChange(plan.request.label, plan.request.changes, manual = plan.request.manualReview)
+                }
+            }
+        }
+    }
+
+    private fun skippedText(d: ai.droidcommand.systemsettings.BackupRestoreDiff): String = buildString {
+        if (d.skippedHighImpact.isNotEmpty()) append(" ${d.skippedHighImpact.size} high-impact entries are never restored in bulk. Use the Advanced tab for those.")
+        if (d.skippedUnwritable.isNotEmpty()) append(" ${d.skippedUnwritable.size} entries cannot be written back exactly and were skipped.")
+        if (d.currentPartial) append(" The current table could not be listed completely.")
     }
 
     // ---- restoring -------------------------------------------------------------------------------------------------------------
@@ -317,11 +380,12 @@ class SystemSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             busy = true
             val req = p.request.copy(forceKeyIds = forced)
+            val backupNote = withContext(Dispatchers.IO) { backupBeforeChange(p.preview.items.map { it.key.table }.toSet()) }
             val result = withContext(Dispatchers.IO) { engine.restore(req, Confirmation.UserConfirmed(p.preview.digest)) }
             busy = false
             forced = emptySet()
             when (result) {
-                is ApplyResult.Finished -> outcome = ApplyOutcome(p.preview.title, result.operation, result.skipped, null)
+                is ApplyResult.Finished -> outcome = ApplyOutcome(p.preview.title, result.operation, result.skipped, backupNote)
                 is ApplyResult.PlanChanged -> {
                     banner = "The phone changed after the preview. Review the new preview."
                     previewRestore(p.request)

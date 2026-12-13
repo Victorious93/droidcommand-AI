@@ -51,6 +51,7 @@ class ConnectedAppsTest {
         val gates = ConnectedAppPurposes.all.flatMap { it.replacesGates }
         assertEquals(gates.size, gates.toSet().size, "a gate is claimed twice")
         assertTrue(gates.none { it in ConnectedAppPurposes.gatesWithoutAHome })
+        assertFalse("generatedUiEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
     }
 
     @Test
