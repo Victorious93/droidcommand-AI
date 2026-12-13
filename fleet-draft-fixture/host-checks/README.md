@@ -33,6 +33,14 @@ the pairing, and acknowledges only success. Revocation clears pending review,
 removes the active record, and is observed by existing readers on the next
 check. A valid pairing alone cannot grant archive or draft permission.
 
+VictorSMS has a separate owner-confirmed receiver pairing in this same local
+setup screen. The fixture reads only its own committed receiver file, not
+production pairing preferences. It confirms a fresh package UID and current
+signer before saving a pin. Each confirmation changes the request correlation
+label; the real identity remains the installed package, pinned signer and OS
+UID. Revocation blocks further receiver exchanges. This does not provision
+archive read or draft grants here or grant bridge access in VictorSMS.
+
 The isolated owner screen asks for the signer digest from independently
 trusted artifact evidence and never prefills it from the installed signer.
 Changing the signer during review, providing the wrong digest, or leaving

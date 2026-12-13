@@ -27,7 +27,7 @@ final class DraftOnlyInstalledSmsPeer {
     }
 
     @SuppressWarnings("deprecation") // API 28-compatible PackageManager overload.
-    private static DraftOnlyVictorSmsPeer.Installed inspect(PackageManager pm, String name) {
+    static DraftOnlyVictorSmsPeer.Installed inspect(PackageManager pm, String name) {
         if (!SMS.equals(name)) return null;
         try {
             var info = pm.getPackageInfo(SMS, PackageManager.GET_SIGNING_CERTIFICATES);
