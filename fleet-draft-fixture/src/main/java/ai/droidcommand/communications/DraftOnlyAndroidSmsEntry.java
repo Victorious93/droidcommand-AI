@@ -50,20 +50,26 @@ final class DraftOnlyAndroidSmsEntry {
     DraftOnlySmsReceipt.Status status(Message incoming, String requestId, String draftId) {
         return roundTrip.status(caller.current(incoming), requestId, draftId);
     }
-    String frame(Message incoming, String raw) {
-        return ownerFile == null ? null : frame(incoming, raw, ownerFile::read, System::currentTimeMillis);
+    String frame(int frameworkUid, String raw, BooleanSupplier open) {
+        return ownerFile == null ? null : frame(caller.current(frameworkUid), raw,
+                ownerFile::read, System::currentTimeMillis, open);
     }
 
     /** Worker-side fixture routing only; it has no binder registration, queue, or production fallback. */
     String frame(Message incoming, String raw, Supplier<DraftOnlyArchiveSelection.Snapshot> ownerSelection, LongSupplier clock) {
-        var paired = caller.current(incoming); // Snapshot the framework-supplied UID, never a payload claim.
-        if (!paired.getAsBoolean()) return null;
+        return frame(caller.current(incoming), raw, ownerSelection, clock, () -> true);
+    }
+
+    private String frame(BooleanSupplier paired, String raw,
+                         Supplier<DraftOnlyArchiveSelection.Snapshot> ownerSelection, LongSupplier clock,
+                         BooleanSupplier open) {
+        if (!open.getAsBoolean() || !paired.getAsBoolean()) return null;
         try {
             long sampledAt = clock.getAsLong();
             var snapshot = ownerSelection.get();
             String selection = snapshot == null ? null : snapshot.conversation();
             var request = DraftOnlyBotsRequest.decode(raw, sampledAt, selection);
-            if (request == null || !paired.getAsBoolean()) return null;
+            if (request == null || !open.getAsBoolean() || !paired.getAsBoolean()) return null;
             if (selection == null || !SYNTHETIC_ID.matcher(selection).matches())
                 return DraftOnlyBotsReply.refused(request);
 
@@ -73,7 +79,7 @@ final class DraftOnlyAndroidSmsEntry {
             BooleanSupplier current = () -> {
                 try {
                     long now = clock.getAsLong();
-                    return now >= sampledAt && (request.route() == DraftOnlyArchiveRoute.DISCOVER
+                    return open.getAsBoolean() && now >= sampledAt && (request.route() == DraftOnlyArchiveRoute.DISCOVER
                             || now < request.expiresAt()) && paired.getAsBoolean()
                             && snapshot.equals(ownerSelection.get());
                 } catch (RuntimeException unavailable) {
@@ -96,7 +102,7 @@ final class DraftOnlyAndroidSmsEntry {
                         roundTrip.statusForConversation(current, downstreamId, request.draftId(), selection));
                 default -> DraftOnlyBotsReply.refused(request);
             };
-            if (!paired.getAsBoolean()) return null;
+            if (!open.getAsBoolean() || !paired.getAsBoolean()) return null;
             return current.getAsBoolean() ? result : DraftOnlyBotsReply.refused(request);
         } catch (RuntimeException unavailable) {
             // A receiver may already have seen a request. No retry or success from ambiguity.
