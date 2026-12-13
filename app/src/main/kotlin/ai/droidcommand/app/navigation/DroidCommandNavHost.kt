@@ -3,6 +3,8 @@ package ai.droidcommand.app.navigation
 import ai.droidcommand.app.assistant.JarvisDestination
 import ai.droidcommand.app.assistant.JarvisNavInbox
 import ai.droidcommand.app.bots.BotMakerScreen
+import ai.droidcommand.app.checkins.CheckInNavInbox
+import ai.droidcommand.app.checkins.CheckInScreen
 import ai.droidcommand.app.clipboard.ClipboardScreen
 import ai.droidcommand.app.shortcuts.QuickAction
 import ai.droidcommand.app.shortcuts.QuickActionInbox
@@ -119,6 +121,7 @@ object Routes {
     const val VOICE_PREVIEW_REVIEW = "advanced/communications/voice-preview/{draftId}"
     const val NOTES_STUDIO = "advanced/notes-studio"
     const val BOT_MAKER = "advanced/bot-maker"
+    const val CHECKINS = "advanced/check-ins"
     const val SKILL_FILES = "advanced/skill-files"
     const val STATUS_BACKUP = "advanced/status-backup"
 }
@@ -202,6 +205,12 @@ fun DroidCommandNavHost(
                 null -> Unit
             }
         }
+        val checkInNote by CheckInNavInbox.state.collectAsState()
+        LaunchedEffect(checkInNote) {
+            if (checkInNote != null) {
+                navController.navigate(Routes.CHECKINS) { launchSingleTop = true }
+            }
+        }
         NavHost(
             navController = navController,
             startDestination = Routes.FLEET,
@@ -247,6 +256,7 @@ fun DroidCommandNavHost(
                     onOpenCommunications = { navController.navigate(Routes.COMMUNICATIONS) },
                     onOpenStudio = { navController.navigate(Routes.NOTES_STUDIO) },
                     onOpenBotMaker = { navController.navigate(Routes.BOT_MAKER) },
+                    onOpenCheckIns = { navController.navigate(Routes.CHECKINS) },
                     onOpenSkillFiles = { navController.navigate(Routes.SKILL_FILES) },
                     onOpenStatus = { navController.navigate(Routes.STATUS_BACKUP) },
                     onOpenFleet = { navController.navigate(Routes.FLEET) { launchSingleTop = true } },
@@ -276,6 +286,7 @@ fun DroidCommandNavHost(
                     navController.navigate(Routes.CHAT) { launchSingleTop = true }
                 })
             }
+            composable(Routes.CHECKINS) { CheckInScreen() }
             composable(Routes.SKILL_FILES) { SkillFilesScreen() }
             composable(Routes.STATUS_BACKUP) { StatusBackupScreen() }
             composable(Routes.HELP) { HelpScreen() }
@@ -389,6 +400,7 @@ private val advancedChildRoutes = setOf(
     Routes.VOICE_PREVIEW_REVIEW,
     Routes.NOTES_STUDIO,
     Routes.BOT_MAKER,
+    Routes.CHECKINS,
     Routes.SKILL_FILES,
     Routes.STATUS_BACKUP,
 )

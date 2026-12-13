@@ -38,6 +38,7 @@ file (Chat's own pick holds only one of the two at a time).
 | `ask_ai` automation tool (always a cloud provider) | Unchanged | Refused unless cloud is allowed |
 | Pilot | Runs one named tool directly; it uses no model | Same: nothing to route |
 | Document Q&A embedding | On this device | Same |
+| Scheduled check-ins | Chat's last pick (cloud or on-device), same as code assist | `PolicyInference.ask`: the policy decides. No tools are offered; a model tool-call is a failure, not a run |
 
 Not covered: a helper bot's MCP servers are tools reached over the network, not inference; they keep their own
 switch (Advanced → Extra AI tools). Notes Studio, n8n and Fleet features make no model request.
