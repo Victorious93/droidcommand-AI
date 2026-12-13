@@ -81,6 +81,14 @@ Host integration tests exercise the real decoder, replay gate, dispatch,
 consent, and wire projection using OS and receiver doubles. The response
 returns only the selected conversation, the exact queued ID, or its typed
 review result. Owner decline and expiry remain distinct; nothing reports a
-send or delivery. Replay state is not durable. The local owner selection
-source, bounded Binder entry, manifest, device APK and three-app acceptance
-are separate pieces and have not been verified here.
+send or delivery. Replay state is not durable. No bounded Binder entry,
+manifest, device APK or three-app acceptance has been verified here.
+
+The fixture now reads only its own fixed-size, app-private owner-selection
+record. The owner must separately confirm the exact ID from the canonical
+synthetic import. The stored selection is atomically replaced or revoked;
+a new confirmation always generates a new run marker, even for the same
+ID. The current entry refuses a changed or revoked selection and cannot
+reuse the prior preview or draft under a fresh mark. This is not a grant
+and cannot prove which data was imported. The local owner screen is not
+connected yet. No Binder request can create or select a record.

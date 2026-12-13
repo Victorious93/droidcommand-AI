@@ -3,6 +3,7 @@ package ai.droidcommand.communications;
 import android.content.Context;
 import android.os.Message;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
@@ -12,6 +13,8 @@ import java.util.regex.Pattern;
 final class DraftOnlyAndroidSmsEntry {
     private static final Pattern SYNTHETIC_ID = Pattern.compile("[a-f0-9]{32}");
     private final DraftOnlyBotsReplay replay = new DraftOnlyBotsReplay();
+    private final AtomicReference<DraftOnlyArchiveSelection.Snapshot> runSelection = new AtomicReference<>();
+    private final DraftOnlyArchiveSelection ownerFile;
     private final DraftOnlyAndroidCaller caller;
     private final DraftOnlySmsRoundTrip roundTrip;
 
@@ -21,12 +24,19 @@ final class DraftOnlyAndroidSmsEntry {
         var grants = DraftOnlyAndroidGrantFile.fromContext(context);
         var peer = DraftOnlyInstalledSmsPeer.fromContext(context);
         return new DraftOnlyAndroidSmsEntry(caller,
-                new DraftOnlySmsRoundTrip(peer, grants, System::currentTimeMillis, new DraftOnlySmsAndroidExchange(context)));
+                new DraftOnlySmsRoundTrip(peer, grants, System::currentTimeMillis, new DraftOnlySmsAndroidExchange(context)),
+                DraftOnlyArchiveSelection.fromOwnerContext(context));
     }
 
     DraftOnlyAndroidSmsEntry(DraftOnlyAndroidCaller caller, DraftOnlySmsRoundTrip roundTrip) {
+        this(caller, roundTrip, null);
+    }
+
+    private DraftOnlyAndroidSmsEntry(DraftOnlyAndroidCaller caller, DraftOnlySmsRoundTrip roundTrip,
+                                     DraftOnlyArchiveSelection ownerFile) {
         this.caller = Objects.requireNonNull(caller);
         this.roundTrip = Objects.requireNonNull(roundTrip);
+        this.ownerFile = ownerFile;
     }
 
     String list(Message incoming, String requestId, String conversation) {
@@ -40,24 +50,32 @@ final class DraftOnlyAndroidSmsEntry {
     DraftOnlySmsReceipt.Status status(Message incoming, String requestId, String draftId) {
         return roundTrip.status(caller.current(incoming), requestId, draftId);
     }
+    String frame(Message incoming, String raw) {
+        return ownerFile == null ? null : frame(incoming, raw, ownerFile::read, System::currentTimeMillis);
+    }
+
     /** Worker-side fixture routing only; it has no binder registration, queue, or production fallback. */
-    String frame(Message incoming, String raw, Supplier<String> ownerSelection, LongSupplier clock) {
+    String frame(Message incoming, String raw, Supplier<DraftOnlyArchiveSelection.Snapshot> ownerSelection, LongSupplier clock) {
         var paired = caller.current(incoming); // Snapshot the framework-supplied UID, never a payload claim.
         if (!paired.getAsBoolean()) return null;
         try {
             long sampledAt = clock.getAsLong();
-            String selection = ownerSelection.get();
+            var snapshot = ownerSelection.get();
+            String selection = snapshot == null ? null : snapshot.conversation();
             var request = DraftOnlyBotsRequest.decode(raw, sampledAt, selection);
             if (request == null || !paired.getAsBoolean()) return null;
             if (selection == null || !SYNTHETIC_ID.matcher(selection).matches())
                 return DraftOnlyBotsReply.refused(request);
+
+            runSelection.compareAndSet(null, snapshot);
+            if (!snapshot.equals(runSelection.get())) return DraftOnlyBotsReply.refused(request);
 
             BooleanSupplier current = () -> {
                 try {
                     long now = clock.getAsLong();
                     return now >= sampledAt && (request.route() == DraftOnlyArchiveRoute.DISCOVER
                             || now < request.expiresAt()) && paired.getAsBoolean()
-                            && selection.equals(ownerSelection.get());
+                            && snapshot.equals(ownerSelection.get());
                 } catch (RuntimeException unavailable) {
                     return false;
                 }
