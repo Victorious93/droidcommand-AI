@@ -1,6 +1,7 @@
 package ai.droidcommand.app
 
 import ai.droidcommand.app.activity.ActivityNotifier
+import ai.droidcommand.app.checkins.CheckInRuntime
 import ai.droidcommand.app.deviceconnect.DeviceConnectRuntime
 import ai.droidcommand.app.fleet.AndroidFleetThemeClient
 import ai.droidcommand.communications.CommunicationsAgentTools
@@ -27,6 +28,9 @@ class DroidCommandApplication : Application() {
     @Inject
     lateinit var communicationsAgentTools: CommunicationsAgentTools
 
+    @Inject
+    lateinit var checkIns: CheckInRuntime
+
     override fun onCreate() {
         super.onCreate()
         // Listeners only — never request permission or run a privileged command at start.
@@ -39,5 +43,7 @@ class DroidCommandApplication : Application() {
         activityNotifier.start()
         // Registers the communications tools only if the owner switched them on; off by default, so a fresh install offers none.
         communicationsAgentTools.apply()
+        // Cancels leftover WorkManager jobs when the switch is off; otherwise reschedules unpaused check-ins.
+        checkIns.start()
     }
 }

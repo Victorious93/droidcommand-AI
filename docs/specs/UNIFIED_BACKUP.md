@@ -191,11 +191,13 @@ Order:
 7. **Force `externalControlEnabled=false`** on the controller config
    after import. Never auto-enable `remote.command` / external control,
    even if the payload said `true` and the policy is `overwrite`.
-   Assistant capability flags (including `generatedUiEnabled`) are
-   **not** in this bundle. If they are added later, import must use
+   Assistant capability flags (including `generatedUiEnabled` and
+   `scheduledCheckInsEnabled`) are **not** in this bundle. If they are
+   added later, import must use
    `FileAssistantCapabilitySettingsStore.decodeForRestore`, which
-   forces `generatedUiEnabled=false` so a restore cannot silently turn
-   answer cards on.
+   forces `generatedUiEnabled=false` and `scheduledCheckInsEnabled=false`
+   so a restore cannot silently turn answer cards or scheduled check-ins
+   on.
 8. On-device confirm is still required when `requiresConfirm=true`
    (always for `config.import` except dry-run).
 

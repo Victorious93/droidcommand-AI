@@ -88,6 +88,14 @@ object ScreenHelpCatalog {
             "use it unless you allow that in Access, and it still asks every time.",
     )
 
+    val CHECK_INS = ScreenHelp(
+        title = "What are scheduled check-ins?",
+        body = "A check-in is a short prompt that runs on a schedule (daily, or every few hours). " +
+            "The AI answers in text only. You get a notification and a note you can open here. " +
+            "It cannot send messages, run tools, approve anything, or change this phone. " +
+            "Turn it on under Advanced → Built-in features. Timing is approximate: the phone may delay a run to save battery.",
+    )
+
     val BOT_MAKER = ScreenHelp(
         title = "What is Bot maker?",
         body = "Make small helper bots for one job. Each bot has a name, instructions, and optional tools. " +
