@@ -21,3 +21,9 @@ disconnect, deadline, and cleanup source against test doubles, not a real device
 also tests explicit component selection and rechecks consent immediately before dispatch.
 The typed inbound entry is checked using fake Android caller identity. No actual
 inbound Android service, manifest, APK, or three-app handoff is tested.
+
+The fixture reads only its own app-private, single-pairing record for VictorBots.
+It never imports the production password-pairing vault or establishes a pairing.
+An absent, disabled, changed, or malformed pairing must refuse the draft flow.
+An owner-controlled fixture enrollment UI and the Android service entry point are
+still required. A valid record alone cannot grant archive or draft permission.
