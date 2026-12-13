@@ -67,9 +67,9 @@ Actor claims, receipt retries, generic automation, and arbitrary text are
 not accepted. The decoder neither opens a service nor consumes replay nonces;
 the future authenticated entry must bound replay at dispatch and use only
 typed replies. Real local fixture selection and its manifest are still needed.
-
-The standalone replay gate accepts each fresh call ID and nonce only once
-across the session. It refuses stale calls, backward clock jumps, and new
-calls at capacity instead of dropping a still-live claim. Keep it after
-current pairing verification with one instance for the session. It has no
-persistent state and is not yet wired into Android request dispatch.
+The bounded reply formatter projects only the verified synthetic selection,
+the exact staged draft ID, or the receiver's typed review status. Decline
+and expiry remain distinct; no reply confirms delivery. Generic refusal
+returns no archive data or reason. These checks cover the outgoing wire
+shape; authenticated dispatch, readiness checks, and the Android endpoint
+still have to be wired before the fixture can answer a real peer.
