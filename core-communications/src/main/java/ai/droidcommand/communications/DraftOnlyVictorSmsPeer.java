@@ -69,6 +69,12 @@ final class DraftOnlyVictorSmsPeer {
                         String nodeId, String requestId) {
         if (expected == null || sendingUid != expected.uid || protocolMajor != 1 ||
             !expected.requestId.equals(requestId) || !expected.nodeId().equals(nodeId)) return false;
+        return stillPaired(expected);
+    }
+
+    /** Re-read both the owner's pairing and installed identity at the transport boundary. */
+    boolean stillPaired(Expected expected) {
+        if (expected == null) return false;
         Expected current = beforeConnect(expected.requestId);
         return current != null && current.uid == expected.uid && current.pairing.equals(expected.pairing);
     }

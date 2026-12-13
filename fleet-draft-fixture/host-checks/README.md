@@ -16,6 +16,7 @@ the request, receipt, pairing, grant, and round-trip checks. It compiles the rea
 pairing parser, not the older host stub in `installed-peer`. Android context and
 package and Messenger APIs are doubles; the round trip supplies replies through a fake exchange.
 The Messenger framing checks validate the typed request wrapper and reply UID,
-not Android Binder, callback scheduling, or service binding.
+not Android Binder, callback scheduling, or service binding. The fake exchange
+also tests explicit component selection and rechecks consent immediately before dispatch.
 The inbound Android Messenger adapter, manifest, APK, and real three-app
 handoff are not tested by this command.

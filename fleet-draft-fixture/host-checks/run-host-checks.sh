@@ -42,6 +42,7 @@ sources=(
     "$doubles"/android/os/{Bundle,Handler,Message,Messenger}.java
     "$doubles"/android/content/pm/{ApplicationInfo,PackageInfo,PackageManager,Signature,SigningInfo}.java
     "$fixture/src/main/java/$package_path/DraftOnlyInstalledSmsPeer.java"
+    "$fixture/src/main/java/$package_path/DraftOnlySmsBindGate.java"
     "$doubles/$package_path/InstalledSmsPeerChecks.java"
 )
 for class in "${core_checks[@]}"; do
