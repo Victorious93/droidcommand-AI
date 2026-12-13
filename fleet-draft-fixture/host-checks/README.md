@@ -107,6 +107,17 @@ prefills or echoes the ID and clears unsubmitted input when leaving. The
 controls do not provide a launcher or an external enrollment envelope. No Binder
 request can create or select a record.
 
+The local archive store now has a separate, unconnected consent projection
+for precisely one synthetic archive, one caller and only READ_MESSAGES and
+CREATE_DRAFTS. It refuses a stale selection and expires after 30 minutes.
+Confirming or revoking consent changes the generation so an old broker run
+cannot carry over. Selecting an archive alone does not create a grant. The
+runtime is not yet wired to this projection. Before connecting it, add an
+explicit local owner confirmation and invalidate consent whenever either
+peer's owner pairing is changed or revoked. VictorSMS still needs its own
+independent approval and synthetic archive selection; this is not a way to
+authorize sends or read live conversations.
+
 The service source implements only the existing VictorBots Messenger action,
 with a single worker and no application work backlog. It copies the framework
 UID and bounded request/reply envelope before handing work off; UID claims,
