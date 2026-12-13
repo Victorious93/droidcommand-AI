@@ -1,0 +1,19 @@
+# Draft-only fixture host checks
+
+Run on Linux with Bash, GNU sha256sum and JDK 17 or newer. Supply the
+`core/java` directory of Android's
+[android-14.0.0_r1 frameworks/base source](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/core/java/).
+Only `android/util/{JsonReader,JsonScope,JsonToken,MalformedJsonException}.java`
+and `com/android/internal/util/StringPool.java` are needed. The runner verifies
+their digests before compilation and does not fetch anything.
+
+```sh
+bash fleet-draft-fixture/host-checks/run-host-checks.sh /path/to/frameworks/base/core/java
+```
+
+The runner compiles an explicit allowlist into a temporary directory, then runs
+the request, receipt, pairing, grant, and round-trip checks. It compiles the real
+pairing parser, not the older host stub in `installed-peer`. Android context and
+package APIs are doubles; the round trip supplies replies through a fake exchange.
+The inbound Android Messenger adapter, manifest, APK, and real three-app
+handoff are not tested by this command.

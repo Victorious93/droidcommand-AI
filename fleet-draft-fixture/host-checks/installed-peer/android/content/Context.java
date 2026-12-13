@@ -1,1 +1,15 @@
-package android.content; public abstract class Context { public abstract android.content.pm.PackageManager getPackageManager(); }
+package android.content;
+
+public abstract class Context {
+    public static final int MODE_PRIVATE = 0;
+
+    public abstract android.content.pm.PackageManager getPackageManager();
+
+    public java.io.File getFilesDir() {
+        throw new UnsupportedOperationException("Host check requires an explicit app-private fixture");
+    }
+
+    public SharedPreferences getSharedPreferences(String name, int mode) {
+        throw new UnsupportedOperationException("Host check requires an explicit preferences fixture");
+    }
+}
