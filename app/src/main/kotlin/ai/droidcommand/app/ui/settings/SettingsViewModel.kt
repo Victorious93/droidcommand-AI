@@ -73,6 +73,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setGeneratedUiEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(generatedUiEnabled = enabled))
+        refreshCapabilities()
+    }
+
     private fun refreshCapabilities() {
         mutableCapabilities.value = capabilityStore.load().copy(brainEnabled = brain.enabled())
     }

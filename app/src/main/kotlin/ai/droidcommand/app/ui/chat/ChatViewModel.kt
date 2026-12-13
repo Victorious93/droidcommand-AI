@@ -36,6 +36,8 @@ import ai.droidcommand.config.AssistantCapabilitySettingsStore
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.config.SecretState
 import ai.droidcommand.deviceconnect.DeviceConnectService
+import ai.droidcommand.generatedui.AnswerCardDispatch
+import ai.droidcommand.generatedui.AnswerCardPrompt
 import ai.droidcommand.llm.factory.AiSlashCommands
 import ai.droidcommand.llm.factory.ChatResult
 import ai.droidcommand.llm.factory.ChatSession
@@ -120,6 +122,8 @@ data class ChatUiState(
     val memoryStatus: String? = null,
     /** Kai Brain gate, read when Chat opens. Off means no note retrieve and no save. */
     val brainEnabled: Boolean = false,
+    /** Answer cards in Chat. Off by default; a tap only sends an ordinary chat reply. */
+    val generatedUiEnabled: Boolean = false,
     val brainStatus: String? = null,
     val pendingBrainSave: NoteDraft? = null,
     /** A spoken request that sounded destructive; Send waits on a Yes/No confirm dialog. */
@@ -419,9 +423,16 @@ class ChatViewModel @Inject constructor(
                     skills = skills,
                     skillId = skillId,
                     conversationId = session.currentId(),
+                    generatedUiEnabled = capabilities.load().generatedUiEnabled,
                 )
             }
         }
+    }
+
+    fun refreshGeneratedUi() {
+        val on = capabilities.load().generatedUiEnabled
+        mutableState.update { it.copy(generatedUiEnabled = on) }
+        applyChatSystemPrompt(mutableState.value)
     }
 
     /**
@@ -619,18 +630,36 @@ class ChatViewModel @Inject constructor(
             ai.droidcommand.skills.BoundSkillPrompt(null)
         }
         val selected = state.activeBotPrompt ?: state.skills.firstOrNull { it.id == state.skillId }?.systemPrompt
-        val prompt = listOfNotNull(files.prompt, selected).joinToString("\n\n").ifBlank { null }
+        val cardsOn = capabilities.load().generatedUiEnabled
+        val prompt = AnswerCardPrompt.appendTo(
+            listOfNotNull(files.prompt, selected).joinToString("\n\n").ifBlank { null },
+            enabled = cardsOn,
+        )
         session.setRequestPrompt(prompt)
+        if (state.generatedUiEnabled != cardsOn) {
+            mutableState.update { it.copy(generatedUiEnabled = cardsOn) }
+        }
         files.skippedNotice()?.let { note ->
             mutableState.update { it.copy(notice = listOfNotNull(it.notice, note).joinToString(" ")) }
         }
     }
 
-    fun send(text: String) {
+    /**
+     * A tap or Submit on an answer card. The only effect is an ordinary chat message from Don.
+     * Off, blank, or slash-command-shaped text is ignored. Does not run a tool, approve anything,
+     * open a link, or change settings.
+     */
+    fun sendFromCard(text: String) {
+        val reply = AnswerCardDispatch.chatReply(enabled = capabilities.load().generatedUiEnabled, text = text) ?: return
+        send(reply, fromCard = true)
+    }
+
+    fun send(text: String, fromCard: Boolean = false) {
         val current = mutableState.value
         if (current.sending || text.isBlank()) return
         // A slash command sends this one message to the named cloud provider and overrides any on-device model.
-        val command = AiSlashCommands.parse(text)
+        // Card replies skip this: a tappable label must never become /claude or similar.
+        val command = if (fromCard) AiSlashCommands.Parsed.NotCommand else AiSlashCommands.parse(text)
         if (command is AiSlashCommands.Parsed.MissingPrompt) {
             // The input box was already cleared; give the command back so only the question has to be added.
             mutableState.update { it.copy(error = "Type a question after /${command.command}.", pendingInput = text) }
