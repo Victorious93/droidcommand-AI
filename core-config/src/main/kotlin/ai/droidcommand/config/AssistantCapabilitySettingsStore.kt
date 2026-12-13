@@ -72,6 +72,10 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.BOT_MAKER.wireName}=${settings.botMakerEnabled}")
         }
 
+        /**
+         * Live-file decode: honors a saved [AssistantCapabilitySettings.generatedUiEnabled]
+         * so the Settings toggle survives a restart. This is not a backup import.
+         */
         fun decode(text: String): AssistantCapabilitySettings {
             val map = linkedMapOf<String, String>()
             for (raw in text.lineSequence()) {
@@ -98,5 +102,12 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 botMakerEnabled = flag(AssistantCapability.BOT_MAKER.wireName),
             )
         }
+
+        /**
+         * Backup/restore decode. Always leaves answer cards off: restoring a file must not
+         * silently turn the generated-UI switch on. The owner still has to flip it in Settings.
+         */
+        fun decodeForRestore(text: String): AssistantCapabilitySettings =
+            decode(text).copy(generatedUiEnabled = false)
     }
 }
