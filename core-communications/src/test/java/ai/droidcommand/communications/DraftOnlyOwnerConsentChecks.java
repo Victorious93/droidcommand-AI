@@ -20,6 +20,10 @@ final class DraftOnlyOwnerConsentChecks {
         check(consent, DraftOnlyArchiveRoute.STAGE, STAGE, false);
         grants.set(List.of(grant("READ_MESSAGES", Set.of(TARGET), null, false, false, 101L)));
         check(consent, DraftOnlyArchiveRoute.LIST, Map.of(), false);
+        check(consent, DraftOnlyArchiveRoute.LIST, Map.of("conversation", CONVERSATION), true);
+        check(consent, DraftOnlyArchiveRoute.LIST, Map.of("conversation", "0".repeat(32)), false);
+        check(consent, DraftOnlyArchiveRoute.LIST, Map.of("conversation", CONVERSATION, "limit", "1"), false);
+        check(consent, DraftOnlyArchiveRoute.LIST, Map.of("conversation", ""), false);
         check(consent, DraftOnlyArchiveRoute.STATUS, STATUS, false);
         var id = target.reserve(BOTS, CONVERSATION, "manual_123");
         if (!target.confirmReceived(BOTS, id, "received")) throw new AssertionError("setup");
@@ -27,7 +31,10 @@ final class DraftOnlyOwnerConsentChecks {
         check(consent, DraftOnlyArchiveRoute.STATUS, Map.of("message_id", "dca-another_234"), false);
         check(consent, DraftOnlyArchiveRoute.STAGE, STAGE, false);
         grants.set(List.of(grant("READ_MESSAGES", null, null, false, false, 101L)));
-        check(consent, DraftOnlyArchiveRoute.LIST, Map.of(), true);
+        check(consent, DraftOnlyArchiveRoute.LIST, Map.of(), false);
+        check(consent, DraftOnlyArchiveRoute.LIST, Map.of("conversation", CONVERSATION), false);
+        grants.set(List.of(grant("READ_MESSAGES", Set.of(TARGET), null, false, true, 101L)));
+        check(consent, DraftOnlyArchiveRoute.LIST, Map.of("conversation", CONVERSATION), false);
         grants.set(List.of(grant("CREATE_DRAFTS", Set.of(TARGET), "bot", false, false, 101L)));
         check(consent, DraftOnlyArchiveRoute.STAGE, STAGE, true);
         check(consent, DraftOnlyArchiveRoute.STAGE, Map.of("conversation", CONVERSATION), false);
@@ -40,7 +47,7 @@ final class DraftOnlyOwnerConsentChecks {
         check(consent, DraftOnlyArchiveRoute.STAGE, STAGE, false);
         var unavailable = new DraftOnlyOwnerConsent(() -> { throw new IllegalStateException(); }, target, () -> 100L);
         check(unavailable, DraftOnlyArchiveRoute.STATUS, STATUS, false);
-        System.out.println("15 draft-only operation consent checks passed");
+        System.out.println("21 draft-only operation consent checks passed");
     }
 
     private static DraftOnlyOwnerConsent.Grant grant(String permission, Set<String> scope, String bot,

@@ -43,7 +43,10 @@ final class DraftOnlyOwnerConsent implements DraftOnlyArchiveDispatch.CurrentCon
         final String bot;
         switch (route) {
             case LIST -> {
-                target = null;
+                if (!args.keySet().equals(Set.of("conversation"))) return false;
+                var conversation = args.get("conversation");
+                if (conversation == null || !CONVERSATION.matcher(conversation).matches()) return false;
+                target = "c:" + conversation;
                 permission = "READ_MESSAGES";
                 bot = null;
             }
@@ -65,11 +68,11 @@ final class DraftOnlyOwnerConsent implements DraftOnlyArchiveDispatch.CurrentCon
         try {
             var snapshot = List.copyOf(currentGrants.get());
             long now = clock.getAsLong();
-            var requested = target == null ? Set.<String>of() : Set.of(target);
+            var requested = Set.of(target);
             for (Grant grant : snapshot) {
                 // This fixture cannot atomically consume a one-time grant, so it cannot use one.
-                // Listing is unfiltered; a grant for one conversation must not authorize it.
-                if (!grant.oneTime() && (target != null || grant.contacts() == null)
+                // Exact discoverability needs a grant for precisely this one synthetic conversation.
+                if (!grant.oneTime() && (route != DraftOnlyArchiveRoute.LIST || requested.equals(grant.contacts()))
                     && grant.permissions().contains(permission)
                     && OwnerGrantScope.usable(grant.caller(), grant.bot(), grant.contacts(),
                         grant.expiryMs(), false, 0, grant.revoked(), CALLER, bot, requested, () -> now))

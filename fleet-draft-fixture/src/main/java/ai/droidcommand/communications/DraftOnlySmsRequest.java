@@ -2,7 +2,7 @@ package ai.droidcommand.communications;
 
 import java.util.regex.Pattern;
 
-/** Frames only the manual synthetic stage and status calls; no transport or generic forwarding. */
+/** Frames only the manual synthetic exact lookup, stage and status calls; no transport or generic forwarding. */
 final class DraftOnlySmsRequest {
     private static final Pattern CONVERSATION = Pattern.compile("[a-f0-9]{32}");
     private static final Pattern DRAFT = Pattern.compile("dca-[A-Za-z0-9_-]{8,64}");
@@ -23,6 +23,11 @@ final class DraftOnlySmsRequest {
     }
 
     private DraftOnlySmsRequest() {}
+
+    static Frame list(DraftOnlyVictorSmsPeer.Expected peer, String conversation) {
+        if (peer == null || !matches(CONVERSATION, conversation)) return null;
+        return envelope(peer, DraftOnlyArchiveRoute.LIST, "{\"conversation\":\"" + conversation + "\"}");
+    }
 
     static Frame stage(DraftOnlyVictorSmsPeer.Expected peer, String conversation,
                         String draftId, String marker) {

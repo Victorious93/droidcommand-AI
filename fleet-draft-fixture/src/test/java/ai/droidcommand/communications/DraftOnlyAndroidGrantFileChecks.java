@@ -43,7 +43,10 @@ public final class DraftOnlyAndroidGrantFileChecks {
                 check(!auth.permits(DraftOnlyArchiveRoute.STAGE, ARGS), "invalid, one-time or expired input denies");
             }
             write(ownerFile, GRANT.replace("\"bot\":\"manual\",\"contacts\":[\"c:" + CONVO + "\"],", ""));
-            check(auth.permits(DraftOnlyArchiveRoute.LIST, Map.of()), "explicit unscoped standing read can list");
+            check(!auth.permits(DraftOnlyArchiveRoute.LIST, Map.of()), "unscoped listing is absent from the fixture");
+            check(!auth.permits(DraftOnlyArchiveRoute.LIST, Map.of("conversation", CONVO)), "unscoped read cannot authorize exact fixture listing");
+            write(ownerFile, GRANT.replace("\"bot\":\"manual\",", ""));
+            check(auth.permits(DraftOnlyArchiveRoute.LIST, Map.of("conversation", CONVO)), "fixture-only scoped read permits the exact conversation");
             Files.delete(ownerFile);
             write(dir.resolve("grants.json.tmp"), GRANT);
             check(reader.get().isEmpty(), "uncommitted or missing file is not authority");
