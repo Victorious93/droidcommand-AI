@@ -306,6 +306,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel) {
         AssistantCapability.BRAIN to "Brain notes",
         AssistantCapability.BOT_MAKER to "Helper bots",
         AssistantCapability.SKILL_SCRIPTS to "Skill files",
+        AssistantCapability.GENERATED_UI to "Answer cards",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -341,6 +342,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel) {
                                 AssistantCapability.BRAIN -> viewModel.setBrainEnabled(on)
                                 AssistantCapability.BOT_MAKER -> viewModel.setBotMakerEnabled(on)
                                 AssistantCapability.SKILL_SCRIPTS -> viewModel.setSkillScriptsEnabled(on)
+                                AssistantCapability.GENERATED_UI -> viewModel.setGeneratedUiEnabled(on)
                                 else -> Unit
                             }
                         },

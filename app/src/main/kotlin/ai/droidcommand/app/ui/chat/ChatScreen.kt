@@ -10,6 +10,8 @@ import ai.droidcommand.app.ui.theme.DroidSecondaryButton
 import ai.droidcommand.app.ui.theme.DroidTextButton
 import ai.droidcommand.app.ux.FriendlyErrors
 import ai.droidcommand.app.ux.ScreenHelpCatalog
+import ai.droidcommand.generatedui.AnswerCardDispatch
+import ai.droidcommand.generatedui.AnswerCardPresentation
 import ai.droidcommand.llm.factory.CloudProviderCatalog
 import ai.droidcommand.llm.pchost.PcHostModels
 import ai.droidcommand.llm.pchost.PcHostToolNotices
@@ -42,6 +44,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,7 +113,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 @Composable
 fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> Unit = {}, onOpenPcHosts: () -> Unit = {}) {
     val state by viewModel.state.collectAsState()
-    LaunchedEffect(Unit) { viewModel.pickUpBot() }
+    LaunchedEffect(Unit) {
+        viewModel.pickUpBot()
+        viewModel.refreshGeneratedUi()
+    }
     DisposableEffect(Unit) {
         viewModel.startWakeWordIfEnabled()
         onDispose { viewModel.stopWakeWord() }
@@ -215,7 +221,15 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {
-                items(rows) { line -> MessageBubble(line) }
+                itemsIndexed(rows) { index, line ->
+                    val lastCompleted = state.streaming.isEmpty() && index == rows.lastIndex
+                    MessageBubble(
+                        line = line,
+                        cardsEnabled = state.generatedUiEnabled,
+                        interactive = state.generatedUiEnabled && !line.fromUser && lastCompleted && !state.sending,
+                        onCardReply = viewModel::sendFromCard,
+                    )
+                }
             }
         }
 
@@ -714,7 +728,12 @@ private fun OptionsPanel(
 }
 
 @Composable
-private fun MessageBubble(line: ChatLine) {
+private fun MessageBubble(
+    line: ChatLine,
+    cardsEnabled: Boolean = false,
+    interactive: Boolean = false,
+    onCardReply: (String) -> Unit = {},
+) {
     val scheme = MaterialTheme.colorScheme
     if (line.fromUser) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -729,6 +748,7 @@ private fun MessageBubble(line: ChatLine) {
             }
         }
     } else {
+        val presentation = AnswerCardDispatch.present(line.text, enabled = cardsEnabled)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
             Surface(
                 color = scheme.surfaceVariant,
@@ -738,8 +758,13 @@ private fun MessageBubble(line: ChatLine) {
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("ASSISTANT", color = scheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    // Long-press selects text, so a reply can be copied (there was no way to copy before).
-                    SelectionContainer { Text(line.text, color = scheme.onSurface) }
+                    when (presentation) {
+                        is AnswerCardPresentation.Card -> AnswerCardBlock(presentation, interactive, onCardReply)
+                        is AnswerCardPresentation.Plain -> {
+                            // Long-press selects text, so a reply can be copied (there was no way to copy before).
+                            SelectionContainer { Text(presentation.text, color = scheme.onSurface) }
+                        }
+                    }
                 }
             }
         }
