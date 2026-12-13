@@ -13,6 +13,7 @@ package_path=ai/droidcommand/communications
 doubles="$fixture/host-checks/installed-peer"
 
 python3 "$fixture/host-checks/check_source_manifest.py"
+python3 "$fixture/host-checks/test_stage_fixture_sources.py"
 
 # Accept only the five AOSP Android 14 parser source files reviewed for this suite.
 # No SDK, dependency resolver, or network access is used by the runner.
@@ -33,6 +34,8 @@ AOSP_SHA256
 build=$(mktemp -d)
 trap 'rm -rf -- "$build"' EXIT
 mkdir "$build/out" "$build/no-implicit-sources"
+python3 "$fixture/host-checks/stage_fixture_sources.py" "$repo" "$build/isolated"
+main_src="$build/isolated/java"
 core_checks=(ArchiveDraftReceipt OwnerGrantScope DraftOnlyArchiveRoute DraftOnlyArchiveDispatch
     DraftOnlyOwnerConsent DraftOnlyPairedCaller DraftOnlyReviewTarget DraftOnlyVictorSmsPeer)
 fixture_checks=(DraftOnlyBotsFixtureService DraftOnlyBotsMessenger DraftOnlyArchiveSelection DraftOnlyBotsReply DraftOnlyBotsReplay DraftOnlyBotsRequest DraftOnlySmsArchivePreview DraftOnlyBotsPairingActivity DraftOnlyAndroidBotsPairingFile DraftOnlyAndroidBotsEnrollment DraftOnlyAndroidBotsPairing DraftOnlyAndroidGrantFile DraftOnlyAndroidSmsPairing DraftOnlySmsReceipt
@@ -46,16 +49,16 @@ sources=(
     "$doubles"/android/view/View.java
     "$doubles"/android/widget/{Button,EditText,LinearLayout,ScrollView,TextView}.java
     "$doubles"/android/content/pm/{ApplicationInfo,PackageInfo,PackageManager,Signature,SigningInfo}.java
-    "$fixture/src/main/java/$package_path/DraftOnlyInstalledSmsPeer.java"
-    "$fixture/src/main/java/$package_path/DraftOnlySmsBindGate.java"
-    "$fixture/src/main/java/$package_path/DraftOnlyAndroidCaller.java"
+    "$main_src/$package_path/DraftOnlyInstalledSmsPeer.java"
+    "$main_src/$package_path/DraftOnlySmsBindGate.java"
+    "$main_src/$package_path/DraftOnlyAndroidCaller.java"
     "$doubles/$package_path/InstalledSmsPeerChecks.java"
 )
 for class in "${core_checks[@]}"; do
-    sources+=("$core/main/java/$package_path/$class.java" "$core/test/java/$package_path/${class}Checks.java")
+    sources+=("$main_src/$package_path/$class.java" "$core/test/java/$package_path/${class}Checks.java")
 done
 for class in "${fixture_checks[@]}"; do
-    sources+=("$fixture/src/main/java/$package_path/$class.java" "$fixture/src/test/java/$package_path/${class}Checks.java")
+    sources+=("$main_src/$package_path/$class.java" "$fixture/src/test/java/$package_path/${class}Checks.java")
 done
 
 # Empty class/source paths keep the host classpath and implicit app sources out.
