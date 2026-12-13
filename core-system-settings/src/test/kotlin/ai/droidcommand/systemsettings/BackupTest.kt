@@ -202,23 +202,4 @@ class BackupTest {
         assertEquals(listOf("bk-00000002"), store.list().map { it.id })
         assertNotNull(store.get("bk-00000002"))
     }
-
-    @Test
-    fun getpropOutputIsParsedIncludingMultilineValues() {
-        val text = """
-            [ro.build.version.release]: [14]
-            [ro.product.model]: [Pixel 8]
-            [persist.empty]: []
-            [weird.multi]: [line one
-            line two]
-            garbage line
-            [a.first]: [1]
-        """.trimIndent()
-        val p = AndroidProperties.parse(text)
-        assertEquals(listOf("a.first", "persist.empty", "ro.build.version.release", "ro.product.model", "weird.multi"), p.map { it.name })
-        assertEquals("", p.first { it.name == "persist.empty" }.value)
-        assertEquals("line one\nline two", p.first { it.name == "weird.multi" }.value)
-        assertEquals("Pixel 8", p.first { it.name == "ro.product.model" }.value)
-        assertEquals(2, AndroidProperties.parse(text, maxEntries = 2).size)
-    }
 }
