@@ -23,6 +23,10 @@ final class DraftOnlyAndroidSmsEntry {
         this.roundTrip = Objects.requireNonNull(roundTrip);
     }
 
+    String list(Message incoming, String requestId, String conversation) {
+        return roundTrip.list(caller.current(incoming), requestId, conversation);
+    }
+
     String stage(Message incoming, String requestId, String conversation, String marker) {
         return roundTrip.stage(caller.current(incoming), requestId, conversation, marker);
     }

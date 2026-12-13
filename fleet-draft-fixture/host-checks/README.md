@@ -45,6 +45,9 @@ handoff are not verified here.
 Exact saved-conversation discovery has a separate request frame: one known
 opaque conversation ID, no provider filter or general list. It needs current
 READ_MESSAGES consent scoped to that ID alone; unscoped consent and a denied
-exact lookup must not fall back to a broad read. The frame and consent are
-host-tested, but the Android inbound handler and exact downstream reply are
-not yet connected.
+exact lookup must not fall back to a broad read. The typed Android entry and protected downstream exchange accept only
+the selected ID and one non-group SMS metadata row matching the fixture's
+message count and timestamp. Neither the title nor other archive fields are
+returned. The host tests cannot establish the actual archive contents. Use
+the canonical synthetic XML on an isolated device after APK verification.
+An exported Binder entry, package proof, and three-app run remain undone.

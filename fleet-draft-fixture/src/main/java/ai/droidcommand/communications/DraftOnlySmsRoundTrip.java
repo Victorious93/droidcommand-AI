@@ -7,7 +7,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
-/** Fixture-only stage/status coordinator. Entry point must authenticate VictorBots before each use. */
+/** Fixture-only archive lookup and draft review coordinator. Entry point must authenticate VictorBots before each use. */
 final class DraftOnlySmsRoundTrip {
     record Reply(int sendingUid, String frame) {}
 
@@ -27,6 +27,20 @@ final class DraftOnlySmsRoundTrip {
         this.peer = Objects.requireNonNull(peer);
         this.consent = new DraftOnlyOwnerConsent(grants, target, clock);
         this.exchange = Objects.requireNonNull(exchange);
+    }
+
+    /** Return only the same operator-selected synthetic ID, never archive metadata or other rows. */
+    String list(BooleanSupplier callerCurrent, String requestId, String conversation) {
+        if (!current(callerCurrent) || conversation == null) return null;
+        var scope = Map.of("conversation", conversation);
+        if (!consent.permits(DraftOnlyArchiveRoute.LIST, scope)) return null;
+        var expected = peer.beforeConnect(requestId);
+        var request = DraftOnlySmsRequest.list(expected, conversation);
+        if (request == null) return null;
+        Reply reply = exchange(callerCurrent, request, DraftOnlyArchiveRoute.LIST, scope);
+        if (reply == null || !DraftOnlySmsArchivePreview.matches(peer, expected, reply.sendingUid(),
+                conversation, reply.frame())) return null;
+        return current(callerCurrent) && consent.permits(DraftOnlyArchiveRoute.LIST, scope) ? conversation : null;
     }
 
     /** The local fixture generates requestId. This route cannot select a bot or a real recipient. */
