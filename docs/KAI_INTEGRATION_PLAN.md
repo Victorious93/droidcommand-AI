@@ -191,8 +191,12 @@ MCP client establishes).
   honest Doze/time-limit behavior; `backgroundAutomationEnabled`.
 - KAI-012 remainder — `fetch_url` SSRF; calendar/mail/SMS behind
   real permissions + grants; fixtures, no live sends in tests.
-- KAI-011 — bounded kai-ui schema/parser, then Compose renderer;
-  `generatedUiEnabled` off disables interaction.
+- KAI-011 — **first slice on disk (2026-12-13):** bounded `answer-card`
+  JSON parser (`core-generated-ui`) and Chat Compose cards (choice /
+  yes-no / tiny form). `generatedUiEnabled` stays off by default; off
+  disables interaction and omits the prompt. A tap only sends a chat
+  message. Kai-style declarative trees and callbacks remain out of
+  scope.
 - KAI-013 remainder — selective export/import that cannot silently
   enable MCP/schedules/tools or export secrets unless chosen.
 
