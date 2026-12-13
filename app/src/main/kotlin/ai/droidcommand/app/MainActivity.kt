@@ -2,6 +2,8 @@ package ai.droidcommand.app
 
 import ai.droidcommand.app.approval.ApprovalHost
 import ai.droidcommand.app.approval.ComposeApprovalPrompt
+import ai.droidcommand.app.checkins.CheckInNavInbox
+import ai.droidcommand.app.checkins.CheckInNotifier
 import ai.droidcommand.app.fleet.AndroidFleetThemeClient
 import ai.droidcommand.app.fleetworker.BatchOfferHost
 import ai.droidcommand.app.fleetworker.ComposeBatchOfferPrompt
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         offerQuickAction(intent)
+        offerCheckIn(intent)
         setContent {
             val fleetTheme by fleetThemeClient.state.collectAsState()
             val themePreference by appThemeSettings.state.collectAsState()
@@ -117,9 +120,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         offerQuickAction(intent)
+        offerCheckIn(intent)
     }
 
     private fun offerQuickAction(intent: Intent?) {
         QuickActionInbox.offer(QuickAction.fromIntentAction(intent?.action))
+    }
+
+    private fun offerCheckIn(intent: Intent?) {
+        if (intent?.action != CheckInNotifier.ACTION_OPEN) return
+        val id = intent.getStringExtra(CheckInNotifier.EXTRA_NOTE_ID).orEmpty()
+        if (id.isNotBlank()) CheckInNavInbox.offer(id)
     }
 }
