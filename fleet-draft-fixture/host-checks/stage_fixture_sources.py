@@ -30,6 +30,7 @@ FIXTURE_CLASSES = (
     "DraftOnlyBotsReplay",
     "DraftOnlyBotsReply",
     "DraftOnlyBotsRequest",
+    "DraftOnlyFixtureLauncherActivity",
     "DraftOnlyInstalledSmsPeer",
     "DraftOnlySmsAndroidExchange",
     "DraftOnlySmsArchivePreview",
