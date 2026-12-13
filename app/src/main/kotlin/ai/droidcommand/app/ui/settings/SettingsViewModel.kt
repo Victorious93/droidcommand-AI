@@ -2,11 +2,13 @@ package ai.droidcommand.app.ui.settings
 
 import ai.droidcommand.agent.AgentMode
 import ai.droidcommand.app.brain.BrainRuntime
+import ai.droidcommand.app.checkins.CheckInRuntime
 import ai.droidcommand.app.mode.EngineModeState
 import ai.droidcommand.app.mode.EngineModes
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.prefs.CodingTunnelChoice
 import ai.droidcommand.app.ui.chat.ToolbarToggle
+import ai.droidcommand.checkins.CheckInCoordinator
 import ai.droidcommand.config.AssistantCapabilitySettings
 import ai.droidcommand.config.AssistantCapabilitySettingsStore
 import ai.droidcommand.config.EncryptedSecretsVault
@@ -35,6 +37,7 @@ class SettingsViewModel @Inject constructor(
     private val modes: EngineModes,
     private val brain: BrainRuntime,
     private val capabilityStore: AssistantCapabilitySettingsStore,
+    private val checkIns: CheckInRuntime,
 ) : ViewModel() {
     val modeState: StateFlow<EngineModeState> = modes.state
     private val mutableStatus = MutableStateFlow(CloudProviderCatalog.all.associateWith { statusOf(it.secretId) })
@@ -58,6 +61,12 @@ class SettingsViewModel @Inject constructor(
     private val mutableCapabilities = MutableStateFlow(capabilityStore.load().copy(brainEnabled = brain.enabled()))
     val capabilities: StateFlow<AssistantCapabilitySettings> = mutableCapabilities.asStateFlow()
 
+    private val mutableAskCheckInNotifications = MutableStateFlow(false)
+    val askCheckInNotifications: StateFlow<Boolean> = mutableAskCheckInNotifications.asStateFlow()
+
+    private val mutableCheckInNotice = MutableStateFlow<String?>(null)
+    val checkInNotice: StateFlow<String?> = mutableCheckInNotice.asStateFlow()
+
     fun setBrainEnabled(enabled: Boolean) {
         brain.setEnabled(enabled)
         refreshCapabilities()
@@ -76,6 +85,19 @@ class SettingsViewModel @Inject constructor(
     fun setGeneratedUiEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(generatedUiEnabled = enabled))
         refreshCapabilities()
+    }
+
+    fun setScheduledCheckInsEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(scheduledCheckInsEnabled = enabled))
+        checkIns.applyMaster(enabled)
+        mutableAskCheckInNotifications.value = enabled
+        if (!enabled) mutableCheckInNotice.value = null
+        refreshCapabilities()
+    }
+
+    fun onCheckInNotificationPermission(granted: Boolean) {
+        mutableAskCheckInNotifications.value = false
+        mutableCheckInNotice.value = if (granted) null else CheckInCoordinator.NOTIFICATIONS_OFF_NOTICE
     }
 
     private fun refreshCapabilities() {

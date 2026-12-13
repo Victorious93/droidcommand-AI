@@ -31,8 +31,8 @@ class InMemoryAssistantCapabilitySettingsStore(
  * fails closed to [AssistantCapabilitySettings.DISABLED] (every capability
  * off) rather than throwing — a corrupt file must not enable Linux, MCP
  * client, mailbox, or cloud transfer. Keys other than the capability
- * flags — including `externalControlEnabled` — are ignored. Brain is the
- * tenth flag and still defaults off.
+ * flags — including `externalControlEnabled` — are ignored. Every flag
+ * still defaults off.
  */
 class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCapabilitySettingsStore {
     override fun load(): AssistantCapabilitySettings {
@@ -66,6 +66,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.SMS_ACCESS.wireName}=${settings.smsAccessEnabled}")
             appendLine("${AssistantCapability.CLOUD_TRANSFER.wireName}=${settings.cloudTransferEnabled}")
             appendLine("${AssistantCapability.GENERATED_UI.wireName}=${settings.generatedUiEnabled}")
+            appendLine("${AssistantCapability.SCHEDULED_CHECKINS.wireName}=${settings.scheduledCheckInsEnabled}")
             appendLine("${AssistantCapability.SKILL_SCRIPTS.wireName}=${settings.skillScriptsEnabled}")
             appendLine("${AssistantCapability.KAI_BUILD.wireName}=${settings.kaiBuildEnabled}")
             appendLine("${AssistantCapability.BRAIN.wireName}=${settings.brainEnabled}")
@@ -73,8 +74,8 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
         }
 
         /**
-         * Live-file decode: honors a saved [AssistantCapabilitySettings.generatedUiEnabled]
-         * so the Settings toggle survives a restart. This is not a backup import.
+         * Live-file decode: honors saved flags including generated UI and scheduled
+         * check-ins so those Settings toggles survive a restart. This is not a backup import.
          */
         fun decode(text: String): AssistantCapabilitySettings {
             val map = linkedMapOf<String, String>()
@@ -96,6 +97,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 smsAccessEnabled = flag(AssistantCapability.SMS_ACCESS.wireName),
                 cloudTransferEnabled = flag(AssistantCapability.CLOUD_TRANSFER.wireName),
                 generatedUiEnabled = flag(AssistantCapability.GENERATED_UI.wireName),
+                scheduledCheckInsEnabled = flag(AssistantCapability.SCHEDULED_CHECKINS.wireName),
                 skillScriptsEnabled = flag(AssistantCapability.SKILL_SCRIPTS.wireName),
                 kaiBuildEnabled = flag(AssistantCapability.KAI_BUILD.wireName),
                 brainEnabled = flag(AssistantCapability.BRAIN.wireName),
@@ -104,10 +106,11 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
         }
 
         /**
-         * Backup/restore decode. Always leaves answer cards off: restoring a file must not
-         * silently turn the generated-UI switch on. The owner still has to flip it in Settings.
+         * Backup/restore decode. Always leaves answer cards and scheduled check-ins off:
+         * restoring a file must not silently turn those switches on. The owner still has
+         * to flip them in Settings.
          */
         fun decodeForRestore(text: String): AssistantCapabilitySettings =
-            decode(text).copy(generatedUiEnabled = false)
+            decode(text).copy(generatedUiEnabled = false, scheduledCheckInsEnabled = false)
     }
 }
