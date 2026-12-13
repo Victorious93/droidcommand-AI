@@ -135,7 +135,7 @@ public final class DraftOnlyAndroidSmsEntryChecks {
     private static void framedChecks(String hash) {
         var scenario = new Scenario(hash);
         var clock = new java.util.concurrent.atomic.AtomicLong(100L);
-        var selected = new DraftOnlyArchiveSelection.Snapshot(CONVERSATION, "d".repeat(32));
+        var selected = new DraftOnlyArchiveSelection.Snapshot(CONVERSATION, "d".repeat(32), 100L);
         var chosen = new AtomicReference<>(selected);
         var message = inbound(42);
         String list = call("list-entry", "communications.list_conversations", "a".repeat(32),
@@ -152,9 +152,12 @@ public final class DraftOnlyAndroidSmsEntryChecks {
         String discovery = "{\"v\":1,\"min_v\":1,\"task\":\"discover\",\"request_id\":\"discover-1\"}";
         chosen.set(null);
         check(refused(frame.apply(discovery)), "discovery without owner selection refused");
-        chosen.set(selected);
+        chosen.set(new DraftOnlyArchiveSelection.Snapshot(CONVERSATION, "f".repeat(32)));
         check(frame.apply(discovery).contains("\"capabilities\"") && scenario.sent == 0,
                 "paired configured fixture reports only manual routes without a receiver call");
+        check(refused(frame.apply(list)) && scenario.sent == 0,
+                "a saved selection without a separate owner grant cannot reach VictorSMS");
+        chosen.set(selected);
         String listed = frame.apply(list);
         check(listed.contains("\"id\":\"" + CONVERSATION + "\"") && scenario.sent == 1, "actual exact preview frames one choice");
         check(refused(frame.apply(list)) && scenario.sent == 1, "replayed preview cannot reach receiver");
@@ -170,8 +173,15 @@ public final class DraftOnlyAndroidSmsEntryChecks {
         check(receipt.contains("\"review_outcome\":\"owner_declined\"")
                 && receipt.contains("\"delivery_confirmed\":false") && scenario.sent == 3,
                 "exact decline projects status without delivery");
+        String newStatus = status.replace("status12", "status13").replace("c".repeat(32), "d".repeat(32));
+        chosen.set(new DraftOnlyArchiveSelection.Snapshot(CONVERSATION, "9".repeat(32)));
+        check(refused(frame.apply(newStatus)) && scenario.sent == 3,
+                "local consent revocation blocks readback even before VictorBots is unpaired");
+        chosen.set(new DraftOnlyArchiveSelection.Snapshot(CONVERSATION, "7".repeat(32), 100L));
+        check(refused(frame.apply(newStatus)) && scenario.sent == 3,
+                "granting the same archive again cannot read the former run");
         chosen.set(new DraftOnlyArchiveSelection.Snapshot("0123".repeat(8), "f".repeat(32)));
-        check(refused(frame.apply(status.replace("status12", "status13").replace("c".repeat(32), "d".repeat(32))))
+        check(refused(frame.apply(newStatus))
                 && scenario.sent == 3, "different owner selection cannot read the former draft");
         chosen.set(selected);
         scenario.paired = false;
@@ -180,7 +190,7 @@ public final class DraftOnlyAndroidSmsEntryChecks {
         var rotated = new Scenario(hash);
         check(rotated.entry.frame(message, list, chosen::get, clock::get).contains(CONVERSATION),
                 "original owner selection is accepted");
-        chosen.set(new DraftOnlyArchiveSelection.Snapshot(CONVERSATION, "e".repeat(32)));
+        chosen.set(new DraftOnlyArchiveSelection.Snapshot(CONVERSATION, "e".repeat(32), 100L));
         check(refused(rotated.entry.frame(message, stage, chosen::get, clock::get)) && rotated.sent == 1,
                 "re-selecting the same ID cannot reuse the previous run's preview");
         chosen.set(selected);
@@ -189,6 +199,24 @@ public final class DraftOnlyAndroidSmsEntryChecks {
         expiring.beforeDispatch = () -> clock.set(120_100L);
         check(refused(expiring.entry.frame(message, list, chosen::get, clock::get)) && expiring.sent == 0,
                 "expiration at receiver dispatch refuses the call");
+
+        var deadline = new Scenario(hash);
+        clock.set(1_800_099L);
+        String closeToExpiry = list.replace("\"ts\":100", "\"ts\":1800099")
+                .replace("\"expires_at\":120100", "\"expires_at\":1920099");
+        deadline.beforeDispatch = () -> clock.set(1_800_100L);
+        check(refused(deadline.entry.frame(message, closeToExpiry, chosen::get, clock::get))
+                && deadline.sent == 0, "local consent expiry during binding blocks receiver dispatch");
+
+        var withdrawn = new Scenario(hash);
+        clock.set(100L);
+        check(withdrawn.entry.frame(message, list, chosen::get, clock::get).contains(CONVERSATION),
+                "owner grant permits preview before revocation");
+        withdrawn.beforeDispatch = () -> chosen.set(
+                new DraftOnlyArchiveSelection.Snapshot(CONVERSATION, "a".repeat(32)));
+        check(refused(withdrawn.entry.frame(message, stage, chosen::get, clock::get))
+                && withdrawn.sent == 1, "local consent revoked after preview prevents staging");
+        chosen.set(selected);
 
         var switched = new Scenario(hash);
         clock.set(100L);

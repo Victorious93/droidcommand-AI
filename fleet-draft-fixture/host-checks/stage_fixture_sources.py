@@ -20,7 +20,6 @@ FIXTURE_CLASSES = (
     "DraftOnlyAndroidBotsPairing",
     "DraftOnlyAndroidBotsPairingFile",
     "DraftOnlyAndroidCaller",
-    "DraftOnlyAndroidGrantFile",
     "DraftOnlyAndroidSmsEntry",
     "DraftOnlyAndroidSmsPairing",
     "DraftOnlyArchiveSelection",

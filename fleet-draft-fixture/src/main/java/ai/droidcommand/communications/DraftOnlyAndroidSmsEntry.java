@@ -21,11 +21,12 @@ final class DraftOnlyAndroidSmsEntry {
     /** Read only the fixture’s app-private pairing; there is no production or request fallback. */
     static DraftOnlyAndroidSmsEntry fromOwnerContext(Context context) {
         var caller = new DraftOnlyAndroidCaller(context.getPackageManager(), DraftOnlyAndroidBotsPairing.fromContext(context));
-        var grants = DraftOnlyAndroidGrantFile.fromContext(context);
+        var ownerFile = DraftOnlyArchiveSelection.fromOwnerContext(context);
         var peer = DraftOnlyInstalledSmsPeer.fromContext(context);
         return new DraftOnlyAndroidSmsEntry(caller,
-                new DraftOnlySmsRoundTrip(peer, grants, System::currentTimeMillis, new DraftOnlySmsAndroidExchange(context)),
-                DraftOnlyArchiveSelection.fromOwnerContext(context));
+                new DraftOnlySmsRoundTrip(peer, () -> ownerFile.grants(System.currentTimeMillis()),
+                        System::currentTimeMillis, new DraftOnlySmsAndroidExchange(context)),
+                ownerFile);
     }
 
     DraftOnlyAndroidSmsEntry(DraftOnlyAndroidCaller caller, DraftOnlySmsRoundTrip roundTrip) {
@@ -73,14 +74,12 @@ final class DraftOnlyAndroidSmsEntry {
             if (selection == null || !SYNTHETIC_ID.matcher(selection).matches())
                 return DraftOnlyBotsReply.refused(request);
 
-            runSelection.compareAndSet(null, snapshot);
-            if (!snapshot.equals(runSelection.get())) return DraftOnlyBotsReply.refused(request);
-
+            boolean discovery = request.route() == DraftOnlyArchiveRoute.DISCOVER;
             BooleanSupplier current = () -> {
                 try {
                     long now = clock.getAsLong();
-                    return open.getAsBoolean() && now >= sampledAt && (request.route() == DraftOnlyArchiveRoute.DISCOVER
-                            || now < request.expiresAt()) && paired.getAsBoolean()
+                    return open.getAsBoolean() && now >= sampledAt && (discovery
+                            || (now < request.expiresAt() && DraftOnlyArchiveSelection.isConsentCurrent(snapshot, now))) && paired.getAsBoolean()
                             && snapshot.equals(ownerSelection.get());
                 } catch (RuntimeException unavailable) {
                     return false;
@@ -88,8 +87,12 @@ final class DraftOnlyAndroidSmsEntry {
             };
 
             if (!current.getAsBoolean()) return DraftOnlyBotsReply.refused(request);
-            if (request.route() == DraftOnlyArchiveRoute.DISCOVER)
-                return DraftOnlyBotsReply.discover(request);
+            // Discovery advertises only fixed capabilities. It cannot bind the service to a
+            // pre-consent selection or use the receiver. Only the first authorized call pins it.
+            if (discovery) return DraftOnlyBotsReply.discover(request);
+            runSelection.compareAndSet(null, snapshot);
+            if (!snapshot.equals(runSelection.get()) || !current.getAsBoolean())
+                return DraftOnlyBotsReply.refused(request);
             if (!replay.claim(request, clock.getAsLong())) return DraftOnlyBotsReply.refused(request);
 
             String downstreamId = "dca-" + request.requestId();
