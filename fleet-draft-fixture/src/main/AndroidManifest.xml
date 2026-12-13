@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only for the isolated Fleet no-send fixture; never merge into the normal app. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.victorious.bots" />
+        <package android:name="com.victorious.sms" />
+    </queries>
+    <application
+        android:allowBackup="false"
+        android:label="Fleet no-send fixture"
+        android:usesCleartextTraffic="false">
+        <!-- No launcher or external enrollment intent yet. -->
+        <activity
+            android:name="ai.droidcommand.communications.DraftOnlyBotsPairingActivity"
+            android:exported="false" />
+        <!-- Android binds this action; the Messenger endpoint authenticates each caller. -->
+        <service
+            android:name="ai.droidcommand.communications.DraftOnlyBotsFixtureService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ai.droidcommand.action.COMPANION_COMMS" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

@@ -1,6 +1,6 @@
 # Draft-only fixture host checks
 
-Run on Linux with Bash, GNU sha256sum and JDK 17 or newer. Supply the
+Run on Linux with Bash, GNU sha256sum, Python 3 and JDK 17 or newer. Supply the
 `core/java` directory of Android's
 [android-14.0.0_r1 frameworks/base source](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-14.0.0_r1/core/java/).
 Only `android/util/{JsonReader,JsonScope,JsonToken,MalformedJsonException}.java`
@@ -20,7 +20,7 @@ not Android Binder or callback scheduling. The exchange tests exercise binding,
 disconnect, deadline, and cleanup source against test doubles, not a real device. The fake exchange
 also tests explicit component selection and rechecks consent immediately before dispatch.
 The typed inbound entry is checked using fake Android caller identity. No actual
-inbound Android service is installed; lifecycle coverage uses host doubles. No manifest,
+inbound Android service is installed; lifecycle coverage uses host doubles. No merged manifest,
 APK, or three-app handoff is tested.
 
 The fixture keeps a single owner-approved VictorBots pairing in its own
@@ -37,9 +37,8 @@ The isolated owner screen asks for the signer digest from independently
 trusted artifact evidence and never prefills it from the installed signer.
 Changing the signer during review, providing the wrong digest, or leaving
 and resuming without another review cannot create a pairing. The host runner
-exercises the screen against tiny Android API doubles. A future isolated
-manifest must register it as non-exported and launch it only from a local
-owner flow. Android rendering and filesystem behavior, archive discovery,
+exercises the screen against tiny Android API doubles. The fixture source manifest registers it as non-exported. A local owner
+entry point for this screen is still needed. Android rendering and filesystem behavior, archive discovery,
 the inbound service entry point, packaged isolation and the actual three-app
 handoff are not verified here.
 
@@ -51,7 +50,7 @@ the selected ID and one non-group SMS metadata row matching the fixture's
 message count and timestamp. Neither the title nor other archive fields are
 returned. The host tests cannot establish the actual archive contents. Use
 the canonical synthetic XML on an isolated device after APK verification.
-No Binder entry is registered. Package proof and the three-app run remain undone.
+No Binder entry has been built or installed. Package proof and the three-app run remain undone.
 
 Staging needs a successful exact preview in this broker session for the same
 conversation and the same installed, owner-paired VictorSMS receiver. Preview
@@ -66,7 +65,7 @@ with the fixture ID from local owner configuration or refuses if it is absent.
 It accepts only discovery, exact list, synthetic draft stage and status.
 Actor claims, receipt retries, generic automation, and arbitrary text are
 not accepted. The decoder neither opens a service nor consumes replay nonces;
-the worker entry below owns dispatch. The isolated manifest is still needed.
+the worker entry below owns dispatch. The isolated packaging and merged manifest are still needed.
 
 One worker-side framed entry now authenticates the OS-stamped paired
 VictorBots caller before reading any owner configuration or admitting a
@@ -93,7 +92,7 @@ reuse the prior preview or draft under a fresh mark. This is not a grant
 and cannot prove which data was imported. The fixture owner screen now
 provides separate controls to confirm or revoke the selection; it never
 prefills or echoes the ID and clears unsubmitted input when leaving. The
-controls do not register an Android activity or envelope. No Binder
+controls do not provide a launcher or an external enrollment envelope. No Binder
 request can create or select a record.
 
 The service source implements only the existing VictorBots Messenger action,
@@ -105,3 +104,13 @@ invalidates the dispatch guard and interrupts in-flight work; a previously
 forwarded draft is not recalled. One binder instance owns the run state.
 There is no manifest registration, generic bridge, carrier send, root, shell,
 or route to the normal DroidCommand service. Host tests are not Binder proof.
+
+The fixture's source manifest declares only the non-exported owner activity,
+the scoped Messenger service, and visibility for VictorBots and VictorSMS.
+It declares no Android permissions, backups, providers, receivers, or launcher.
+The host checker fails closed on other declarations, component changes, and
+extra intent actions. This does not validate an Android merged manifest,
+the build's application ID, SDK compatibility, dependencies, bytecode, or
+signer. The fixture is not yet included in any build or workflow. Keep the
+production manifest and its build entry points unchanged; separately verify
+the exact package and assembled artifact before the three-app test.
