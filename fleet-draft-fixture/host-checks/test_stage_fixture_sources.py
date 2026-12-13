@@ -60,7 +60,8 @@ class FixtureSourceStageChecks(unittest.TestCase):
         self.assertEqual(root_names, {"build.gradle.kts", "settings.gradle.kts", "src"})
         self.assertEqual((self.destination / "src/main/AndroidManifest.xml").read_bytes(),
                          (self.checkout / SRC / "AndroidManifest.xml").read_bytes())
-        self.assertEqual(len(list((self.destination / "src/main" / JAVA).glob("*.java"))), 32)
+        self.assertEqual(len(list((self.destination / "src/main" / JAVA).glob("*.java"))), 31)
+        self.assertFalse((self.destination / "src/main" / JAVA / "DraftOnlyAndroidGrantFile.java").exists())
         self.assertFalse((self.destination / "src/test").exists())
         self.assertFalse((self.destination / "src/debug").exists())
         self.assertFalse((self.destination / "src/main/jniLibs").exists())

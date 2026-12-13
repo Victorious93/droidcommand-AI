@@ -103,11 +103,15 @@ final class DraftOnlyArchiveSelection {
     /** Project only this exact archive and the two operations used by the no-send test. */
     List<DraftOnlyOwnerConsent.Grant> grants(long now) {
         var current = read();
-        var issued = current == null ? null : current.consentAt();
-        if (issued == null || now < issued || now - issued >= CONSENT_WINDOW_MS) return List.of();
+        if (!isConsentCurrent(current, now)) return List.of();
         return List.of(new DraftOnlyOwnerConsent.Grant(DraftOnlyPairedCaller.VICTOR_BOTS,
                 null, Set.of("c:" + current.conversation()), Set.of("READ_MESSAGES", "CREATE_DRAFTS"),
-                issued + CONSENT_WINDOW_MS, false, false));
+                current.consentAt() + CONSENT_WINDOW_MS, false, false));
+    }
+
+    static boolean isConsentCurrent(Snapshot snapshot, long now) {
+        var issued = snapshot == null ? null : snapshot.consentAt();
+        return issued != null && issued > 0 && now >= issued && now - issued < CONSENT_WINDOW_MS;
     }
 
     private boolean replace(String conversation, Long consentAt) {

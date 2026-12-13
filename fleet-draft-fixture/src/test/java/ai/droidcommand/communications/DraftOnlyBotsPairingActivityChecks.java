@@ -177,7 +177,7 @@ public final class DraftOnlyBotsPairingActivityChecks {
             check(first != null && first.uid() == 29 && !reader.accepts(BOTS, cert)
                     && smsStatus.getText().toString().contains("No access granted."),
                     "local confirmation pairs only the SMS receiver");
-            check(DraftOnlyAndroidGrantFile.fromContext(screen).get().isEmpty(),
+            check(archive.grants(System.currentTimeMillis()).isEmpty(),
                     "receiver pairing does not provision local communications grants");
             smsRevoke.performClick();
             screen.drain();
