@@ -15,6 +15,10 @@ public final class DraftOnlySmsArchivePreviewChecks {
             + "\",\"node_id\":\"fixture-sms\",\"ok\":true,\"result\":{\"count\":1,\"truncated\":false,\"conversations\":[" + ROW + "]}}";
     private static int checks;
 
+    static String resultFor(String conversation) {
+        return "\"count\":1,\"truncated\":false,\"conversations\":[" + ROW.replace(CONVO, conversation) + "]";
+    }
+
     public static void main(String[] args) {
         var grants = new AtomicReference<>(List.of(grant(Set.of("c:" + CONVO))));
         var frame = new AtomicReference<>(BODY);
