@@ -65,6 +65,17 @@ done
 java -m jdk.compiler/com.sun.tools.javac.Main -proc:none \
     -classpath "$build/out" -sourcepath "$build/no-implicit-sources" \
     -d "$build/out" "${sources[@]}"
+
+# javac can compile against host JDK APIs absent from old Android. Check the
+# compiled fixture classes for this known API-33-only String call.
+bytecode=$(java -m jdk.jdeps/com.sun.tools.javap.Main -classpath "$build/out" -p -c \
+    ai.droidcommand.communications.DraftOnlyReviewTarget \
+    ai.droidcommand.communications.DraftOnlySmsReceipt)
+if grep -q 'java/lang/String\.isBlank:' <<< "$bytecode"; then
+    printf 'Android 9 compatibility check: fixture calls String.isBlank (API 33).\n' >&2
+    exit 1
+fi
+
 for class in "${core_checks[@]}" "${fixture_checks[@]}"; do
     java -ea -cp "$build/out" "ai.droidcommand.communications.${class}Checks"
 done

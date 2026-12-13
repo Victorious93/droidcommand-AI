@@ -33,7 +33,7 @@ final class DraftOnlySmsReceipt {
 
     private static Fields read(DraftOnlyVictorSmsPeer peer, DraftOnlyVictorSmsPeer.Expected expected,
                                int uid, String expectedDraftId, String frame) {
-        if (expectedDraftId == null || expectedDraftId.isBlank() ||
+        if (expectedDraftId == null || expectedDraftId.codePoints().allMatch(Character::isWhitespace) ||
                 DraftOnlySmsReply.accept(peer, expected, uid, frame) != DraftOnlySmsReply.Outcome.RESULT)
             return null;
         // Only read the already-validated immutable frame. The envelope check
