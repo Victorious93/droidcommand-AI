@@ -58,3 +58,12 @@ and draft request IDs must be distinct. The read and create-draft grants are
 both rechecked at dispatch and before confirming the receipt. A failed
 preview refresh clears the selection. The one-draft reservation and no-retry
 behavior still apply. This is host source coverage, not a device handoff.
+
+The inbound decoder accepts the current VictorBots v1 manual request shapes.
+A familiar list UI limit is not search authority: the decoder replaces it
+with the fixture ID from local owner configuration or refuses if it is absent.
+It accepts only discovery, exact list, synthetic draft stage and status.
+Actor claims, receipt retries, generic automation, and arbitrary text are
+not accepted. The decoder neither opens a service nor consumes replay nonces;
+the future authenticated entry must bound replay at dispatch and use only
+typed replies. Real local fixture selection and its manifest are still needed.
