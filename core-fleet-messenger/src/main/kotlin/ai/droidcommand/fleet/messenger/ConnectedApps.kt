@@ -110,7 +110,7 @@ object ConnectedAppPurposes {
         ),
     )
 
-    /** Gates that no connected app takes over and that still have no implementation. They are hidden, not deleted. Answer cards now have a Settings switch, so generatedUiEnabled is not listed. */
+    /** Gates that no connected app takes over and that still have no implementation. They are hidden, not deleted. Answer cards and scheduled check-ins have Settings switches, so generatedUiEnabled and scheduledCheckInsEnabled are not listed. */
     val gatesWithoutAHome: Set<String> = setOf("backgroundAutomationEnabled", "kaiBuildEnabled")
 }
 

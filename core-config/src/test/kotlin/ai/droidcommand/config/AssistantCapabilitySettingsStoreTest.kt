@@ -85,6 +85,23 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn scheduled check-ins on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(scheduledCheckInsEnabled = true, generatedUiEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.scheduledCheckInsEnabled)
+        assertTrue(live.generatedUiEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.scheduledCheckInsEnabled)
+        assertFalse(restored.generatedUiEnabled)
+        assertFalse(restored.mcpClientEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+    }
+
+    @Test
     fun `brain stays off unless the owner enables it and that does not enable other gates`() {
         val file = Files.createTempDirectory("kai-settings").resolve("assistant.settings")
         val store = FileAssistantCapabilitySettingsStore(file)

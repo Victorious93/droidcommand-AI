@@ -52,6 +52,7 @@ class ConnectedAppsTest {
         assertEquals(gates.size, gates.toSet().size, "a gate is claimed twice")
         assertTrue(gates.none { it in ConnectedAppPurposes.gatesWithoutAHome })
         assertFalse("generatedUiEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
+        assertFalse("scheduledCheckInsEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
     }
 
     @Test

@@ -270,8 +270,14 @@ hours.
 phase* for Android daemon/heartbeat. Background automation stays off
 until `backgroundAutomationEnabled` is on.
 
-**Implementation status:** JVM macros IMPLEMENTED; heartbeat/daemon
-NOT STARTED.
+**Implementation status:** JVM macros IMPLEMENTED. Notify-only scheduled
+check-ins (2026-12-13 first slice, `core-checkins` + `:app` WorkManager):
+Don writes a short prompt and a schedule; when it fires the model answers
+in text only (no tools), a notification and a history note are saved.
+Master switch `scheduledCheckInsEnabled` default **off**. Inspired by
+Kai heartbeat/scheduled tasks (Apache-2.0): ideas only; no Kai source
+copied. Never run on a device. Heartbeat/daemon as Kai ships them is
+still NOT STARTED.
 
 ---
 
@@ -449,7 +455,7 @@ feature.
 | KAI-005 | Local inference (LiteRT) | optional later; keep GGUF | GGUF PARTIAL; LiteRT NOT STARTED |
 | KAI-006 | MCP client | new adapter | server done; client wired into core-skills (`McpToolCatalog`) and the phone app (Advanced → Extra AI tools, helper-bot Chat path); off by default; device UNVERIFIED |
 | KAI-007 | SKILL.md | adapt source later | prompt-skills PARTIAL |
-| KAI-008 | Tasks / heartbeat | extend existing + later | macros done; heartbeat NOT STARTED |
+| KAI-008 | Tasks / heartbeat | extend existing + later | macros done; notify-only check-ins FIRST SLICE (off by default; device UNVERIFIED); Kai-style heartbeat/daemon NOT STARTED |
 | KAI-009 | Linux / PRoot | optional later | Termux PARTIAL |
 | KAI-010 | Kai Build | optional later | NOT STARTED |
 | KAI-011 | Generated UI | adapt source (bounded cards) | FIRST SLICE (parser + Chat cards; off by default; device UNVERIFIED) |
