@@ -90,7 +90,7 @@ class SystemSettingsFlowTest {
         waitForTag("ss_curated_window_animation_scale")
         waitForTag("ss_unsupported_peak_refresh_rate") // API 28 has no refresh-rate keys: shown as unsupported, not hidden or faked
         waitForTag("ss_private_dns")
-        for (tab in listOf("Browse", "Advanced", "Modified", "History", "Backups", "Properties", "Profiles", "Access")) {
+        for (tab in listOf("Browse", "Advanced", "Modified", "History", "Backups", "Profiles", "Access")) {
             clickTab(tab)
             compose.waitForIdle()
             snap("tab-${tab.lowercase()}")

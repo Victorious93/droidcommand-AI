@@ -5,7 +5,6 @@ import ai.droidcommand.app.systemsettings.SystemSettingsRuntime
 import ai.droidcommand.systemsettings.AccessAutoSetup
 import ai.droidcommand.systemsettings.AccessKind
 import ai.droidcommand.systemsettings.AccessSetupInstructions
-import ai.droidcommand.systemsettings.AndroidProperty
 import ai.droidcommand.systemsettings.ApplyResult
 import ai.droidcommand.systemsettings.BackendStatus
 import ai.droidcommand.systemsettings.BackupReason
@@ -80,12 +79,6 @@ data class BrowseState(
     val loaded: Boolean = false,
 )
 
-data class PropertiesState(
-    val rows: List<AndroidProperty> = emptyList(),
-    val error: String? = null,
-    val loaded: Boolean = false,
-)
-
 data class AdvancedReadout(val text: String, val risk: RiskClass, val known: Boolean)
 
 @HiltViewModel
@@ -122,8 +115,6 @@ class SystemSettingsViewModel @Inject constructor(
     var browse by mutableStateOf(BrowseState())
         private set
     var backups by mutableStateOf<List<TableBackup>>(emptyList())
-        private set
-    var properties by mutableStateOf(PropertiesState())
         private set
     var readout by mutableStateOf<AdvancedReadout?>(null)
         private set
@@ -350,15 +341,6 @@ class SystemSettingsViewModel @Inject constructor(
         if (d.skippedHighImpact.isNotEmpty()) append(" ${d.skippedHighImpact.size} high-impact entries are never restored in bulk. Use the Advanced tab for those.")
         if (d.skippedUnwritable.isNotEmpty()) append(" ${d.skippedUnwritable.size} entries cannot be written back exactly and were skipped.")
         if (d.currentPartial) append(" The current table could not be listed completely.")
-    }
-
-    fun loadProperties() {
-        viewModelScope.launch {
-            busy = true
-            val (rows, error) = withContext(Dispatchers.IO) { rt.readProperties() }
-            busy = false
-            properties = PropertiesState(rows, error, loaded = true)
-        }
     }
 
     // ---- restoring -------------------------------------------------------------------------------------------------------------

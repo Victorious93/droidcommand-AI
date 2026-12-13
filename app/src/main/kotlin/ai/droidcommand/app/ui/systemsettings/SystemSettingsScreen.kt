@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
-private val TABS = listOf("Curated", "Browse", "Advanced", "Modified", "History", "Backups", "Properties", "Profiles", "Access")
+private val TABS = listOf("Curated", "Browse", "Advanced", "Modified", "History", "Backups", "Profiles", "Access")
 
 /**
  * Victorious Framework · System Settings. A native editor for the System, Secure and Global settings tables. Nothing changes until the owner
@@ -99,8 +99,7 @@ fun SystemSettingsScreen(viewModel: SystemSettingsViewModel = hiltViewModel()) {
                 3 -> ModifiedTab(viewModel)
                 4 -> HistoryTab(viewModel)
                 5 -> BackupsTab(viewModel)
-                6 -> PropertiesTab(viewModel)
-                7 -> ProfilesTab(viewModel)
+                6 -> ProfilesTab(viewModel)
                 else -> AccessTab(viewModel)
             }
         }
