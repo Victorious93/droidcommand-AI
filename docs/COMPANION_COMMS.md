@@ -125,7 +125,7 @@ There is deliberately **no** capability that creates, widens or extends a grant 
 * **Idempotency**: receipts are keyed by (caller, request id). A resend returns the stored receipt and never executes again.
   Receipts are per caller.
 * **Replay**: nonce single-use, timestamp skew ≤ 120 s, expiry ≤ 5 min.
-* **Rate limits** per caller and risk class (reads 120/min, sends and calls 10/min).
+* **Rate limits** per caller and risk class (reads 120/min, sends and calls 10/min). The last minute is restored from non-refused receipts after a restart.
 * **Emergency stop** (`KillSwitch`): sends, calls and enabling automation are refused; reading, pausing, cancelling and
   disabling auto-reply still work.
 * **Audit before action**: anything that sends, calls or changes automation is audited first; a full audit log fails closed
