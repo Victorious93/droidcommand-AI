@@ -3,6 +3,7 @@ package ai.droidcommand.communications;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -29,8 +30,8 @@ final class DraftOnlySmsRoundTrip {
     }
 
     /** The local fixture generates requestId. This route cannot select a bot or a real recipient. */
-    String stage(String requestId, String conversation, String marker) {
-        if (conversation == null) return null;
+    String stage(BooleanSupplier callerCurrent, String requestId, String conversation, String marker) {
+        if (!current(callerCurrent) || conversation == null) return null;
         var scope = Map.of("conversation", conversation);
         if (!consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
         var expected = peer.beforeConnect(requestId);
@@ -41,29 +42,35 @@ final class DraftOnlySmsRoundTrip {
         String draftId = target.reserve(caller, conversation, requestId.substring(4));
         if (draftId == null || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
 
-        Reply reply = exchange(request, DraftOnlyArchiveRoute.STAGE, scope);
+        Reply reply = exchange(callerCurrent, request, DraftOnlyArchiveRoute.STAGE, scope);
         if (reply == null || !DraftOnlySmsReceipt.stage(peer, expected, reply.sendingUid(), draftId, reply.frame())
-                || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
+                || !current(callerCurrent) || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
         return target.confirmReceived(caller, draftId, "received") ? draftId : null;
     }
 
-    DraftOnlySmsReceipt.Status status(String requestId, String draftId) {
-        if (draftId == null || draftId.equals(requestId)) return null;
+    DraftOnlySmsReceipt.Status status(BooleanSupplier callerCurrent, String requestId, String draftId) {
+        if (!current(callerCurrent) || draftId == null || draftId.equals(requestId)) return null;
         var scope = Map.of("message_id", draftId);
         if (!consent.permits(DraftOnlyArchiveRoute.STATUS, scope)) return null;
         var expected = peer.beforeConnect(requestId);
         var request = DraftOnlySmsRequest.status(expected, draftId);
         if (request == null || !consent.permits(DraftOnlyArchiveRoute.STATUS, scope)) return null;
-        Reply reply = exchange(request, DraftOnlyArchiveRoute.STATUS, scope);
+        Reply reply = exchange(callerCurrent, request, DraftOnlyArchiveRoute.STATUS, scope);
         if (reply == null) return null;
         var status = DraftOnlySmsReceipt.status(peer, expected, reply.sendingUid(), draftId, reply.frame());
-        return status != null && consent.permits(DraftOnlyArchiveRoute.STATUS, scope) ? status : null;
+        return status != null && current(callerCurrent)
+                && consent.permits(DraftOnlyArchiveRoute.STATUS, scope) ? status : null;
     }
 
-    private Reply exchange(DraftOnlySmsRequest.Frame request, DraftOnlyArchiveRoute route,
-                           Map<String, String> scope) {
+    private static boolean current(BooleanSupplier caller) {
+        try { return caller != null && caller.getAsBoolean(); }
+        catch (RuntimeException unavailable) { return false; }
+    }
+
+    private Reply exchange(BooleanSupplier callerCurrent, DraftOnlySmsRequest.Frame request,
+                           DraftOnlyArchiveRoute route, Map<String, String> scope) {
         var binding = new DraftOnlySmsBindGate(request,
-                () -> peer.stillPaired(request.peer()) && consent.permits(route, scope));
+                () -> current(callerCurrent) && peer.stillPaired(request.peer()) && consent.permits(route, scope));
         try {
             Reply result = exchange.call(binding);
             return binding.dispatched() ? result : null;

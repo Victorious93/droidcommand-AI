@@ -34,7 +34,7 @@ mkdir "$build/out" "$build/no-implicit-sources"
 core_checks=(ArchiveDraftReceipt OwnerGrantScope DraftOnlyArchiveRoute DraftOnlyArchiveDispatch
     DraftOnlyOwnerConsent DraftOnlyPairedCaller DraftOnlyReviewTarget DraftOnlyVictorSmsPeer)
 fixture_checks=(DraftOnlyAndroidGrantFile DraftOnlyAndroidSmsPairing DraftOnlySmsReceipt
-    DraftOnlySmsReply DraftOnlySmsRequest DraftOnlySmsRoundTrip DraftOnlySmsMessengerFrames DraftOnlySmsAndroidExchange)
+    DraftOnlySmsReply DraftOnlySmsRequest DraftOnlySmsRoundTrip DraftOnlySmsMessengerFrames DraftOnlySmsAndroidExchange DraftOnlyAndroidSmsEntry)
 sources=(
     "$parser_dir"/android/util/{JsonReader,JsonScope,JsonToken,MalformedJsonException}.java
     "$parser_dir"/com/android/internal/util/StringPool.java
@@ -43,6 +43,7 @@ sources=(
     "$doubles"/android/content/pm/{ApplicationInfo,PackageInfo,PackageManager,Signature,SigningInfo}.java
     "$fixture/src/main/java/$package_path/DraftOnlyInstalledSmsPeer.java"
     "$fixture/src/main/java/$package_path/DraftOnlySmsBindGate.java"
+    "$fixture/src/main/java/$package_path/DraftOnlyAndroidCaller.java"
     "$doubles/$package_path/InstalledSmsPeerChecks.java"
 )
 for class in "${core_checks[@]}"; do

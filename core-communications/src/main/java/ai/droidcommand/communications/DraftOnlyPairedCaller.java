@@ -39,7 +39,7 @@ final class DraftOnlyPairedCaller {
         return dispatch.handle(task, capability, arguments);
     }
 
-    private boolean isCurrent(int uid) {
+    boolean isCurrent(int uid) {
         if (uid < 0) return false;
         try {
             var packages = packagesForUid.apply(uid);
