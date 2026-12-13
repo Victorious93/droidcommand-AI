@@ -1,11 +1,13 @@
 package ai.droidcommand.communications;
 
+import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class InstalledSmsPeerChecks {
@@ -14,7 +16,7 @@ public final class InstalledSmsPeerChecks {
     private static final String REQUEST = "dca-fixture123";
     private static int cases;
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         var paired = new AtomicReference<>(new DraftOnlyVictorSmsPeer.Pairing(SMS, "sms-fixture", HASH));
         var actual = new FakePackages();
         var peer = DraftOnlyInstalledSmsPeer.create(actual, paired::get);
@@ -45,6 +47,33 @@ public final class InstalledSmsPeerChecks {
         actual.removed = false;
         paired.set(null);
         check(!peer.acceptReply(expected, 12001, 1, "sms-fixture", REQUEST), "pairing revoked");
+        var directory = Files.createTempDirectory("fleet-sms-pair");
+        try {
+            var context = new Context() {
+                public PackageManager getPackageManager() { return actual; }
+                public java.io.File getFilesDir() { return directory.toFile(); }
+                public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
+                    return (key, fallback) -> "{\"nodes\":[{\"package\":\"" + SMS
+                            + "\",\"node_id\":\"old-production-node\",\"signing_cert_sha256\":\"" + HASH + "\"}]}";
+                }
+            };
+            var reader = DraftOnlyInstalledSmsPeer.fromContext(context);
+            check(reader.beforeConnect(REQUEST) == null, "the fixture cannot activate a production pairing");
+            var file = directory.resolve("fleet-victorsms-pairing-v1.json");
+            var otherFile = Files.createTempFile("fleet-sms-untrusted", ".json");
+            try {
+                Files.createSymbolicLink(file, otherFile);
+                var owner = new DraftOnlyAndroidSmsPairing.Owner(context);
+                check(HASH.equals(owner.preview()) && !owner.saveConfirmed(HASH)
+                        && reader.beforeConnect(REQUEST) == null && Files.isSymbolicLink(file),
+                        "linked pairing record cannot be read or overwritten");
+            } finally {
+                Files.deleteIfExists(file);
+                Files.delete(otherFile);
+            }
+        } finally {
+            Files.delete(directory);
+        }
         System.out.println(cases + " installed receiver identity checks passed");
     }
 

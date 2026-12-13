@@ -1,19 +1,29 @@
 package ai.droidcommand.communications;
 
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.util.JsonReader;
 import android.util.JsonToken;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.HashSet;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
-/** Read-only view of the existing owner-confirmed VictorSMS pairing, with no pairing writer. */
+/** Isolated owner-confirmed receiver identity. Never reads production settings or grants. */
 final class DraftOnlyAndroidSmsPairing implements Supplier<DraftOnlyVictorSmsPeer.Pairing> {
     private static final String SMS = "com.victorious.sms";
     private static final String ACTION = "com.victorious.sms.action.BRIDGE";
+    private static final String FILE = "fleet-victorsms-pairing-v1.json";
+    private static final int MAX_FILE_BYTES = 512;
     private static final int MAX_CHARS = 65_536;
     private static final int MAX_NODES = 128;
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
@@ -23,12 +33,98 @@ final class DraftOnlyAndroidSmsPairing implements Supplier<DraftOnlyVictorSmsPee
 
     private final Supplier<String> ownerPreference;
 
-    /** The context must be the controller's owner-controlled app process, not an imported copy. */
     static DraftOnlyAndroidSmsPairing fromContext(Context context) {
-        Objects.requireNonNull(context);
-        return new DraftOnlyAndroidSmsPairing(() -> context
-                .getSharedPreferences("fleet_paired_nodes", Context.MODE_PRIVATE)
-                .getString("nodes_v1", null));
+        var file = record(context);
+        return new DraftOnlyAndroidSmsPairing(() -> read(file));
+    }
+
+    private static Path record(Context context) {
+        return Objects.requireNonNull(context).getFilesDir().toPath().resolve(FILE);
+    }
+
+    private static String read(Path file) {
+        try {
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return null;
+            try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+                byte[] bytes = new byte[MAX_FILE_BYTES + 1];
+                int count = 0;
+                while (count < bytes.length) {
+                    int next = input.read(bytes, count, bytes.length - count);
+                    if (next < 0) return new String(bytes, 0, count, StandardCharsets.US_ASCII);
+                    if (next == 0) return null;
+                    for (int i = count; i < count + next; i++) if (bytes[i] < 0) return null;
+                    count += next;
+                }
+                return null;
+            }
+        } catch (IOException | RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    /** A local review session only. The independent pin must be confirmed after preview. */
+    static final class Owner {
+        private final Path file;
+        private final PackageManager packages;
+        private DraftOnlyVictorSmsPeer.Installed preview;
+
+        Owner(Context context) {
+            file = record(context);
+            packages = context.getPackageManager();
+        }
+
+        synchronized String preview() {
+            preview = installed();
+            return preview == null ? null : preview.certs().get(0);
+        }
+
+        synchronized void cancelPreview() { preview = null; }
+
+        synchronized boolean saveConfirmed(String approvedPin) {
+            var shown = preview;
+            preview = null;
+            if (shown == null || approvedPin == null || !CERT.matcher(approvedPin).matches()
+                    || !approvedPin.equals(shown.certs().get(0)) || !shown.equals(installed())) return false;
+            // VictorSMS echoes target_node_id; it is a per-confirmation correlation label, not identity.
+            String node = "fixture-sms-" + UUID.randomUUID();
+            String snapshot = "{\"nodes\":[{\"package\":\"" + SMS + "\",\"node_id\":\"" + node
+                    + "\",\"signing_cert_sha256\":\"" + approvedPin + "\",\"action\":\"" + ACTION + "\"}]}";
+            Path temp = null;
+            try {
+                if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)
+                        && !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return false;
+                temp = Files.createTempFile(file.getParent(), FILE + ".", ".pending");
+                try (var out = new FileOutputStream(temp.toFile())) {
+                    out.write(snapshot.getBytes(StandardCharsets.US_ASCII));
+                    out.getFD().sync();
+                }
+                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                return true;
+            } catch (IOException | RuntimeException unavailable) {
+                return false;
+            } finally {
+                if (temp != null) {
+                    try { Files.deleteIfExists(temp); }
+                    catch (IOException | RuntimeException ignored) { /* Never read as an active pairing. */ }
+                }
+            }
+        }
+
+        synchronized boolean revoke() {
+            preview = null;
+            try {
+                if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) return false;
+                Files.deleteIfExists(file);
+                return true;
+            } catch (IOException | RuntimeException unavailable) {
+                return false;
+            }
+        }
+
+        private DraftOnlyVictorSmsPeer.Installed installed() {
+            try { return DraftOnlyInstalledSmsPeer.inspect(packages, SMS); }
+            catch (RuntimeException unavailable) { return null; }
+        }
     }
 
     DraftOnlyAndroidSmsPairing(Supplier<String> ownerPreference) {

@@ -18,6 +18,11 @@ public class DraftOnlyBotsPairingActivity extends Activity {
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private DraftOnlyAndroidBotsPairingFile.Owner owner;
     private TextView status;
+    private DraftOnlyAndroidSmsPairing.Owner smsOwner;
+    private TextView smsStatus;
+    private EditText smsTrusted;
+    private Button smsInspect, smsSave, smsRevoke;
+    private boolean smsPreviewed;
     private DraftOnlyArchiveSelection archive;
     private TextView archiveStatus;
     private EditText archiveId;
@@ -35,6 +40,7 @@ public class DraftOnlyBotsPairingActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         owner = new DraftOnlyAndroidBotsPairingFile.Owner(this);
+        smsOwner = new DraftOnlyAndroidSmsPairing.Owner(this);
         archive = DraftOnlyArchiveSelection.fromOwnerContext(this);
         var layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -67,6 +73,49 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         archiveConfirmation = privateInput(layout, "Confirm the same synthetic archive ID");
         saveArchive = button(layout, "Save synthetic archive selection");
         revokeArchive = button(layout, "Revoke synthetic archive selection");
+        var smsIntro = new TextView(this);
+        smsIntro.setText("Separately verify and pair the installed VictorSMS test receiver. "
+                + "This only pins its signer. It does not grant archive access or authorize sending.");
+        layout.addView(smsIntro);
+        smsStatus = new TextView(this);
+        smsStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        smsStatus.setSaveEnabled(false);
+        layout.addView(smsStatus);
+        smsInspect = button(layout, "Review installed VictorSMS signer");
+        smsTrusted = privateInput(layout, "SHA-256 from the trusted VictorSMS test artifact");
+        smsSave = button(layout, "Confirm and save VictorSMS test pairing");
+        smsRevoke = button(layout, "Revoke VictorSMS test pairing");
+        smsInspect.setOnClickListener(v -> {
+            if (busy) return;
+            clearSmsReview("Checking installed VictorSMS…");
+            launch(smsOwner::preview, digest -> {
+                if (digest == null) {
+                    clearSmsReview("No eligible installed VictorSMS signer found.");
+                } else {
+                    smsPreviewed = true;
+                    smsStatus.setText("Installed signer SHA-256: " + digest
+                            + "\nEnter the SHA-256 from the trusted VictorSMS test artifact.");
+                    refreshControls();
+                }
+            });
+        });
+        smsSave.setOnClickListener(v -> {
+            if (busy || !smsPreviewed) return;
+            String verified = smsTrusted.getText().toString().trim();
+            clearSmsReview("Checking and saving VictorSMS pairing…");
+            launch(() -> smsOwner.saveConfirmed(verified), ok -> clearSmsReview(Boolean.TRUE.equals(ok)
+                    ? "VictorSMS test pairing saved. No access granted."
+                    : "VictorSMS pairing not saved. Review the installed signer again."));
+        });
+        smsRevoke.setOnClickListener(v -> {
+            if (busy) return;
+            clearSmsReview("Revoking VictorSMS test pairing…");
+            launch(smsOwner::revoke, ok -> clearSmsReview(Boolean.TRUE.equals(ok)
+                    ? "VictorSMS test pairing revoked."
+                    : "Could not revoke the VictorSMS test pairing. Do not run the test."));
+        });
+        clearSmsReview("Review the installed VictorSMS signer to begin.");
+
         saveArchive.setOnClickListener(v -> {
             if (busy) return;
             String candidate = archiveId.getText().toString();
@@ -125,7 +174,9 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         busy = false;
         clearReview("Review the installed signer to begin.");
         clearArchiveInput("Choose only the canonical synthetic archive for this run.");
+        clearSmsReview("Review the installed VictorSMS signer to begin.");
         enqueue(owner::cancelPreview);
+        enqueue(smsOwner::cancelPreview);
         super.onStop();
     }
 
@@ -165,7 +216,18 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         refreshControls();
     }
 
+    private void clearSmsReview(String message) {
+        smsPreviewed = false;
+        smsTrusted.setText("");
+        smsStatus.setText(message);
+        refreshControls();
+    }
+
     private void refreshControls() {
+        smsInspect.setEnabled(!busy);
+        smsRevoke.setEnabled(!busy);
+        smsSave.setEnabled(!busy && smsPreviewed);
+        smsTrusted.setEnabled(!busy && smsPreviewed);
         inspect.setEnabled(!busy);
         revoke.setEnabled(!busy);
         save.setEnabled(!busy && previewed);

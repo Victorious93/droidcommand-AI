@@ -20,6 +20,7 @@ import java.util.HexFormat;
 
 public final class DraftOnlyBotsPairingActivityChecks {
     private static final String BOTS = "com.victorious.bots";
+    private static final String SMS = "com.victorious.sms";
     private static int cases;
 
     private static final class Fixture extends DraftOnlyBotsPairingActivity {
@@ -34,16 +35,16 @@ public final class DraftOnlyBotsPairingActivityChecks {
         @Override public PackageManager getPackageManager() {
             return new PackageManager() {
                 @Override public PackageInfo getPackageInfo(String name, int flags) throws NameNotFoundException {
-                    if (!BOTS.equals(name) || flags != GET_SIGNING_CERTIFICATES) throw new NameNotFoundException();
+                    if ((!BOTS.equals(name) && !SMS.equals(name)) || flags != GET_SIGNING_CERTIFICATES) throw new NameNotFoundException();
                     var p = new PackageInfo();
-                    p.packageName = BOTS;
+                    p.packageName = name;
                     p.applicationInfo = new ApplicationInfo();
-                    p.applicationInfo.uid = 28;
+                    p.applicationInfo.uid = BOTS.equals(name) ? 28 : 29;
                     p.signingInfo = new SigningInfo(new Signature[]{new Signature(new byte[]{signer})});
                     return p;
                 }
                 @Override public String[] getPackagesForUid(int uid) {
-                    return uid == 28 ? new String[]{BOTS} : null;
+                    return uid == 28 ? new String[]{BOTS} : uid == 29 ? new String[]{SMS} : null;
                 }
             };
         }
@@ -140,6 +141,56 @@ public final class DraftOnlyBotsPairingActivityChecks {
             screen.drain();
             check(archive.read() == null && selectionStatus.getText().toString().contains("revoked"),
                     "owner can clear only this fixture selection");
+            var smsStatus = (TextView) fields.get(13);
+            var smsReview = (Button) fields.get(14);
+            var smsPin = (EditText) fields.get(15);
+            var smsSave = (Button) fields.get(16);
+            var smsRevoke = (Button) fields.get(17);
+            var smsReader = DraftOnlyInstalledSmsPeer.fromContext(screen);
+            String request = "dca-fixture123";
+            check(!smsSave.isEnabled() && smsReader.beforeConnect(request) == null,
+                    "no automatic receiver pairing");
+            smsReview.performClick();
+            screen.drain();
+            check(smsStatus.getText().toString().contains(cert) && smsPin.getText().length() == 0,
+                    "receiver preview does not fill the independent pin");
+            smsPin.setText(cert);
+            screen.onStop();
+            screen.drain();
+            check(!smsSave.isEnabled() && smsPin.getText().length() == 0,
+                    "backgrounding invalidates receiver preview");
+            smsReview.performClick();
+            screen.drain();
+            smsPin.setText(cert);
+            screen.signer++;
+            smsSave.performClick();
+            screen.drain();
+            check(smsReader.beforeConnect(request) == null, "changed receiver signer refuses confirmation");
+            screen.signer--;
+
+            smsReview.performClick();
+            screen.drain();
+            smsPin.setText(cert);
+            smsSave.performClick();
+            screen.drain();
+            var first = smsReader.beforeConnect(request);
+            check(first != null && first.uid() == 29 && !reader.accepts(BOTS, cert)
+                    && smsStatus.getText().toString().contains("No access granted."),
+                    "local confirmation pairs only the SMS receiver");
+            check(DraftOnlyAndroidGrantFile.fromContext(screen).get().isEmpty(),
+                    "receiver pairing does not provision local communications grants");
+            smsRevoke.performClick();
+            screen.drain();
+            check(smsReader.beforeConnect(request) == null && !smsReader.stillPaired(first),
+                    "revocation also invalidates an outstanding receiver identity");
+            smsReview.performClick();
+            screen.drain();
+            smsPin.setText(cert);
+            smsSave.performClick();
+            screen.drain();
+            var second = smsReader.beforeConnect(request);
+            check(second != null && !first.nodeId().equals(second.nodeId()) && !smsReader.stillPaired(first),
+                    "same signer reconfirmation does not resurrect an old run");
         } finally {
             screen.onDestroy();
             try (var paths = Files.walk(root)) {
