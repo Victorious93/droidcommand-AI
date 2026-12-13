@@ -110,8 +110,8 @@ object ConnectedAppPurposes {
         ),
     )
 
-    /** Gates that no connected app takes over and that still have no implementation. They are hidden, not deleted. */
-    val gatesWithoutAHome: Set<String> = setOf("backgroundAutomationEnabled", "generatedUiEnabled", "kaiBuildEnabled")
+    /** Gates that no connected app takes over and that still have no implementation. They are hidden, not deleted. Answer cards now have a Settings switch, so generatedUiEnabled is not listed. */
+    val gatesWithoutAHome: Set<String> = setOf("backgroundAutomationEnabled", "kaiBuildEnabled")
 }
 
 /** One row of the list, ready to draw. */

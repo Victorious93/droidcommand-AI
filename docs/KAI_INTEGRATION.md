@@ -310,14 +310,21 @@ after SDK/JDK/Gradle compatibility is verified. Gated on
 ## KAI-011 — Generated interactive UI
 
 **Kai:** `ui/dynamicui/`, validated declarative tree, callbacks, chat
-fallback. **DCA:** none.
+fallback. **DCA:** `core-generated-ui` (bounded `answer-card` JSON
+parser) plus Chat Compose cards.
 
 **Decision:** *adapt source* for a bounded schema/parser (pure JVM);
-*optional later phase* for Compose renderer. Disabling
-`generatedUiEnabled` must disable interactive behavior, not only omit
-prompt text.
+Compose renderer for a small, fail-closed card (choice / yes-no / tiny
+form). Inspired by Kai's interactive UI
+(https://github.com/SimonSchubert/Kai, Apache-2.0): ideas only; no Kai
+source was copied. Disabling `generatedUiEnabled` must disable
+interactive behavior, not only omit prompt text. A card can only send
+Don's next chat message — never a tool, approval, URL, intent, or
+settings change.
 
-**Implementation status:** NOT STARTED.
+**Implementation status:** FIRST SLICE ON DISK (2026-12-13) — JVM
+parser + Chat renderer + Advanced toggle, all off by default. Never
+run on a device.
 
 ---
 
@@ -445,7 +452,7 @@ feature.
 | KAI-008 | Tasks / heartbeat | extend existing + later | macros done; heartbeat NOT STARTED |
 | KAI-009 | Linux / PRoot | optional later | Termux PARTIAL |
 | KAI-010 | Kai Build | optional later | NOT STARTED |
-| KAI-011 | Generated UI | adapt source later | NOT STARTED |
+| KAI-011 | Generated UI | adapt source (bounded cards) | FIRST SLICE (parser + Chat cards; off by default; device UNVERIFIED) |
 | KAI-012 | Personal tools | extend + adapt later | websearch/voice PARTIAL |
 | KAI-013 | Settings / portability | extend + later export | PARTIAL (gates this session) |
 | KAI-014 | Splinterlands | optional later | NOT SCHEDULED |

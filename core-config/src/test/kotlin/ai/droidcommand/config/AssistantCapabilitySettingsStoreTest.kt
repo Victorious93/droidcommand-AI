@@ -68,6 +68,23 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn answer cards on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(generatedUiEnabled = true, brainEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.generatedUiEnabled)
+        assertTrue(live.brainEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.generatedUiEnabled)
+        assertTrue(restored.brainEnabled)
+        assertFalse(restored.mcpClientEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+    }
+
+    @Test
     fun `brain stays off unless the owner enables it and that does not enable other gates`() {
         val file = Files.createTempDirectory("kai-settings").resolve("assistant.settings")
         val store = FileAssistantCapabilitySettingsStore(file)
