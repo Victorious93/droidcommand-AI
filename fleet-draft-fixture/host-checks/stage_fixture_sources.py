@@ -11,6 +11,7 @@ FIXTURE = Path("fleet-draft-fixture/src/main")
 CORE = Path("core-communications/src/main")
 PACKAGE = Path("java/ai/droidcommand/communications")
 MANIFEST = Path("AndroidManifest.xml")
+PROJECT_TEMPLATES = Path("fleet-draft-fixture/android-project")
 
 # Do not widen these lists with a wildcard. Host tests and the production app
 # do not belong in the staged Android input.
@@ -66,7 +67,7 @@ def regular_file(repo, relative):
     return current
 
 
-def stage(repo, output):
+def stage(repo, output, *, android_project=False):
     repo = repo.resolve(strict=True)
     if output.is_symlink():
         raise ValueError("staging directory must not be a symlink")
@@ -89,6 +90,10 @@ def stage(repo, output):
                                   not in fixture_files):
             raise ValueError("unreviewed file in the fixture source tree")
     validate(ET.parse(inputs[MANIFEST]).getroot())
+    if android_project:
+        inputs = {Path("src/main") / dest: source for dest, source in inputs.items()}
+        for filename in ("build.gradle.kts", "settings.gradle.kts"):
+            inputs[Path(filename)] = regular_file(repo, PROJECT_TEMPLATES / filename)
 
     output.mkdir()
     for dest, source in sorted(inputs.items()):
@@ -102,9 +107,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--android-project", action="store_true",
+                        help="stage a standalone unsigned Android build definition")
     args = parser.parse_args(argv)
     try:
-        stage(args.checkout, args.destination)
+        stage(args.checkout, args.destination, android_project=args.android_project)
     except (OSError, ValueError, ET.ParseError) as exc:
         print(f"Cannot stage the draft-only Android sources: {exc}", file=sys.stderr)
         return 1
