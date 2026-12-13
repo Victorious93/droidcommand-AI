@@ -128,7 +128,74 @@ public final class DraftOnlyAndroidSmsEntryChecks {
         captured.beforeDispatch = () -> mutable.sendingUid = 99;
         check(REQUEST.equals(captured.stage(mutable)) && captured.sent == 1,
                 "request uses the UID captured before the asynchronous boundary");
-        System.out.println(cases + " isolated Android caller entry host checks passed");
+        framedChecks(hash);
+        System.out.println(cases + " isolated Android caller entry and framed dispatch host checks passed");
+    }
+
+    private static void framedChecks(String hash) {
+        var scenario = new Scenario(hash);
+        var clock = new java.util.concurrent.atomic.AtomicLong(100L);
+        var chosen = new AtomicReference<String>(CONVERSATION);
+        var message = inbound(42);
+        String list = call("list-entry", "communications.list_conversations", "a".repeat(32),
+                "{\"limit\":\"10\"}");
+        String stage = call("entry123", "communications.create_draft", "b".repeat(32),
+                "{\"conversation\":\"" + CONVERSATION + "\",\"body\":\"" + MARKER + "\"}");
+        String status = call("status12", "communications.get_delivery_status", "c".repeat(32),
+                "{\"message_id\":\"" + REQUEST + "\"}");
+        java.util.function.Function<String, String> frame =
+                raw -> scenario.entry.frame(message, raw, chosen::get, clock::get);
+        check(scenario.entry.frame(inbound(99), list, () -> {
+            throw new AssertionError("must authenticate before reading owner state");
+        }, clock::get) == null && scenario.sent == 0, "spoofed UID never reaches decode or replay gate");
+        String discovery = "{\"v\":1,\"min_v\":1,\"task\":\"discover\",\"request_id\":\"discover-1\"}";
+        chosen.set(null);
+        check(refused(frame.apply(discovery)), "discovery without owner selection refused");
+        chosen.set(CONVERSATION);
+        check(frame.apply(discovery).contains("\"capabilities\"") && scenario.sent == 0,
+                "paired configured fixture reports only manual routes without a receiver call");
+        String listed = frame.apply(list);
+        check(listed.contains("\"id\":\"" + CONVERSATION + "\"") && scenario.sent == 1, "actual exact preview frames one choice");
+        check(refused(frame.apply(list)) && scenario.sent == 1, "replayed preview cannot reach receiver");
+        check(refused(frame.apply(stage.replace("b".repeat(32), "a".repeat(32)))) && scenario.sent == 1,
+                "a previous nonce cannot stage with a new request ID");
+        String staged = frame.apply(stage);
+        check(staged.contains("\"draft_id\":\"" + REQUEST + "\"")
+                && staged.contains("\"request_id\":\"entry123\"")
+                && staged.contains("\"sent\":false") && scenario.sent == 2,
+                "exact relative stage correlation and no-send response");
+        check(refused(frame.apply(stage)) && scenario.sent == 2, "stage replay never creates a second draft");
+        String receipt = frame.apply(status);
+        check(receipt.contains("\"review_outcome\":\"owner_declined\"")
+                && receipt.contains("\"delivery_confirmed\":false") && scenario.sent == 3,
+                "exact decline projects status without delivery");
+        chosen.set("0123".repeat(8));
+        check(refused(frame.apply(status.replace("status12", "status13").replace("c".repeat(32), "d".repeat(32))))
+                && scenario.sent == 3, "different owner selection cannot read the former draft");
+        chosen.set(CONVERSATION);
+        scenario.paired = false;
+        check(frame.apply(status) == null && scenario.sent == 3, "revoked caller receives no status");
+
+        var expiring = new Scenario(hash);
+        expiring.beforeDispatch = () -> clock.set(120_100L);
+        check(refused(expiring.entry.frame(message, list, chosen::get, clock::get)) && expiring.sent == 0,
+                "expiration at receiver dispatch refuses the call");
+
+        var switched = new Scenario(hash);
+        clock.set(100L);
+        switched.beforeDispatch = () -> chosen.set("0123".repeat(8));
+        check(refused(switched.entry.frame(message, list, chosen::get, clock::get)) && switched.sent == 0,
+                "changed owner selection during binding never reaches receiver");
+    }
+
+    private static boolean refused(String result) {
+        return result != null && result.contains("\"code\":\"fixture_refused\"");
+    }
+
+    private static String call(String id, String capability, String nonce, String arguments) {
+        return "{\"v\":1,\"min_v\":1,\"task\":\"call\",\"request_id\":\"" + id + "\",\"capability\":\""
+                + capability + "\",\"nonce\":\"" + nonce
+                + "\",\"ts\":100,\"expires_at\":120100,\"reason\":\"Synthetic test\",\"args\":" + arguments + "}";
     }
 
     private static Message inbound(int uid) {

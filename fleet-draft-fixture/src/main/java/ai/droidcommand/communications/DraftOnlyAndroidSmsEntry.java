@@ -3,9 +3,15 @@ package ai.droidcommand.communications;
 import android.content.Context;
 import android.os.Message;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /** Typed entry for the isolated fixture only. No exported service or manifest is registered here. */
 final class DraftOnlyAndroidSmsEntry {
+    private static final Pattern SYNTHETIC_ID = Pattern.compile("[a-f0-9]{32}");
+    private final DraftOnlyBotsReplay replay = new DraftOnlyBotsReplay();
     private final DraftOnlyAndroidCaller caller;
     private final DraftOnlySmsRoundTrip roundTrip;
 
@@ -34,4 +40,50 @@ final class DraftOnlyAndroidSmsEntry {
     DraftOnlySmsReceipt.Status status(Message incoming, String requestId, String draftId) {
         return roundTrip.status(caller.current(incoming), requestId, draftId);
     }
+    /** Worker-side fixture routing only; it has no binder registration, queue, or production fallback. */
+    String frame(Message incoming, String raw, Supplier<String> ownerSelection, LongSupplier clock) {
+        var paired = caller.current(incoming); // Snapshot the framework-supplied UID, never a payload claim.
+        if (!paired.getAsBoolean()) return null;
+        try {
+            long sampledAt = clock.getAsLong();
+            String selection = ownerSelection.get();
+            var request = DraftOnlyBotsRequest.decode(raw, sampledAt, selection);
+            if (request == null || !paired.getAsBoolean()) return null;
+            if (selection == null || !SYNTHETIC_ID.matcher(selection).matches())
+                return DraftOnlyBotsReply.refused(request);
+
+            BooleanSupplier current = () -> {
+                try {
+                    long now = clock.getAsLong();
+                    return now >= sampledAt && (request.route() == DraftOnlyArchiveRoute.DISCOVER
+                            || now < request.expiresAt()) && paired.getAsBoolean()
+                            && selection.equals(ownerSelection.get());
+                } catch (RuntimeException unavailable) {
+                    return false;
+                }
+            };
+
+            if (!current.getAsBoolean()) return DraftOnlyBotsReply.refused(request);
+            if (request.route() == DraftOnlyArchiveRoute.DISCOVER)
+                return DraftOnlyBotsReply.discover(request);
+            if (!replay.claim(request, clock.getAsLong())) return DraftOnlyBotsReply.refused(request);
+
+            String downstreamId = "dca-" + request.requestId();
+            String result = switch (request.route()) {
+                case LIST -> DraftOnlyBotsReply.list(request,
+                        roundTrip.list(current, downstreamId, request.conversation()));
+                case STAGE -> DraftOnlyBotsReply.stage(request,
+                        roundTrip.stage(current, downstreamId, request.conversation(), request.marker()));
+                case STATUS -> DraftOnlyBotsReply.status(request,
+                        roundTrip.statusForConversation(current, downstreamId, request.draftId(), selection));
+                default -> DraftOnlyBotsReply.refused(request);
+            };
+            if (!paired.getAsBoolean()) return null;
+            return current.getAsBoolean() ? result : DraftOnlyBotsReply.refused(request);
+        } catch (RuntimeException unavailable) {
+            // A receiver may already have seen a request. No retry or success from ambiguity.
+            return null;
+        }
+    }
+
 }

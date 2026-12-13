@@ -68,17 +68,19 @@ not accepted. The decoder neither opens a service nor consumes replay nonces;
 the future authenticated entry must bound replay at dispatch and use only
 typed replies. Real local fixture selection and its manifest are still needed.
 
-The standalone replay gate accepts each fresh call ID and nonce only once
-across the session. It refuses stale calls, backward clock jumps, and new
-calls at capacity instead of dropping a still-live claim. Keep it after
-current pairing verification with one instance for the session. It has no
-persistent state and is not yet wired into Android request dispatch. The
-dispatcher must bound queueing and recheck freshness before transport;
-an in-memory replay gate is not evidence of restart durability.
+One worker-side framed entry now authenticates the OS-stamped paired
+VictorBots caller before reading any owner configuration or admitting a
+nonce. It handles only discovery, exact preview, stage, and review status.
+The same fixture entry owns the bounded replay cache: expired requests,
+clock rollback, duplicates, and capacity exhaustion fail closed without
+retry. Current pairing, the exact local selection and request expiry are
+checked again at the protected receiver bind and before a result leaves.
+Status reads require the confirmed draft to belong to the current selection.
 
-The bounded reply formatter projects only the verified synthetic selection,
-the exact staged draft ID, or the receiver's typed review status. Decline
-and expiry remain distinct; no reply confirms delivery. Generic refusal
-returns no archive data or reason. These checks cover the outgoing wire
-shape; authenticated dispatch, readiness checks, and the Android endpoint
-still have to be wired before the fixture can answer a real peer.
+Host integration tests exercise the real decoder, replay gate, dispatch,
+consent, and wire projection using OS and receiver doubles. The response
+returns only the selected conversation, the exact queued ID, or its typed
+review result. Owner decline and expiry remain distinct; nothing reports a
+send or delivery. Replay state is not durable. The local owner selection
+source, bounded Binder entry, manifest, device APK and three-app acceptance
+are separate pieces and have not been verified here.

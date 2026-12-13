@@ -74,6 +74,13 @@ final class DraftOnlySmsRoundTrip {
         return target.confirmReceived(caller, draftId, "received") ? draftId : null;
     }
 
+    DraftOnlySmsReceipt.Status statusForConversation(BooleanSupplier callerCurrent, String requestId,
+                                                    String draftId, String conversation) {
+        if (conversation == null || !("c:" + conversation).equals(
+                target.statusTarget(DraftOnlyPairedCaller.VICTOR_BOTS, draftId))) return null;
+        return status(callerCurrent, requestId, draftId);
+    }
+
     DraftOnlySmsReceipt.Status status(BooleanSupplier callerCurrent, String requestId, String draftId) {
         if (!current(callerCurrent) || draftId == null || draftId.equals(requestId)) return null;
         var scope = Map.of("message_id", draftId);
