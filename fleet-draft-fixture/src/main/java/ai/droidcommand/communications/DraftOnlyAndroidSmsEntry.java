@@ -9,9 +9,9 @@ final class DraftOnlyAndroidSmsEntry {
     private final DraftOnlyAndroidCaller caller;
     private final DraftOnlySmsRoundTrip roundTrip;
 
-    /** Supply the current app-private owner pairing; never derive it from a request. */
-    static DraftOnlyAndroidSmsEntry fromOwnerContext(Context context, DraftOnlyPairedCaller.CurrentPairing ownerPairing) {
-        var caller = new DraftOnlyAndroidCaller(context.getPackageManager(), ownerPairing);
+    /** Read only the fixture’s app-private pairing; there is no production or request fallback. */
+    static DraftOnlyAndroidSmsEntry fromOwnerContext(Context context) {
+        var caller = new DraftOnlyAndroidCaller(context.getPackageManager(), DraftOnlyAndroidBotsPairing.fromContext(context));
         var grants = DraftOnlyAndroidGrantFile.fromContext(context);
         var peer = DraftOnlyInstalledSmsPeer.fromContext(context);
         return new DraftOnlyAndroidSmsEntry(caller,
