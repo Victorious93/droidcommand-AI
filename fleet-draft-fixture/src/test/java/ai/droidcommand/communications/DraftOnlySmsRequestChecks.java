@@ -22,12 +22,12 @@ public final class DraftOnlySmsRequestChecks {
                 p -> new DraftOnlyVictorSmsPeer.Installed(123, List.of(CERT)));
         var expected = peer.beforeConnect(REQUEST);
         String body = "Fleet no-send test: fixture-1";
-        String stage = DraftOnlySmsRequest.stage(expected, CONVERSATION, DRAFT, body);
+        String stage = DraftOnlySmsRequest.stage(expected, CONVERSATION, DRAFT, body).body();
         check((PREFIX + "\"operation\":\"message.draft.from_archive\",\"parameters\":{\"conversation\":\""
                 + CONVERSATION + "\",\"draftId\":\"" + DRAFT + "\",\"body\":\"" + body + "\",\"channel\":\"sms\"}}")
                 .equals(stage), "exact synthetic stage wire shape");
         check((PREFIX + "\"operation\":\"message.draft.status\",\"parameters\":{\"draftId\":\"" + DRAFT + "\"}}")
-                .equals(DraftOnlySmsRequest.status(expected, DRAFT)), "only draft reference in status request");
+                .equals(DraftOnlySmsRequest.status(expected, DRAFT).body()), "only draft reference in status request");
         for (String bad : List.of("ordinary text", body + "\"", body + "\n", body + " ", body + "a".repeat(35))) {
             check(DraftOnlySmsRequest.stage(expected, CONVERSATION, DRAFT, bad) == null,
                     "allow only a bounded synthetic marker");

@@ -26,7 +26,9 @@ public final class DraftOnlySmsRoundTripChecks {
         String stagedId = DRAFT;
         boolean noStageReply;
         final DraftOnlySmsRoundTrip session = new DraftOnlySmsRoundTrip(peer, grants::get, () -> 100L,
-                (expected, request) -> {
+                frame -> {
+                    var expected = frame.peer();
+                    String request = frame.body();
                     frames.add(request);
                     final boolean stage = request.contains("\"message.draft.from_archive\"");
                     if (stage) {

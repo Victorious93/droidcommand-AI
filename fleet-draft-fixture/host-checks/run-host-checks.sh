@@ -34,11 +34,12 @@ mkdir "$build/out" "$build/no-implicit-sources"
 core_checks=(ArchiveDraftReceipt OwnerGrantScope DraftOnlyArchiveRoute DraftOnlyArchiveDispatch
     DraftOnlyOwnerConsent DraftOnlyPairedCaller DraftOnlyReviewTarget DraftOnlyVictorSmsPeer)
 fixture_checks=(DraftOnlyAndroidGrantFile DraftOnlyAndroidSmsPairing DraftOnlySmsReceipt
-    DraftOnlySmsReply DraftOnlySmsRequest DraftOnlySmsRoundTrip)
+    DraftOnlySmsReply DraftOnlySmsRequest DraftOnlySmsRoundTrip DraftOnlySmsMessengerFrames)
 sources=(
     "$parser_dir"/android/util/{JsonReader,JsonScope,JsonToken,MalformedJsonException}.java
     "$parser_dir"/com/android/internal/util/StringPool.java
     "$doubles"/android/content/{Context,SharedPreferences}.java
+    "$doubles"/android/os/{Bundle,Handler,Message,Messenger}.java
     "$doubles"/android/content/pm/{ApplicationInfo,PackageInfo,PackageManager,Signature,SigningInfo}.java
     "$fixture/src/main/java/$package_path/DraftOnlyInstalledSmsPeer.java"
     "$doubles/$package_path/InstalledSmsPeerChecks.java"
