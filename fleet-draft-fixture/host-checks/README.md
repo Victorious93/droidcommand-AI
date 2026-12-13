@@ -37,8 +37,10 @@ The isolated owner screen asks for the signer digest from independently
 trusted artifact evidence and never prefills it from the installed signer.
 Changing the signer during review, providing the wrong digest, or leaving
 and resuming without another review cannot create a pairing. The host runner
-exercises the screen against tiny Android API doubles. The fixture source manifest registers it as non-exported. A local owner
-entry point for this screen is still needed. Android rendering and filesystem behavior, archive discovery,
+exercises the screen against tiny Android API doubles. The fixture source manifest registers it as non-exported. The app icon opens
+an inert screen; a tap on **Open local setup** launches it with a fresh explicit
+intent. The launcher does not read its incoming intent, start the broker, or
+authorize pairing or access. Android rendering and filesystem behavior, archive discovery,
 the inbound service entry point, packaged isolation and the actual three-app
 handoff are not verified here.
 
@@ -106,8 +108,9 @@ There is no manifest registration, generic bridge, carrier send, root, shell,
 or route to the normal DroidCommand service. Host tests are not Binder proof.
 
 The fixture's source manifest declares only the non-exported owner activity,
-the scoped Messenger service, and visibility for VictorBots and VictorSMS.
-It declares no Android permissions, backups, providers, receivers, or launcher.
+an inert launcher with only the MAIN/LAUNCHER filter, the scoped Messenger
+service, and visibility for VictorBots and VictorSMS. It declares no Android
+permissions, backups, providers, or receivers.
 The host checker fails closed on other declarations, component changes, and
 extra intent actions. This does not validate an Android merged manifest,
 the build's application ID, SDK compatibility, dependencies, bytecode, or

@@ -10,6 +10,7 @@ public abstract class Context {
     }
 
     public static final int MODE_PRIVATE = 0;
+    public String getPackageName() { return "ai.droidcommand.app"; }
 
     public abstract android.content.pm.PackageManager getPackageManager();
 

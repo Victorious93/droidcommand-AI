@@ -9,10 +9,18 @@
         android:allowBackup="false"
         android:label="Fleet no-send fixture"
         android:usesCleartextTraffic="false">
-        <!-- No launcher or external enrollment intent yet. -->
+        <!-- Setup itself is never exported. -->
         <activity
             android:name="ai.droidcommand.communications.DraftOnlyBotsPairingActivity"
             android:exported="false" />
+        <activity
+            android:name="ai.droidcommand.communications.DraftOnlyFixtureLauncherActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- Android binds this action; the Messenger endpoint authenticates each caller. -->
         <service
             android:name="ai.droidcommand.communications.DraftOnlyBotsFixtureService"

@@ -14,7 +14,7 @@ def android(**fields):
 
 
 def component(node, tag, attributes, child_tags=()):
-    if (node.tag != tag or node.attrib != attributes
+    if (node is None or node.tag != tag or node.attrib != attributes
             or sorted(child.tag for child in node) != sorted(child_tags)
             or (node.text or "").strip() or (node.tail or "").strip()):
         raise ValueError(f"unexpected manifest structure at {tag}")
@@ -31,9 +31,16 @@ def validate(root):
         component(child, "package", android(name=child.attrib[ANDROID + "name"]))
     app = root.find("application")
     component(app, "application", android(allowBackup="false", label="Fleet no-send fixture",
-              usesCleartextTraffic="false"), ("activity", "service"))
+              usesCleartextTraffic="false"), ("activity", "activity", "service"))
     component(app.find("activity"), "activity", android(
         name=PREFIX + "DraftOnlyBotsPairingActivity", exported="false"))
+    launcher = app.find(f"activity[@{ANDROID}name='{PREFIX}DraftOnlyFixtureLauncherActivity']")
+    component(launcher, "activity", android(name=PREFIX + "DraftOnlyFixtureLauncherActivity",
+              exported="true"), ("intent-filter",))
+    launch_filter = launcher.find("intent-filter")
+    component(launch_filter, "intent-filter", {}, ("action", "category"))
+    component(launch_filter.find("action"), "action", android(name="android.intent.action.MAIN"))
+    component(launch_filter.find("category"), "category", android(name="android.intent.category.LAUNCHER"))
     service = app.find("service")
     component(service, "service", android(
         name=PREFIX + "DraftOnlyBotsFixtureService", exported="true"), ("intent-filter",))
@@ -49,6 +56,7 @@ class SourceManifestChecks(unittest.TestCase):
         validate(ET.parse(MANIFEST).getroot())
 
     def test_refuses_new_permissions_or_entry_points(self):
+        launcher = f"application/activity[@{ANDROID}name='{PREFIX}DraftOnlyFixtureLauncherActivity']"
         for parent, tag, name in (
             (".", "uses-permission", "android.permission.INTERNET"),
             (".", "uses-permission-sdk-23", "android.permission.SEND_SMS"),
@@ -57,6 +65,7 @@ class SourceManifestChecks(unittest.TestCase):
             ("application", "provider", "unexpected.provider"),
             ("application/service/intent-filter", "action", "unexpected.action"),
             ("application", "activity-alias", "unexpected.launcher"),
+            (launcher + "/intent-filter", "category", "android.intent.category.BROWSABLE"),
         ):
             with self.subTest(tag=tag):
                 root = ET.parse(MANIFEST).getroot()
