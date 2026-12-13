@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class DraftOnlyAndroidSmsEntryChecks {
     private static final String BOTS = "com.victorious.bots";
     private static final String CONVERSATION = "abc0".repeat(8);
+    private static final String PREVIEW = "dca-entrypreview";
     private static final String REQUEST = "dca-entry123";
     private static final String STATUS = "dca-status12";
     private static final String MARKER = "Fleet no-send test: marker-123";
@@ -63,6 +64,11 @@ public final class DraftOnlyAndroidSmsEntryChecks {
                 sent++;
                 afterDispatch.run();
                 var frame = selected.get();
+                if (frame.body().contains("\"comms.conversations.list\"")) {
+                    return new DraftOnlySmsRoundTrip.Reply(71, "{\"protocol_major\":1,\"request_id\":\""
+                            + frame.peer().requestId() + "\",\"node_id\":\"synthetic\",\"ok\":true,\"result\":{"
+                            + DraftOnlySmsArchivePreviewChecks.resultFor(CONVERSATION) + "}}");
+                }
                 var result = frame.body().contains("message.draft.status")
                         ? "\"state\":\"declined\",\"review_outcome\":\"owner_declined\""
                         : "\"state\":\"received\"";
@@ -76,31 +82,41 @@ public final class DraftOnlyAndroidSmsEntryChecks {
         String stage(Message message) { return entry.stage(message, REQUEST, CONVERSATION, MARKER); }
     }
 
+    private static Scenario ready(String hash) {
+        var scenario = new Scenario(hash);
+        if (!CONVERSATION.equals(scenario.entry.list(inbound(42), PREVIEW, CONVERSATION)))
+            throw new AssertionError("fixture preview setup failed");
+        scenario.sent = 0;
+        return scenario;
+    }
+
     public static void main(String[] args) throws Exception {
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(CERT));
-        var ok = new Scenario(hash);
+        var unattested = new Scenario(hash);
+        check(unattested.stage(inbound(42)) == null && unattested.sent == 0, "entry requires a verified archive preview");
+        var ok = ready(hash);
         check(REQUEST.equals(ok.stage(inbound(42))) && ok.sent == 1, "current paired caller reaches draft");
         check(ok.entry.status(inbound(42), STATUS, REQUEST) == DraftOnlySmsReceipt.Status.OWNER_DECLINED
                 && ok.sent == 2, "current paired caller reads exact decline");
 
-        var outsider = new Scenario(hash);
+        var outsider = ready(hash);
         var claimed = inbound(12);
         claimed.arg1 = 42;
         check(outsider.stage(claimed) == null && outsider.sent == 0, "payload UID never trusted");
         check(outsider.stage(null) == null && outsider.sent == 0, "missing message refused");
-        var shared = new Scenario(hash);
+        var shared = ready(hash);
         shared.packages.pkg.sharedUserId = "shared.fixture";
         check(shared.stage(inbound(42)) == null && shared.sent == 0, "shared UID refused even with one visible package");
-        var mismatch = new Scenario(hash);
+        var mismatch = ready(hash);
         mismatch.packages.pkg.packageName = "wrong.fixture";
         check(mismatch.stage(inbound(42)) == null && mismatch.sent == 0, "package-manager result must match");
-        var revoked = new Scenario(hash);
+        var revoked = ready(hash);
         revoked.beforeDispatch = () -> revoked.paired = false;
         check(revoked.stage(inbound(42)) == null && revoked.sent == 0, "revocation before dispatch");
-        var midflight = new Scenario(hash);
+        var midflight = ready(hash);
         midflight.afterDispatch = () -> midflight.paired = false;
         check(midflight.stage(inbound(42)) == null && midflight.sent == 1, "revoked caller gets no stage receipt");
-        var changed = new Scenario(hash);
+        var changed = ready(hash);
         check(REQUEST.equals(changed.stage(inbound(42))), "valid stage before signer change");
         changed.beforeDispatch = () -> changed.packages.pkg.signingInfo =
                 new SigningInfo(new Signature[]{ new Signature(new byte[]{ 17 }) });
@@ -108,7 +124,7 @@ public final class DraftOnlyAndroidSmsEntryChecks {
                 "changed signer before status blocks request");
 
         var mutable = inbound(42);
-        var captured = new Scenario(hash);
+        var captured = ready(hash);
         captured.beforeDispatch = () -> mutable.sendingUid = 99;
         check(REQUEST.equals(captured.stage(mutable)) && captured.sent == 1,
                 "request uses the UID captured before the asynchronous boundary");

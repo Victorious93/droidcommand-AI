@@ -51,3 +51,10 @@ message count and timestamp. Neither the title nor other archive fields are
 returned. The host tests cannot establish the actual archive contents. Use
 the canonical synthetic XML on an isolated device after APK verification.
 An exported Binder entry, package proof, and three-app run remain undone.
+
+Staging needs a successful exact preview in this broker session for the same
+conversation and the same installed, owner-paired VictorSMS receiver. Preview
+and draft request IDs must be distinct. The read and create-draft grants are
+both rechecked at dispatch and before confirming the receipt. A failed
+preview refresh clears the selection. The one-draft reservation and no-retry
+behavior still apply. This is host source coverage, not a device handoff.

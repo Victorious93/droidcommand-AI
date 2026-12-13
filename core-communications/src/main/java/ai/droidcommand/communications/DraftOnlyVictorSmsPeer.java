@@ -72,10 +72,14 @@ final class DraftOnlyVictorSmsPeer {
         return stillPaired(expected);
     }
 
+    static boolean samePeer(Expected left, Expected right) {
+        return left != null && right != null && left.uid == right.uid && left.pairing.equals(right.pairing);
+    }
+
     /** Re-read both the owner's pairing and installed identity at the transport boundary. */
     boolean stillPaired(Expected expected) {
         if (expected == null) return false;
         Expected current = beforeConnect(expected.requestId);
-        return current != null && current.uid == expected.uid && current.pairing.equals(expected.pairing);
+        return samePeer(expected, current);
     }
 }

@@ -20,6 +20,8 @@ final class DraftOnlySmsRoundTrip {
     private final DraftOnlyReviewTarget target = new DraftOnlyReviewTarget();
     private final DraftOnlyOwnerConsent consent;
     private final Exchange exchange;
+    private record Preview(String conversation, DraftOnlyVictorSmsPeer.Expected receiver) {}
+    private Preview preview;
 
     DraftOnlySmsRoundTrip(DraftOnlyVictorSmsPeer peer,
                           Supplier<List<DraftOnlyOwnerConsent.Grant>> grants, LongSupplier clock,
@@ -30,8 +32,10 @@ final class DraftOnlySmsRoundTrip {
     }
 
     /** Return only the same operator-selected synthetic ID, never archive metadata or other rows. */
-    String list(BooleanSupplier callerCurrent, String requestId, String conversation) {
-        if (!current(callerCurrent) || conversation == null) return null;
+    synchronized String list(BooleanSupplier callerCurrent, String requestId, String conversation) {
+        if (!current(callerCurrent)) return null;
+        preview = null; // A failed refresh cannot leave a previously previewed selection valid.
+        if (conversation == null) return null;
         var scope = Map.of("conversation", conversation);
         if (!consent.permits(DraftOnlyArchiveRoute.LIST, scope)) return null;
         var expected = peer.beforeConnect(requestId);
@@ -40,15 +44,23 @@ final class DraftOnlySmsRoundTrip {
         Reply reply = exchange(callerCurrent, request, DraftOnlyArchiveRoute.LIST, scope);
         if (reply == null || !DraftOnlySmsArchivePreview.matches(peer, expected, reply.sendingUid(),
                 conversation, reply.frame())) return null;
-        return current(callerCurrent) && consent.permits(DraftOnlyArchiveRoute.LIST, scope) ? conversation : null;
+        if (!current(callerCurrent) || !consent.permits(DraftOnlyArchiveRoute.LIST, scope)) return null;
+        preview = new Preview(conversation, expected);
+        return conversation;
     }
 
     /** The local fixture generates requestId. This route cannot select a bot or a real recipient. */
-    String stage(BooleanSupplier callerCurrent, String requestId, String conversation, String marker) {
+    synchronized String stage(BooleanSupplier callerCurrent, String requestId, String conversation, String marker) {
         if (!current(callerCurrent) || conversation == null) return null;
         var scope = Map.of("conversation", conversation);
-        if (!consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
+        var selected = preview;
+        if (selected == null || !selected.conversation().equals(conversation)
+                || selected.receiver().requestId().equals(requestId)) return null;
         var expected = peer.beforeConnect(requestId);
+        if (!DraftOnlyVictorSmsPeer.samePeer(selected.receiver(), expected)) return null;
+        BooleanSupplier selectionCurrent = () -> current(callerCurrent)
+                && consent.permits(DraftOnlyArchiveRoute.LIST, scope);
+        if (!selectionCurrent.getAsBoolean() || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
         // The receipt uses the stage request ID for the reserved draft ID.
         var request = DraftOnlySmsRequest.stage(expected, conversation, requestId, marker);
         if (request == null) return null;
@@ -56,9 +68,9 @@ final class DraftOnlySmsRoundTrip {
         String draftId = target.reserve(caller, conversation, requestId.substring(4));
         if (draftId == null || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
 
-        Reply reply = exchange(callerCurrent, request, DraftOnlyArchiveRoute.STAGE, scope);
+        Reply reply = exchange(selectionCurrent, request, DraftOnlyArchiveRoute.STAGE, scope);
         if (reply == null || !DraftOnlySmsReceipt.stage(peer, expected, reply.sendingUid(), draftId, reply.frame())
-                || !current(callerCurrent) || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
+                || !selectionCurrent.getAsBoolean() || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
         return target.confirmReceived(caller, draftId, "received") ? draftId : null;
     }
 
