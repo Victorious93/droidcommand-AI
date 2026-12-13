@@ -2,6 +2,7 @@ package ai.droidcommand.app.ui.settings
 
 import ai.droidcommand.app.mcp.McpServersSection
 import ai.droidcommand.app.shizuku.ShizukuStatusSection
+import ai.droidcommand.app.ui.chat.shouldAskNotificationPermission
 import ai.droidcommand.app.ui.components.DroidCard
 import ai.droidcommand.app.ui.components.DroidGroup
 import ai.droidcommand.app.ui.components.DroidListRow
@@ -16,6 +17,11 @@ import ai.droidcommand.app.update.ApkDownload
 import ai.droidcommand.app.ux.KaiCapabilityCopy
 import ai.droidcommand.app.ux.ScreenHelpCatalog
 import ai.droidcommand.config.AssistantCapability
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +41,7 @@ import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Security
@@ -44,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -53,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 
 @Composable
@@ -71,6 +80,7 @@ fun AdvancedScreen(
     onOpenCommunications: () -> Unit = {},
     onOpenStudio: () -> Unit = {},
     onOpenBotMaker: () -> Unit = {},
+    onOpenCheckIns: () -> Unit = {},
     onOpenSkillFiles: () -> Unit = {},
     onOpenStatus: () -> Unit = {},
     onOpenFleet: () -> Unit = {},
@@ -91,6 +101,7 @@ fun AdvancedScreen(
         onOpenCommunications = onOpenCommunications,
         onOpenStudio = onOpenStudio,
         onOpenBotMaker = onOpenBotMaker,
+        onOpenCheckIns = onOpenCheckIns,
         onOpenSkillFiles = onOpenSkillFiles,
         onOpenStatus = onOpenStatus,
         onOpenFleet = onOpenFleet,
@@ -114,6 +125,7 @@ private fun AdvancedContent(
     onOpenCommunications: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenBotMaker: () -> Unit,
+    onOpenCheckIns: () -> Unit,
     onOpenSkillFiles: () -> Unit,
     onOpenStatus: () -> Unit,
     onOpenFleet: () -> Unit,
@@ -127,6 +139,25 @@ private fun AdvancedContent(
             .testTag("advanced_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val askCheckInNotifications by viewModel.askCheckInNotifications.collectAsState()
+        val checkInNotice by viewModel.checkInNotice.collectAsState()
+        val context = LocalContext.current
+        val notificationLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            viewModel.onCheckInNotificationPermission(granted)
+        }
+        LaunchedEffect(askCheckInNotifications) {
+            if (!askCheckInNotifications) return@LaunchedEffect
+            val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (shouldAskNotificationPermission(Build.VERSION.SDK_INT, granted)) {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                viewModel.onCheckInNotificationPermission(granted)
+            }
+        }
         ScreenTitleWithHelp("Advanced", ScreenHelpCatalog.ADVANCED)
         DroidCard(
             modifier = Modifier.testTag("advanced_warning"),
@@ -195,6 +226,20 @@ private fun AdvancedContent(
                 onClick = onOpenBotMaker,
                 modifier = Modifier.testTag("advanced_bot_maker"),
                 trailing = { StatusPillWithChevron(if (botMakerOn) "On" else "Off", if (botMakerOn) PillTone.Success else PillTone.Neutral) },
+            )
+            DroidRowDivider()
+            DroidListRow(
+                title = "Scheduled check-ins",
+                subtitle = "A prompt on a timer. Notify only: no tools, no sending, no approvals.",
+                icon = Icons.Filled.Notifications,
+                onClick = onOpenCheckIns,
+                modifier = Modifier.testTag("advanced_checkins"),
+                trailing = {
+                    StatusPillWithChevron(
+                        if (capabilities.isEnabled(AssistantCapability.SCHEDULED_CHECKINS)) "On" else "Off",
+                        if (capabilities.isEnabled(AssistantCapability.SCHEDULED_CHECKINS)) PillTone.Success else PillTone.Neutral,
+                    )
+                },
             )
             DroidRowDivider()
             DroidListRow(
@@ -281,7 +326,7 @@ private fun AdvancedContent(
         SectionLabel("Model and runtime")
         AdvancedSection(viewModel)
         ConnectedAppsSection(onOpenFleet = onOpenFleet)
-        BuiltInFeaturesSection(viewModel)
+        BuiltInFeaturesSection(viewModel, checkInNotice)
         McpServersSection()
         RemoteControlSettingsSection()
         ShizukuStatusSection(showEmbeddedControls = true)
@@ -300,13 +345,14 @@ private fun AdvancedContent(
 }
 
 @Composable
-private fun BuiltInFeaturesSection(viewModel: SettingsViewModel) {
+private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: String?) {
     val settings by viewModel.capabilities.collectAsState()
     val features = listOf(
         AssistantCapability.BRAIN to "Brain notes",
         AssistantCapability.BOT_MAKER to "Helper bots",
         AssistantCapability.SKILL_SCRIPTS to "Skill files",
         AssistantCapability.GENERATED_UI to "Answer cards",
+        AssistantCapability.SCHEDULED_CHECKINS to "Scheduled check-ins",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -343,11 +389,20 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel) {
                                 AssistantCapability.BOT_MAKER -> viewModel.setBotMakerEnabled(on)
                                 AssistantCapability.SKILL_SCRIPTS -> viewModel.setSkillScriptsEnabled(on)
                                 AssistantCapability.GENERATED_UI -> viewModel.setGeneratedUiEnabled(on)
+                                AssistantCapability.SCHEDULED_CHECKINS -> viewModel.setScheduledCheckInsEnabled(on)
                                 else -> Unit
                             }
                         },
                     )
                 }
+            }
+            if (checkInNotice != null) {
+                Text(
+                    checkInNotice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("advanced_checkins_notice"),
+                )
             }
         }
     }

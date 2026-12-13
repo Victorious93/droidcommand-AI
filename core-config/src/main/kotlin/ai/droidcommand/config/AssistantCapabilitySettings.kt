@@ -22,6 +22,7 @@ enum class AssistantCapability(val wireName: String) {
     SMS_ACCESS("smsAccessEnabled"),
     CLOUD_TRANSFER("cloudTransferEnabled"),
     GENERATED_UI("generatedUiEnabled"),
+    SCHEDULED_CHECKINS("scheduledCheckInsEnabled"),
     SKILL_SCRIPTS("skillScriptsEnabled"),
     KAI_BUILD("kaiBuildEnabled"),
     BRAIN("brainEnabled"),
@@ -36,6 +37,7 @@ data class AssistantCapabilitySettings(
     val smsAccessEnabled: Boolean = false,
     val cloudTransferEnabled: Boolean = false,
     val generatedUiEnabled: Boolean = false,
+    val scheduledCheckInsEnabled: Boolean = false,
     val skillScriptsEnabled: Boolean = false,
     val kaiBuildEnabled: Boolean = false,
     val brainEnabled: Boolean = false,
@@ -49,6 +51,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.SMS_ACCESS -> smsAccessEnabled
         AssistantCapability.CLOUD_TRANSFER -> cloudTransferEnabled
         AssistantCapability.GENERATED_UI -> generatedUiEnabled
+        AssistantCapability.SCHEDULED_CHECKINS -> scheduledCheckInsEnabled
         AssistantCapability.SKILL_SCRIPTS -> skillScriptsEnabled
         AssistantCapability.KAI_BUILD -> kaiBuildEnabled
         AssistantCapability.BRAIN -> brainEnabled
@@ -74,6 +77,7 @@ data class AssistantCapabilitySettings(
                 smsAccessEnabled = reader.optionalBoolean(ConfigKeys.SMS_ACCESS_ENABLED),
                 cloudTransferEnabled = reader.optionalBoolean(ConfigKeys.CLOUD_TRANSFER_ENABLED),
                 generatedUiEnabled = reader.optionalBoolean(ConfigKeys.GENERATED_UI_ENABLED),
+                scheduledCheckInsEnabled = reader.optionalBoolean(ConfigKeys.SCHEDULED_CHECKINS_ENABLED),
                 skillScriptsEnabled = reader.optionalBoolean(ConfigKeys.SKILL_SCRIPTS_ENABLED),
                 kaiBuildEnabled = reader.optionalBoolean(ConfigKeys.KAI_BUILD_ENABLED),
                 brainEnabled = reader.optionalBoolean(ConfigKeys.BRAIN_ENABLED),
