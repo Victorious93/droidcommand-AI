@@ -22,6 +22,8 @@ final class DraftOnlySmsRoundTrip {
     private final Exchange exchange;
     private record Preview(String conversation, DraftOnlyVictorSmsPeer.Expected receiver) {}
     private Preview preview;
+    private record ConfirmedDraft(String id, DraftOnlyVictorSmsPeer.Expected receiver) {}
+    private volatile ConfirmedDraft confirmedDraft;
 
     DraftOnlySmsRoundTrip(DraftOnlyVictorSmsPeer peer,
                           Supplier<List<DraftOnlyOwnerConsent.Grant>> grants, LongSupplier clock,
@@ -71,7 +73,9 @@ final class DraftOnlySmsRoundTrip {
         Reply reply = exchange(selectionCurrent, request, DraftOnlyArchiveRoute.STAGE, scope);
         if (reply == null || !DraftOnlySmsReceipt.stage(peer, expected, reply.sendingUid(), draftId, reply.frame())
                 || !selectionCurrent.getAsBoolean() || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
-        return target.confirmReceived(caller, draftId, "received") ? draftId : null;
+        if (!target.confirmReceived(caller, draftId, "received")) return null;
+        confirmedDraft = new ConfirmedDraft(draftId, expected);
+        return draftId;
     }
 
     DraftOnlySmsReceipt.Status statusForConversation(BooleanSupplier callerCurrent, String requestId,
@@ -85,7 +89,10 @@ final class DraftOnlySmsRoundTrip {
         if (!current(callerCurrent) || draftId == null || draftId.equals(requestId)) return null;
         var scope = Map.of("message_id", draftId);
         if (!consent.permits(DraftOnlyArchiveRoute.STATUS, scope)) return null;
+        var confirmed = confirmedDraft;
+        if (confirmed == null || !confirmed.id().equals(draftId)) return null;
         var expected = peer.beforeConnect(requestId);
+        if (!DraftOnlyVictorSmsPeer.samePeer(confirmed.receiver(), expected)) return null;
         var request = DraftOnlySmsRequest.status(expected, draftId);
         if (request == null || !consent.permits(DraftOnlyArchiveRoute.STATUS, scope)) return null;
         Reply reply = exchange(callerCurrent, request, DraftOnlyArchiveRoute.STATUS, scope);

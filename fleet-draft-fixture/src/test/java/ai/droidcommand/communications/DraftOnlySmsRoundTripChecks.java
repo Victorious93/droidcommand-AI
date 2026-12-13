@@ -62,7 +62,7 @@ public final class DraftOnlySmsRoundTripChecks {
                             ? "\"draftId\":\"" + stagedId + "\",\"state\":\"received\""
                             : "\"draftId\":\"" + DRAFT + "\",\"state\":\"declined\",\"review_outcome\":\"owner_declined\"";
                     return new DraftOnlySmsRoundTrip.Reply(123, "{\"protocol_major\":1,\"request_id\":\""
-                            + expected.requestId() + "\",\"node_id\":\"fixture-sms\",\"ok\":true,\"result\":{" + result + "}}");
+                            + expected.requestId() + "\",\"node_id\":\"" + expected.nodeId() + "\",\"ok\":true,\"result\":{" + result + "}}");
                 });
     }
 
@@ -176,6 +176,13 @@ public final class DraftOnlySmsRoundTripChecks {
         replacement.pairing.set(new DraftOnlyVictorSmsPeer.Pairing("com.victorious.sms", "another-node", CERT));
         check(replacement.session.stage(() -> true, DRAFT, CONVERSATION, MARK) == null
                 && replacement.frames.isEmpty(), "a different receiver cannot reuse the old preview");
+        var redirectedStatus = ready();
+        check(DRAFT.equals(redirectedStatus.session.stage(() -> true, DRAFT, CONVERSATION, MARK)),
+                "confirmed stage before changing receiver");
+        redirectedStatus.pairing.set(new DraftOnlyVictorSmsPeer.Pairing("com.victorious.sms", "another-node", CERT));
+        check(redirectedStatus.session.statusForConversation(() -> true, STATUS, DRAFT, CONVERSATION) == null
+                && redirectedStatus.frames.size() == 1,
+                "replacement pairing cannot receive a status request for the previous receiver's draft");
         var failedRefresh = ready();
         check(failedRefresh.session.list(() -> true, PREVIEW, "0".repeat(32)) == null, "failed new lookup");
         check(failedRefresh.session.stage(() -> true, DRAFT, CONVERSATION, MARK) == null

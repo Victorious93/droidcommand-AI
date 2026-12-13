@@ -76,7 +76,9 @@ The same fixture entry owns the bounded replay cache: expired requests,
 clock rollback, duplicates, and capacity exhaustion fail closed without
 retry. Current pairing, the exact local selection and request expiry are
 checked again at the protected receiver bind and before a result leaves.
-Status reads require the confirmed draft to belong to the current selection.
+Status reads require the confirmed draft to belong to the current selection
+and the receiver pairing and installed UID that acknowledged the draft.
+A replacement receiver is not queried, even if it has the same signer.
 
 Host integration tests exercise the real decoder, replay gate, dispatch,
 consent, and wire projection using OS and receiver doubles. The response
