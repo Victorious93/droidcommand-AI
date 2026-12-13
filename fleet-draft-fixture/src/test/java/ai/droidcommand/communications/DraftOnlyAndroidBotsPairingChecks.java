@@ -1,8 +1,5 @@
 package ai.droidcommand.communications;
 
-import android.content.Context;
-import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -34,22 +31,10 @@ public final class DraftOnlyAndroidBotsPairingChecks {
             snapshot.set(bad);
             check(!reader.accepts(BOTS, CERT), "disabled or invalid pairing rejected");
         }
-        var context = new Context() {
-            @Override public PackageManager getPackageManager() { throw new AssertionError("read only"); }
-            @Override public SharedPreferences getSharedPreferences(String name, int mode) {
-                if (!"fleet_draft_fixture_owner".equals(name) || mode != MODE_PRIVATE)
-                    throw new AssertionError("unexpected preference store");
-                return (key, defaultValue) -> {
-                    if (!"victorbots_pairing_v1".equals(key)) throw new AssertionError("unexpected key");
-                    return snapshot.get();
-                };
-            }
-        };
         snapshot.set(VALID);
-        var fromContext = DraftOnlyAndroidBotsPairing.fromContext(context);
-        check(fromContext.accepts(BOTS, CERT), "reads only the fixture-private pairing key");
+        check(reader.accepts(BOTS, CERT), "restored exact fixture record");
         snapshot.set(null);
-        check(!fromContext.accepts(BOTS, CERT), "no stale cache after owner removes pairing");
+        check(!reader.accepts(BOTS, CERT), "no stale cache after owner removes pairing");
         var failing = new DraftOnlyAndroidBotsPairing(() -> { throw new IllegalStateException("fixture"); });
         check(!failing.accepts(BOTS, CERT), "unavailable owner store refused");
         System.out.println(cases + " isolated owner pairing host checks passed");

@@ -12,16 +12,13 @@ import java.util.regex.Pattern;
 
 /** A read-only projection of one owner-confirmed VictorBots test pairing. Not a production pairing store. */
 final class DraftOnlyAndroidBotsPairing implements DraftOnlyPairedCaller.CurrentPairing {
-    private static final String PREFS = "fleet_draft_fixture_owner";
-    private static final String KEY = "victorbots_pairing_v1";
     private static final int MAX_CHARS = 512;
     private static final Pattern CERT = Pattern.compile("[a-f0-9]{64}");
     private final Supplier<String> read;
 
     static DraftOnlyAndroidBotsPairing fromContext(Context context) {
-        Objects.requireNonNull(context);
-        return new DraftOnlyAndroidBotsPairing(() ->
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null));
+        var file = new DraftOnlyAndroidBotsPairingFile(context);
+        return new DraftOnlyAndroidBotsPairing(file::read);
     }
 
     DraftOnlyAndroidBotsPairing(Supplier<String> read) {
