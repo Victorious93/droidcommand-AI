@@ -34,7 +34,11 @@ final class DraftOnlyAndroidCaller {
     /** Snapshot Android's UID before handing work to another thread; reread pairing on each check. */
     BooleanSupplier current(Message incoming) {
         // Bundle data, arg1 and replyTo never establish identity.
-        int uid = incoming == null ? -1 : incoming.sendingUid;
+        return current(incoming == null ? -1 : incoming.sendingUid);
+    }
+
+    /** Only the local Messenger endpoint may provide the framework-stamped UID. */
+    BooleanSupplier current(int uid) {
         var guard = new DraftOnlyPairedCaller(this::packagesForUid,
             name -> installedSigners(name, uid), pairing);
         return () -> guard.isCurrent(uid);

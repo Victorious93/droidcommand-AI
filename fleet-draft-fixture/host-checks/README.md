@@ -20,7 +20,8 @@ not Android Binder or callback scheduling. The exchange tests exercise binding,
 disconnect, deadline, and cleanup source against test doubles, not a real device. The fake exchange
 also tests explicit component selection and rechecks consent immediately before dispatch.
 The typed inbound entry is checked using fake Android caller identity. No actual
-inbound Android service, manifest, APK, or three-app handoff is tested.
+inbound Android service is installed; lifecycle coverage uses host doubles. No manifest,
+APK, or three-app handoff is tested.
 
 The fixture keeps a single owner-approved VictorBots pairing in its own
 app-private file. It never imports production pairing preferences or the
@@ -50,7 +51,7 @@ the selected ID and one non-group SMS metadata row matching the fixture's
 message count and timestamp. Neither the title nor other archive fields are
 returned. The host tests cannot establish the actual archive contents. Use
 the canonical synthetic XML on an isolated device after APK verification.
-An exported Binder entry, package proof, and three-app run remain undone.
+No Binder entry is registered. Package proof and the three-app run remain undone.
 
 Staging needs a successful exact preview in this broker session for the same
 conversation and the same installed, owner-paired VictorSMS receiver. Preview
@@ -65,8 +66,7 @@ with the fixture ID from local owner configuration or refuses if it is absent.
 It accepts only discovery, exact list, synthetic draft stage and status.
 Actor claims, receipt retries, generic automation, and arbitrary text are
 not accepted. The decoder neither opens a service nor consumes replay nonces;
-the future authenticated entry must bound replay at dispatch and use only
-typed replies. Real local fixture selection and its manifest are still needed.
+the worker entry below owns dispatch. The isolated manifest is still needed.
 
 One worker-side framed entry now authenticates the OS-stamped paired
 VictorBots caller before reading any owner configuration or admitting a
@@ -81,8 +81,8 @@ Host integration tests exercise the real decoder, replay gate, dispatch,
 consent, and wire projection using OS and receiver doubles. The response
 returns only the selected conversation, the exact queued ID, or its typed
 review result. Owner decline and expiry remain distinct; nothing reports a
-send or delivery. Replay state is not durable. No bounded Binder entry,
-manifest, device APK or three-app acceptance has been verified here.
+send or delivery. Replay state is not durable. The service-source checks do
+not establish an Android manifest, APK, or three-app acceptance.
 
 The fixture now reads only its own fixed-size, app-private owner-selection
 record. The owner must separately confirm the exact ID from the canonical
@@ -95,3 +95,13 @@ provides separate controls to confirm or revoke the selection; it never
 prefills or echoes the ID and clears unsubmitted input when leaving. The
 controls do not register an Android activity or envelope. No Binder
 request can create or select a record.
+
+The service source implements only the existing VictorBots Messenger action,
+with a single worker and no application work backlog. It copies the framework
+UID and bounded request/reply envelope before handing work off; UID claims,
+extra keys, wrong message types and requests with no reply are refused. It
+discards overload and does not retry when the reply fails. Closing the service
+invalidates the dispatch guard and interrupts in-flight work; a previously
+forwarded draft is not recalled. One binder instance owns the run state.
+There is no manifest registration, generic bridge, carrier send, root, shell,
+or route to the normal DroidCommand service. Host tests are not Binder proof.

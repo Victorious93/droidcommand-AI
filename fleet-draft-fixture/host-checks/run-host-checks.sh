@@ -33,14 +33,14 @@ trap 'rm -rf -- "$build"' EXIT
 mkdir "$build/out" "$build/no-implicit-sources"
 core_checks=(ArchiveDraftReceipt OwnerGrantScope DraftOnlyArchiveRoute DraftOnlyArchiveDispatch
     DraftOnlyOwnerConsent DraftOnlyPairedCaller DraftOnlyReviewTarget DraftOnlyVictorSmsPeer)
-fixture_checks=(DraftOnlyArchiveSelection DraftOnlyBotsReply DraftOnlyBotsReplay DraftOnlyBotsRequest DraftOnlySmsArchivePreview DraftOnlyBotsPairingActivity DraftOnlyAndroidBotsPairingFile DraftOnlyAndroidBotsEnrollment DraftOnlyAndroidBotsPairing DraftOnlyAndroidGrantFile DraftOnlyAndroidSmsPairing DraftOnlySmsReceipt
+fixture_checks=(DraftOnlyBotsFixtureService DraftOnlyBotsMessenger DraftOnlyArchiveSelection DraftOnlyBotsReply DraftOnlyBotsReplay DraftOnlyBotsRequest DraftOnlySmsArchivePreview DraftOnlyBotsPairingActivity DraftOnlyAndroidBotsPairingFile DraftOnlyAndroidBotsEnrollment DraftOnlyAndroidBotsPairing DraftOnlyAndroidGrantFile DraftOnlyAndroidSmsPairing DraftOnlySmsReceipt
     DraftOnlySmsReply DraftOnlySmsRequest DraftOnlySmsRoundTrip DraftOnlySmsMessengerFrames DraftOnlySmsAndroidExchange DraftOnlyAndroidSmsEntry)
 sources=(
     "$parser_dir"/android/util/{JsonReader,JsonScope,JsonToken,MalformedJsonException}.java
     "$parser_dir"/com/android/internal/util/StringPool.java
     "$doubles"/android/content/{Context,SharedPreferences,ComponentName,Intent,ServiceConnection}.java
     "$doubles"/android/os/{Bundle,Handler,Message,Messenger,Looper,IBinder,RemoteException}.java
-    "$doubles"/android/app/Activity.java
+    "$doubles"/android/app/{Activity,Service}.java
     "$doubles"/android/view/View.java
     "$doubles"/android/widget/{Button,EditText,LinearLayout,ScrollView,TextView}.java
     "$doubles"/android/content/pm/{ApplicationInfo,PackageInfo,PackageManager,Signature,SigningInfo}.java
