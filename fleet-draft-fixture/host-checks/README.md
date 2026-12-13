@@ -131,3 +131,26 @@ Use a fresh directory after a failed write. The host runner compiles this
 staged source with separate doubles. That is a source closure check, not
 proof of Android SDK compatibility or of artifact isolation. A future
 standalone Android build must use this staged tree, not the root app.
+
+The `--android-project` option adds the two reviewed Gradle templates around
+the same source tree. It does not invoke Gradle or copy the root project,
+wrapper, local settings, signing material, or test doubles. It uses the
+[AGP 8.13](https://developer.android.com/build/releases/agp-8-13-0-release-notes)
+baseline from the main app without inheriting its build configuration. The
+only non-platform library requested is the documented
+[Java API backport](https://developer.android.com/studio/write/java11-default-support-table)
+for collection APIs. The fixture is configured for API 28+ and only an
+unsigned, non-debuggable release candidate. This source configuration does
+not prove API 28 compatibility; use Android SDK lint and exact packaged
+class/dependency verification before treating an artifact as eligible.
+In particular, review the two current Java `String.isBlank()` calls against
+the minimum platform; they are not in the linked backport table.
+
+```sh
+work=$(mktemp -d)
+python3 fleet-draft-fixture/host-checks/stage_fixture_sources.py "$PWD" "$work/project" --android-project
+```
+
+The package matches DroidCommand for peer discovery, not as an upgrade path.
+Do not install it over the normal app. No CI workflow, APK generation, external
+signing or accepted device test is enabled by staging this project.
