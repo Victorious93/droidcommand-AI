@@ -72,61 +72,61 @@ public final class DraftOnlySmsRoundTripChecks {
 
     public static void main(String[] args) throws InterruptedException {
         Scenario a = new Scenario();
-        check(a.session.status(STATUS, DRAFT) == null && a.frames.isEmpty(), "no read before confirmed stage");
-        check(a.session.stage(DRAFT, "bcd0".repeat(8), MARK) == null && a.frames.isEmpty(), "out-of-scope stage");
-        check(a.session.stage(DRAFT, CONVERSATION, "ordinary text") == null && a.frames.isEmpty(), "invalid marker never reaches exchange");
-        check(DRAFT.equals(a.session.stage(DRAFT, CONVERSATION, MARK)), "one verified synthetic stage");
-        check(a.session.stage("dca-another12", CONVERSATION, MARK) == null && a.frames.size() == 1, "no second stage");
-        check(a.session.status(STATUS, "dca-other123") == null && a.frames.size() == 1, "no other draft lookup");
-        check(a.session.status(STATUS, DRAFT) == DraftOnlySmsReceipt.Status.OWNER_DECLINED && a.frames.size() == 2,
+        check(a.session.status(() -> true, STATUS, DRAFT) == null && a.frames.isEmpty(), "no read before confirmed stage");
+        check(a.session.stage(() -> true, DRAFT, "bcd0".repeat(8), MARK) == null && a.frames.isEmpty(), "out-of-scope stage");
+        check(a.session.stage(() -> true, DRAFT, CONVERSATION, "ordinary text") == null && a.frames.isEmpty(), "invalid marker never reaches exchange");
+        check(DRAFT.equals(a.session.stage(() -> true, DRAFT, CONVERSATION, MARK)), "one verified synthetic stage");
+        check(a.session.stage(() -> true, "dca-another12", CONVERSATION, MARK) == null && a.frames.size() == 1, "no second stage");
+        check(a.session.status(() -> true, STATUS, "dca-other123") == null && a.frames.size() == 1, "no other draft lookup");
+        check(a.session.status(() -> true, STATUS, DRAFT) == DraftOnlySmsReceipt.Status.OWNER_DECLINED && a.frames.size() == 2,
                 "correlated decline from mock exchange");
         a.grants.set(List.of());
-        check(a.session.status(STATUS, DRAFT) == null && a.frames.size() == 2, "revocation blocks fresh status");
+        check(a.session.status(() -> true, STATUS, DRAFT) == null && a.frames.size() == 2, "revocation blocks fresh status");
 
         Scenario b = new Scenario();
         b.duringStage = () -> b.grants.set(List.of(grant("READ_MESSAGES")));
-        check(b.session.stage(DRAFT, CONVERSATION, MARK) == null && b.frames.size() == 1, "revoked staging receipt is withheld");
-        check(b.session.status(STATUS, DRAFT) == null && b.frames.size() == 1, "withheld stage never unlocks status");
+        check(b.session.stage(() -> true, DRAFT, CONVERSATION, MARK) == null && b.frames.size() == 1, "revoked staging receipt is withheld");
+        check(b.session.status(() -> true, STATUS, DRAFT) == null && b.frames.size() == 1, "withheld stage never unlocks status");
 
         Scenario c = new Scenario();
-        check(DRAFT.equals(c.session.stage(DRAFT, CONVERSATION, MARK)), "confirmed before read revocation");
+        check(DRAFT.equals(c.session.stage(() -> true, DRAFT, CONVERSATION, MARK)), "confirmed before read revocation");
         c.duringStatus = () -> c.grants.set(List.of());
-        check(c.session.status(STATUS, DRAFT) == null && c.frames.size() == 2, "late reply after read revocation is withheld");
+        check(c.session.status(() -> true, STATUS, DRAFT) == null && c.frames.size() == 2, "late reply after read revocation is withheld");
 
         Scenario d = new Scenario();
         d.noStageReply = true;
-        check(d.session.stage(DRAFT, CONVERSATION, MARK) == null, "missing acknowledgement");
-        check(d.session.stage(DRAFT, CONVERSATION, MARK) == null && d.frames.size() == 1, "no retry after uncertainty");
+        check(d.session.stage(() -> true, DRAFT, CONVERSATION, MARK) == null, "missing acknowledgement");
+        check(d.session.stage(() -> true, DRAFT, CONVERSATION, MARK) == null && d.frames.size() == 1, "no retry after uncertainty");
 
         Scenario e = new Scenario();
         e.stagedId = "dca-unrelated";
-        check(e.session.stage(DRAFT, CONVERSATION, MARK) == null, "mismatched acknowledgement");
-        check(e.session.status(STATUS, DRAFT) == null && e.frames.size() == 1, "wrong receipt never unlocks readback");
+        check(e.session.stage(() -> true, DRAFT, CONVERSATION, MARK) == null, "mismatched acknowledgement");
+        check(e.session.status(() -> true, STATUS, DRAFT) == null && e.frames.size() == 1, "wrong receipt never unlocks readback");
         Scenario f = new Scenario();
         f.onConnect = () -> f.grants.set(List.of());
-        check(f.session.stage(DRAFT, CONVERSATION, MARK) == null && f.frames.isEmpty(),
+        check(f.session.stage(() -> true, DRAFT, CONVERSATION, MARK) == null && f.frames.isEmpty(),
                 "consent revoked during bind prevents any transport send");
         f.grants.set(List.of(grant("CREATE_DRAFTS")));
         check(!f.lastBinding.dispatch("com.victorious.sms", "com.victorious.sms.bridge.BridgeService",
                 ignored -> { throw new AssertionError("closed binding sent"); }), "late callback cannot send");
         Scenario g = new Scenario();
         g.onConnect = () -> g.pairing.set(null);
-        check(g.session.stage(DRAFT, CONVERSATION, MARK) == null && g.frames.isEmpty(),
+        check(g.session.stage(() -> true, DRAFT, CONVERSATION, MARK) == null && g.frames.isEmpty(),
                 "pairing revoked during bind prevents any transport send");
         Scenario h = new Scenario();
         h.wrongService = true;
-        check(h.session.stage(DRAFT, CONVERSATION, MARK) == null && h.frames.isEmpty(), "unexpected service refused");
+        check(h.session.stage(() -> true, DRAFT, CONVERSATION, MARK) == null && h.frames.isEmpty(), "unexpected service refused");
         check("com.victorious.sms".equals(h.lastBinding.packageName())
                 && "com.victorious.sms.bridge.BridgeService".equals(h.lastBinding.serviceClassName())
                 && "com.victorious.sms.action.BRIDGE".equals(h.lastBinding.action()), "exact receiver component");
         Scenario i = new Scenario();
         i.skipDispatch = true;
-        check(i.session.stage(DRAFT, CONVERSATION, MARK) == null && i.frames.isEmpty(),
+        check(i.session.stage(() -> true, DRAFT, CONVERSATION, MARK) == null && i.frames.isEmpty(),
                 "a reply without a dispatch does not confirm receipt");
         Scenario j = new Scenario();
-        check(DRAFT.equals(j.session.stage(DRAFT, CONVERSATION, MARK)), "stage before delayed status");
+        check(DRAFT.equals(j.session.stage(() -> true, DRAFT, CONVERSATION, MARK)), "stage before delayed status");
         j.onConnect = () -> j.grants.set(List.of());
-        check(j.session.status(STATUS, DRAFT) == null && j.frames.size() == 1,
+        check(j.session.status(() -> true, STATUS, DRAFT) == null && j.frames.size() == 1,
                 "status consent revoked before dispatch");
         var expected = j.peer.beforeConnect(STATUS);
         var workerGate = new DraftOnlySmsBindGate(DraftOnlySmsRequest.status(expected, DRAFT), () -> true);

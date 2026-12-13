@@ -19,5 +19,5 @@ The Messenger framing checks validate the typed request wrapper and reply UID,
 not Android Binder or callback scheduling. The exchange tests exercise binding,
 disconnect, deadline, and cleanup source against test doubles, not a real device. The fake exchange
 also tests explicit component selection and rechecks consent immediately before dispatch.
-The inbound Android Messenger adapter, manifest, APK, and real three-app
-handoff are not tested by this command.
+The typed inbound entry is checked using fake Android caller identity. No actual
+inbound Android service, manifest, APK, or three-app handoff is tested.
