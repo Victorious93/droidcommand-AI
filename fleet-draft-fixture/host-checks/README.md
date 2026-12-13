@@ -143,8 +143,10 @@ for collection APIs. The fixture is configured for API 28+ and only an
 unsigned, non-debuggable release candidate. This source configuration does
 not prove API 28 compatibility; use Android SDK lint and exact packaged
 class/dependency verification before treating an artifact as eligible.
-In particular, review the two current Java `String.isBlank()` calls against
-the minimum platform; they are not in the linked backport table.
+The host runner guards the two draft identity paths against a direct call to
+[Android's API-33 `String.isBlank()`](https://developer.android.com/reference/java/lang/String#isBlank()).
+Blank inputs are still rejected, including Unicode whitespace. This focused
+bytecode guard is not a full Android API scan.
 
 ```sh
 work=$(mktemp -d)

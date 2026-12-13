@@ -17,7 +17,7 @@ final class DraftOnlyReviewTarget {
      * from the authenticated transport. Even an uncertain result consumes this slot.
      */
     synchronized String reserve(String verifiedCaller, String conversation, String requestId) {
-        if (draftId != null || verifiedCaller == null || verifiedCaller.isBlank()
+        if (draftId != null || verifiedCaller == null || verifiedCaller.codePoints().allMatch(Character::isWhitespace)
                 || conversation == null || !CONVERSATION.matcher(conversation).matches()
                 || requestId == null || !REQUEST.matcher(requestId).matches()) return null;
         caller = verifiedCaller;

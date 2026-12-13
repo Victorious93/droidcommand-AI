@@ -29,6 +29,10 @@ public final class DraftOnlySmsReceiptChecks {
         var peer = new DraftOnlyVictorSmsPeer(pairing::get, pkg ->
                 new DraftOnlyVictorSmsPeer.Installed(123, List.of(CERT)));
         var expected = peer.beforeConnect(REQUEST);
+        check(!DraftOnlySmsReceipt.stage(peer, expected, 123, "", frame(RECEIVED.replace(DRAFT, ""))),
+                "empty draft identity refused");
+        check(!DraftOnlySmsReceipt.stage(peer, expected, 123, " \u2003", frame(RECEIVED.replace(DRAFT, " \u2003"))),
+                "unicode-whitespace draft identity refused");
         check(DraftOnlySmsReceipt.stage(peer, expected, 123, DRAFT, frame(RECEIVED)), "exact stage receipt");
         check(DraftOnlySmsReceipt.status(peer, expected, 123, DRAFT, frame(RECEIVED)) ==
                 DraftOnlySmsReceipt.Status.AWAITING_OWNER, "awaiting owner");

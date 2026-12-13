@@ -12,6 +12,9 @@ public final class DraftOnlyReviewTargetChecks {
 
     public static void main(String[] args) {
         var targets = new DraftOnlyReviewTarget();
+        check(targets.reserve(null, CONVERSATION, "fixture_01") == null);
+        check(targets.reserve("", CONVERSATION, "fixture_01") == null);
+        check(targets.reserve(" \t\u2003", CONVERSATION, "fixture_01") == null);
         check(targets.statusTarget(CALLER, DRAFT) == null);
         check(!targets.confirmReceived(CALLER, DRAFT, "received"));
         check(targets.reserve(CALLER, "+12025550142", "fixture_01") == null);
@@ -46,7 +49,7 @@ public final class DraftOnlyReviewTargetChecks {
         check(status(gate, DRAFT).state() == DraftOnlyArchiveDispatch.State.DENIED);
         check(status(gate, "dca-fixture_02").state() == DraftOnlyArchiveDispatch.State.DENIED);
         check(calls.get() == 1);
-        System.out.println("19 exact draft target checks passed");
+        System.out.println("22 exact draft target checks passed");
     }
 
     private static DraftOnlyArchiveDispatch.Result<String> status(DraftOnlyArchiveDispatch<String> gate, String id) {
