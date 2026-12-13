@@ -114,3 +114,20 @@ the build's application ID, SDK compatibility, dependencies, bytecode, or
 signer. The fixture is not yet included in any build or workflow. Keep the
 production manifest and its build entry points unchanged; separately verify
 the exact package and assembled artifact before the three-app test.
+
+For source staging only, use a disposable directory outside the checkout:
+
+```sh
+work=$(mktemp -d)
+python3 fleet-draft-fixture/host-checks/stage_fixture_sources.py "$PWD" "$work/src"
+```
+
+The staged tree contains the guarded source manifest and only the enumerated
+Java files from the fixture and core communications. Staging rejects a
+pre-existing destination, missing or linked input, unlisted fixture files,
+and manifest changes that violate the existing component allowlist. It does
+not copy Android doubles, test code, or the rest of core communications.
+Use a fresh directory after a failed write. The host runner compiles this
+staged source with separate doubles. That is a source closure check, not
+proof of Android SDK compatibility or of artifact isolation. A future
+standalone Android build must use this staged tree, not the root app.
