@@ -126,6 +126,7 @@ dependencies {
     implementation(project(":core-agent"))
     implementation(project(":core-security"))
     implementation(project(":core-config"))
+    implementation(project(":core-generated-ui"))
     implementation(project(":core-conversations"))
     implementation(project(":core-rag-android"))
     implementation(project(":core-llm-local-android"))
