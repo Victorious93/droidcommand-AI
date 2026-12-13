@@ -90,5 +90,8 @@ synthetic import. The stored selection is atomically replaced or revoked;
 a new confirmation always generates a new run marker, even for the same
 ID. The current entry refuses a changed or revoked selection and cannot
 reuse the prior preview or draft under a fresh mark. This is not a grant
-and cannot prove which data was imported. The local owner screen is not
-connected yet. No Binder request can create or select a record.
+and cannot prove which data was imported. The fixture owner screen now
+provides separate controls to confirm or revoke the selection; it never
+prefills or echoes the ID and clears unsubmitted input when leaving. The
+controls do not register an Android activity or envelope. No Binder
+request can create or select a record.

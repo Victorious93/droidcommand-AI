@@ -100,6 +100,46 @@ public final class DraftOnlyBotsPairingActivityChecks {
             screen.drain();
             check(!reader.accepts(BOTS, cert) && status.getText().toString().contains("revoked"),
                     "revoke removes only test pairing");
+            var selectionStatus = (TextView) fields.get(7);
+            var selection = (EditText) fields.get(8);
+            var confirmation = (EditText) fields.get(9);
+            var select = (Button) fields.get(10);
+            var clear = (Button) fields.get(11);
+            var archive = DraftOnlyArchiveSelection.fromOwnerContext(screen);
+            String synthetic = "1ab2".repeat(8);
+            check(archive.read() == null && selection.getText().length() == 0 && confirmation.getText().length() == 0,
+                    "owner archive is never inferred or prefilled");
+            selection.setText(synthetic);
+            confirmation.setText("3cd4".repeat(8));
+            select.performClick();
+            screen.drain();
+            check(archive.read() == null && selectionStatus.getText().toString().contains("not saved"),
+                    "mismatched exact input cannot configure an archive");
+            selection.setText(synthetic);
+            confirmation.setText(synthetic);
+            screen.onStop();
+            screen.drain();
+            check(selection.getText().length() == 0 && confirmation.getText().length() == 0,
+                    "leaving the screen clears uncommitted archive input");
+            check(archive.read() == null, "backgrounding cannot save a selection");
+
+            selection.setText(synthetic);
+            confirmation.setText(synthetic);
+            select.performClick();
+            check(!select.isEnabled() && !clear.isEnabled() && archive.read() == null,
+                    "owner write runs off the UI thread and controls lock until it returns");
+            screen.drain();
+            check(archive.read() != null && synthetic.equals(archive.read().conversation())
+                    && selectionStatus.getText().toString().contains("saved"),
+                    "an exact selection is acknowledged only after persistence");
+            check(selection.getText().length() == 0 && confirmation.getText().length() == 0
+                    && !selectionStatus.getText().toString().contains(synthetic),
+                    "committed ID is not echoed or retained in the inputs");
+            check(!reader.accepts(BOTS, cert), "archive selection creates no pairing or grant");
+            clear.performClick();
+            screen.drain();
+            check(archive.read() == null && selectionStatus.getText().toString().contains("revoked"),
+                    "owner can clear only this fixture selection");
         } finally {
             screen.onDestroy();
             try (var paths = Files.walk(root)) {
