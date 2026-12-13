@@ -18,6 +18,12 @@ public class DraftOnlyBotsPairingActivity extends Activity {
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private DraftOnlyAndroidBotsPairingFile.Owner owner;
     private TextView status;
+    private DraftOnlyArchiveSelection archive;
+    private TextView archiveStatus;
+    private EditText archiveId;
+    private EditText archiveConfirmation;
+    private Button saveArchive;
+    private Button revokeArchive;
     private EditText trusted;
     private Button inspect;
     private Button save;
@@ -29,6 +35,7 @@ public class DraftOnlyBotsPairingActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         owner = new DraftOnlyAndroidBotsPairingFile.Owner(this);
+        archive = DraftOnlyArchiveSelection.fromOwnerContext(this);
         var layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         var intro = new TextView(this);
@@ -47,6 +54,38 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         layout.addView(trusted);
         save = button(layout, "Confirm and save test pairing");
         revoke = button(layout, "Revoke test pairing");
+        var archiveIntro = new TextView(this);
+        archiveIntro.setText("Synthetic archive only. Import the canonical no-send fixture in VictorSMS "
+                + "on an isolated test device. Enter and confirm its exact archive ID. "
+                + "Never use a personal conversation. Selecting an archive does not grant access or send anything.");
+        layout.addView(archiveIntro);
+        archiveStatus = new TextView(this);
+        archiveStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        archiveStatus.setSaveEnabled(false);
+        layout.addView(archiveStatus);
+        archiveId = privateInput(layout, "Synthetic archive ID (32 lowercase hex digits)");
+        archiveConfirmation = privateInput(layout, "Confirm the same synthetic archive ID");
+        saveArchive = button(layout, "Save synthetic archive selection");
+        revokeArchive = button(layout, "Revoke synthetic archive selection");
+        saveArchive.setOnClickListener(v -> {
+            if (busy) return;
+            String candidate = archiveId.getText().toString();
+            String confirmation = archiveConfirmation.getText().toString();
+            clearArchiveInput("Saving test archive selection…");
+            launch(() -> archive.saveConfirmed(candidate, confirmation),
+                    ok -> clearArchiveInput(Boolean.TRUE.equals(ok)
+                            ? "Synthetic archive selection saved. A changed selection needs a fresh test run."
+                            : "Synthetic archive selection not saved. Enter the same exact synthetic ID twice."));
+        });
+        revokeArchive.setOnClickListener(v -> {
+            if (busy) return;
+            clearArchiveInput("Revoking test archive selection…");
+            launch(archive::revoke, ok -> clearArchiveInput(Boolean.TRUE.equals(ok)
+                    ? "Synthetic archive selection revoked."
+                    : "Could not revoke the selection. Do not run the test."));
+        });
+        clearArchiveInput("Choose only the canonical synthetic archive for this run.");
+
         inspect.setOnClickListener(v -> {
             if (busy) return;
             clearReview("Checking installed VictorBots…");
@@ -85,6 +124,7 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         generation++;
         busy = false;
         clearReview("Review the installed signer to begin.");
+        clearArchiveInput("Choose only the canonical synthetic archive for this run.");
         enqueue(owner::cancelPreview);
         super.onStop();
     }
@@ -102,6 +142,22 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         return button;
     }
 
+    private EditText privateInput(LinearLayout parent, String hint) {
+        var input = new EditText(this);
+        input.setHint(hint);
+        input.setSingleLine(true);
+        input.setSaveEnabled(false);
+        parent.addView(input);
+        return input;
+    }
+
+    private void clearArchiveInput(String message) {
+        archiveId.setText("");
+        archiveConfirmation.setText("");
+        archiveStatus.setText(message);
+        refreshControls();
+    }
+
     private void clearReview(String message) {
         previewed = false;
         trusted.setText("");
@@ -114,6 +170,10 @@ public class DraftOnlyBotsPairingActivity extends Activity {
         revoke.setEnabled(!busy);
         save.setEnabled(!busy && previewed);
         trusted.setEnabled(!busy && previewed);
+        archiveId.setEnabled(!busy);
+        archiveConfirmation.setEnabled(!busy);
+        saveArchive.setEnabled(!busy);
+        revokeArchive.setEnabled(!busy);
     }
 
     private <T> void launch(Supplier<T> action, Consumer<T> update) {
