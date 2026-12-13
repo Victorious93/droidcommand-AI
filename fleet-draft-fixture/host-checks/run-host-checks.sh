@@ -33,7 +33,7 @@ trap 'rm -rf -- "$build"' EXIT
 mkdir "$build/out" "$build/no-implicit-sources"
 core_checks=(ArchiveDraftReceipt OwnerGrantScope DraftOnlyArchiveRoute DraftOnlyArchiveDispatch
     DraftOnlyOwnerConsent DraftOnlyPairedCaller DraftOnlyReviewTarget DraftOnlyVictorSmsPeer)
-fixture_checks=(DraftOnlyAndroidBotsEnrollment DraftOnlyAndroidBotsPairing DraftOnlyAndroidGrantFile DraftOnlyAndroidSmsPairing DraftOnlySmsReceipt
+fixture_checks=(DraftOnlyAndroidBotsPairingFile DraftOnlyAndroidBotsEnrollment DraftOnlyAndroidBotsPairing DraftOnlyAndroidGrantFile DraftOnlyAndroidSmsPairing DraftOnlySmsReceipt
     DraftOnlySmsReply DraftOnlySmsRequest DraftOnlySmsRoundTrip DraftOnlySmsMessengerFrames DraftOnlySmsAndroidExchange DraftOnlyAndroidSmsEntry)
 sources=(
     "$parser_dir"/android/util/{JsonReader,JsonScope,JsonToken,MalformedJsonException}.java

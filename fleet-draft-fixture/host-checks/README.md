@@ -22,14 +22,18 @@ also tests explicit component selection and rechecks consent immediately before 
 The typed inbound entry is checked using fake Android caller identity. No actual
 inbound Android service, manifest, APK, or three-app handoff is tested.
 
-The fixture reads only its own app-private, single-pairing record for VictorBots.
-It never imports the production password-pairing vault. An absent, disabled,
-changed, or malformed pairing refuses the draft flow. The enrollment helper
-previews one installed signer and produces a proposed record only after an
-explicit digest confirmation and a fresh check of the current UID and signer.
-A failed, cancelled, or successful confirmation consumes the preview. The
-future local owner screen must compare that digest against independently
-trusted artifact evidence, discard its session when closed, and confirm
-persistence before showing a pairing as enabled. No preference write or
-Android service is provided by this helper. A valid record alone cannot grant
-archive or draft permission.
+The fixture keeps a single owner-approved VictorBots pairing in its own
+app-private file. It never imports production pairing preferences or the
+password-pairing vault. An absent, disabled, changed, oversized, malformed, or
+symlinked pairing is refused. The isolated local owner session previews the
+installed signer and only accepts an explicit digest confirmation after a
+fresh UID/signer check. It writes a synced temporary file, atomically replaces
+the pairing, and acknowledges only success. Revocation clears pending review,
+removes the active record, and is observed by existing readers on the next
+check. A valid pairing alone cannot grant archive or draft permission.
+
+The future owner screen must compare the preview with independently trusted
+artifact evidence, keep the session local, discard it when closed and surface
+any failure to save or revoke. Android filesystem behavior, the owner screen,
+archive discovery, the service entry point, and packaged isolation are not
+verified by these host checks.
