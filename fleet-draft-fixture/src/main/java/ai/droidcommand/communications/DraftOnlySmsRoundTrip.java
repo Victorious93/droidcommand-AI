@@ -12,7 +12,7 @@ final class DraftOnlySmsRoundTrip {
 
     /** A binding must use the selected peer and the OS-stamped UID. Host checks use a fake exchange. */
     interface Exchange {
-        Reply call(DraftOnlyVictorSmsPeer.Expected expected, String request);
+        Reply call(DraftOnlySmsRequest.Frame request);
     }
 
     private final DraftOnlyVictorSmsPeer peer;
@@ -35,13 +35,13 @@ final class DraftOnlySmsRoundTrip {
         if (!consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
         var expected = peer.beforeConnect(requestId);
         // The receipt uses the stage request ID for the reserved draft ID.
-        String request = DraftOnlySmsRequest.stage(expected, conversation, requestId, marker);
+        var request = DraftOnlySmsRequest.stage(expected, conversation, requestId, marker);
         if (request == null) return null;
         String caller = DraftOnlyPairedCaller.VICTOR_BOTS;
         String draftId = target.reserve(caller, conversation, requestId.substring(4));
         if (draftId == null || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
 
-        Reply reply = exchange(expected, request);
+        Reply reply = exchange(request);
         if (reply == null || !DraftOnlySmsReceipt.stage(peer, expected, reply.sendingUid(), draftId, reply.frame())
                 || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
         return target.confirmReceived(caller, draftId, "received") ? draftId : null;
@@ -52,17 +52,17 @@ final class DraftOnlySmsRoundTrip {
         var scope = Map.of("message_id", draftId);
         if (!consent.permits(DraftOnlyArchiveRoute.STATUS, scope)) return null;
         var expected = peer.beforeConnect(requestId);
-        String request = DraftOnlySmsRequest.status(expected, draftId);
+        var request = DraftOnlySmsRequest.status(expected, draftId);
         if (request == null || !consent.permits(DraftOnlyArchiveRoute.STATUS, scope)) return null;
-        Reply reply = exchange(expected, request);
+        Reply reply = exchange(request);
         if (reply == null) return null;
         var status = DraftOnlySmsReceipt.status(peer, expected, reply.sendingUid(), draftId, reply.frame());
         return status != null && consent.permits(DraftOnlyArchiveRoute.STATUS, scope) ? status : null;
     }
 
-    private Reply exchange(DraftOnlyVictorSmsPeer.Expected expected, String request) {
+    private Reply exchange(DraftOnlySmsRequest.Frame request) {
         try {
-            return exchange.call(expected, request);
+            return exchange.call(request);
         } catch (RuntimeException unavailable) {
             // The draft could already have been staged. Never retry the exchange.
             return null;
