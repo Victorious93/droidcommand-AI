@@ -24,6 +24,35 @@ final class DraftOnlyArchiveSelectionChecks {
             check(first.equals(new DraftOnlyArchiveSelection(dir).read()), "new readers see committed generation");
             check(!selection.saveConfirmed(OTHER, ID) && first.equals(selection.read()), "invalid edit leaves previous selection");
             check(selection.saveConfirmed(ID, ID) && !first.equals(selection.read()), "same reselected ID has new generation");
+            var selected = selection.read();
+            Files.writeString(record, selected.conversation() + ":" + selected.generation() + ":1797180000000",
+                    StandardCharsets.US_ASCII);
+            check(selection.read() != null && ID.equals(selection.read().conversation()),
+                    "a bounded consent record keeps the same single archive selection");
+            long now = 1_797_180_000_000L;
+            check(selection.saveConfirmed(ID, ID) && selection.grants(now).isEmpty(),
+                    "archive selection alone never grants access");
+            var pending = selection.read();
+            check(selection.saveConfirmed(ID, ID) && !selection.allowTestDrafts(pending, now)
+                    && selection.grants(now).isEmpty(), "stale reviewed selection cannot grant access");
+            var current = selection.read();
+            check(selection.allowTestDrafts(current, now) && !current.equals(selection.read()),
+                    "explicit consent opens a fresh run");
+            var active = selection.read();
+            var grants = selection.grants(now);
+            check(grants.size() == 1
+                    && grants.get(0).caller().equals("com.victorious.bots")
+                    && grants.get(0).contacts().equals(java.util.Set.of("c:" + ID))
+                    && grants.get(0).permissions().equals(java.util.Set.of("READ_MESSAGES", "CREATE_DRAFTS"))
+                    && grants.get(0).expiryMs() == now + 1_800_000L,
+                    "consent gives only two permissions for one synthetic archive and one caller");
+            check(selection.grants(now - 1).isEmpty() && selection.grants(now + 1_800_000L).isEmpty()
+                    && !selection.grants(now + 1_799_999L).isEmpty(),
+                    "consent respects clock rollback and expires at the exact boundary");
+            check(selection.revokeTestDrafts() && selection.grants(now).isEmpty()
+                    && !active.equals(selection.read()) && ID.equals(selection.read().conversation()),
+                    "revocation keeps the archive but ends the old run");
+            check(!selection.allowTestDrafts(active, now), "old consent cannot be restored without a new review");
             check(selection.revoke() && selection.read() == null && !Files.exists(record), "revocation clears selection");
             check(selection.revoke(), "revoke is idempotent");
 
