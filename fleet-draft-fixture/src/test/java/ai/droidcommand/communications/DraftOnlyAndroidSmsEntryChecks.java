@@ -135,7 +135,8 @@ public final class DraftOnlyAndroidSmsEntryChecks {
     private static void framedChecks(String hash) {
         var scenario = new Scenario(hash);
         var clock = new java.util.concurrent.atomic.AtomicLong(100L);
-        var chosen = new AtomicReference<String>(CONVERSATION);
+        var selected = new DraftOnlyArchiveSelection.Snapshot(CONVERSATION, "d".repeat(32));
+        var chosen = new AtomicReference<>(selected);
         var message = inbound(42);
         String list = call("list-entry", "communications.list_conversations", "a".repeat(32),
                 "{\"limit\":\"10\"}");
@@ -151,7 +152,7 @@ public final class DraftOnlyAndroidSmsEntryChecks {
         String discovery = "{\"v\":1,\"min_v\":1,\"task\":\"discover\",\"request_id\":\"discover-1\"}";
         chosen.set(null);
         check(refused(frame.apply(discovery)), "discovery without owner selection refused");
-        chosen.set(CONVERSATION);
+        chosen.set(selected);
         check(frame.apply(discovery).contains("\"capabilities\"") && scenario.sent == 0,
                 "paired configured fixture reports only manual routes without a receiver call");
         String listed = frame.apply(list);
@@ -169,12 +170,20 @@ public final class DraftOnlyAndroidSmsEntryChecks {
         check(receipt.contains("\"review_outcome\":\"owner_declined\"")
                 && receipt.contains("\"delivery_confirmed\":false") && scenario.sent == 3,
                 "exact decline projects status without delivery");
-        chosen.set("0123".repeat(8));
+        chosen.set(new DraftOnlyArchiveSelection.Snapshot("0123".repeat(8), "f".repeat(32)));
         check(refused(frame.apply(status.replace("status12", "status13").replace("c".repeat(32), "d".repeat(32))))
                 && scenario.sent == 3, "different owner selection cannot read the former draft");
-        chosen.set(CONVERSATION);
+        chosen.set(selected);
         scenario.paired = false;
         check(frame.apply(status) == null && scenario.sent == 3, "revoked caller receives no status");
+
+        var rotated = new Scenario(hash);
+        check(rotated.entry.frame(message, list, chosen::get, clock::get).contains(CONVERSATION),
+                "original owner selection is accepted");
+        chosen.set(new DraftOnlyArchiveSelection.Snapshot(CONVERSATION, "e".repeat(32)));
+        check(refused(rotated.entry.frame(message, stage, chosen::get, clock::get)) && rotated.sent == 1,
+                "re-selecting the same ID cannot reuse the previous run's preview");
+        chosen.set(selected);
 
         var expiring = new Scenario(hash);
         expiring.beforeDispatch = () -> clock.set(120_100L);
@@ -183,7 +192,7 @@ public final class DraftOnlyAndroidSmsEntryChecks {
 
         var switched = new Scenario(hash);
         clock.set(100L);
-        switched.beforeDispatch = () -> chosen.set("0123".repeat(8));
+        switched.beforeDispatch = () -> chosen.set(new DraftOnlyArchiveSelection.Snapshot("0123".repeat(8), "f".repeat(32)));
         check(refused(switched.entry.frame(message, list, chosen::get, clock::get)) && switched.sent == 0,
                 "changed owner selection during binding never reaches receiver");
     }
