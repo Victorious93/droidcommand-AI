@@ -106,11 +106,21 @@ interface ApprovalStore {
 class ApprovalQueue(private val clock: () -> Long, private val store: ApprovalStore? = null) {
     private val items = LinkedHashMap<String, ApprovalItem>().also { m -> store?.load()?.forEach { m[it.id] = it } }
 
+    /**
+     * Forgets items that expired more than [RETAIN_MS] ago, whatever their state, so the stored file (which holds
+     * request summaries) does not grow for ever. A forgotten item authorises nothing: asking again needs a new
+     * owner decision, and what already ran is remembered by the receipts, not here.
+     */
+    private fun prune() {
+        if (items.values.removeAll { clock() - it.expiresAtMs > RETAIN_MS }) persist()
+    }
+
     private fun persist() {
         store?.save(items.values)
     }
 
     @Synchronized fun submit(caller: String, requestId: String, payloadHash: String, capability: String, summary: String, botId: String?, expiresAtMs: Long): ApprovalItem {
+        prune()
         forRequest(caller, requestId)?.let { return it }
         val id = ByteArray(8).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         return ApprovalItem(id, caller, requestId, payloadHash, capability, summary.take(300), botId, clock(), expiresAtMs, ApprovalState.PENDING).also {
@@ -150,6 +160,10 @@ class ApprovalQueue(private val clock: () -> Long, private val store: ApprovalSt
             return e
         }
         return i
+    }
+
+    companion object {
+        const val RETAIN_MS = 24 * 60 * 60_000L
     }
 }
 
