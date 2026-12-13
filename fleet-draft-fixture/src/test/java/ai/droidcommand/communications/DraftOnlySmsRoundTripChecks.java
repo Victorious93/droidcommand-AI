@@ -18,15 +18,32 @@ public final class DraftOnlySmsRoundTripChecks {
         final AtomicReference<List<DraftOnlyOwnerConsent.Grant>> grants = new AtomicReference<>(List.of(
                 grant("CREATE_DRAFTS"), grant("READ_MESSAGES")));
         final List<String> frames = new ArrayList<>();
-        final DraftOnlyVictorSmsPeer peer = new DraftOnlyVictorSmsPeer(() ->
-                new DraftOnlyVictorSmsPeer.Pairing("com.victorious.sms", "fixture-sms", CERT), pkg ->
+        final AtomicReference<DraftOnlyVictorSmsPeer.Pairing> pairing = new AtomicReference<>(
+                new DraftOnlyVictorSmsPeer.Pairing("com.victorious.sms", "fixture-sms", CERT));
+        final DraftOnlyVictorSmsPeer peer = new DraftOnlyVictorSmsPeer(pairing::get, pkg ->
                 new DraftOnlyVictorSmsPeer.Installed(123, List.of(CERT)));
         Runnable duringStage = () -> {};
         Runnable duringStatus = () -> {};
+        Runnable onConnect = () -> {};
+        boolean wrongService;
+        boolean skipDispatch;
+        DraftOnlySmsBindGate lastBinding;
         String stagedId = DRAFT;
         boolean noStageReply;
         final DraftOnlySmsRoundTrip session = new DraftOnlySmsRoundTrip(peer, grants::get, () -> 100L,
-                frame -> {
+                binding -> {
+                    lastBinding = binding;
+                    onConnect.run();
+                    var sent = new AtomicReference<DraftOnlySmsRequest.Frame>();
+                    if (!skipDispatch && !binding.dispatch(binding.packageName(),
+                            wrongService ? "com.victorious.sms.WrongService" : binding.serviceClassName(), sent::set))
+                        return null;
+                    var frame = sent.get();
+                    if (frame == null) {
+                        return new DraftOnlySmsRoundTrip.Reply(123, "{\"protocol_major\":1,\"request_id\":\""
+                                + DRAFT + "\",\"node_id\":\"fixture-sms\",\"ok\":true,\"result\":{\"draftId\":\""
+                                + DRAFT + "\",\"state\":\"received\"}}");
+                    }
                     var expected = frame.peer();
                     String request = frame.body();
                     frames.add(request);
@@ -53,7 +70,7 @@ public final class DraftOnlySmsRoundTripChecks {
         checks++;
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws InterruptedException {
         Scenario a = new Scenario();
         check(a.session.status(STATUS, DRAFT) == null && a.frames.isEmpty(), "no read before confirmed stage");
         check(a.session.stage(DRAFT, "bcd0".repeat(8), MARK) == null && a.frames.isEmpty(), "out-of-scope stage");
@@ -85,6 +102,44 @@ public final class DraftOnlySmsRoundTripChecks {
         e.stagedId = "dca-unrelated";
         check(e.session.stage(DRAFT, CONVERSATION, MARK) == null, "mismatched acknowledgement");
         check(e.session.status(STATUS, DRAFT) == null && e.frames.size() == 1, "wrong receipt never unlocks readback");
+        Scenario f = new Scenario();
+        f.onConnect = () -> f.grants.set(List.of());
+        check(f.session.stage(DRAFT, CONVERSATION, MARK) == null && f.frames.isEmpty(),
+                "consent revoked during bind prevents any transport send");
+        f.grants.set(List.of(grant("CREATE_DRAFTS")));
+        check(!f.lastBinding.dispatch("com.victorious.sms", "com.victorious.sms.bridge.BridgeService",
+                ignored -> { throw new AssertionError("closed binding sent"); }), "late callback cannot send");
+        Scenario g = new Scenario();
+        g.onConnect = () -> g.pairing.set(null);
+        check(g.session.stage(DRAFT, CONVERSATION, MARK) == null && g.frames.isEmpty(),
+                "pairing revoked during bind prevents any transport send");
+        Scenario h = new Scenario();
+        h.wrongService = true;
+        check(h.session.stage(DRAFT, CONVERSATION, MARK) == null && h.frames.isEmpty(), "unexpected service refused");
+        check("com.victorious.sms".equals(h.lastBinding.packageName())
+                && "com.victorious.sms.bridge.BridgeService".equals(h.lastBinding.serviceClassName())
+                && "com.victorious.sms.action.BRIDGE".equals(h.lastBinding.action()), "exact receiver component");
+        Scenario i = new Scenario();
+        i.skipDispatch = true;
+        check(i.session.stage(DRAFT, CONVERSATION, MARK) == null && i.frames.isEmpty(),
+                "a reply without a dispatch does not confirm receipt");
+        Scenario j = new Scenario();
+        check(DRAFT.equals(j.session.stage(DRAFT, CONVERSATION, MARK)), "stage before delayed status");
+        j.onConnect = () -> j.grants.set(List.of());
+        check(j.session.status(STATUS, DRAFT) == null && j.frames.size() == 1,
+                "status consent revoked before dispatch");
+        var expected = j.peer.beforeConnect(STATUS);
+        var workerGate = new DraftOnlySmsBindGate(DraftOnlySmsRequest.status(expected, DRAFT), () -> true);
+        var ordinaryCallback = new AtomicReference<Boolean>();
+        var other = new Thread(() -> ordinaryCallback.set(workerGate.dispatch(
+                workerGate.packageName(), workerGate.serviceClassName(), ignored -> {})));
+        other.start();
+        other.join();
+        check(Boolean.FALSE.equals(ordinaryCallback.get()), "callback thread cannot dispatch");
+        check(workerGate.dispatch(workerGate.packageName(), workerGate.serviceClassName(), ignored -> {}),
+                "the calling worker can dispatch exactly once");
+        check(!workerGate.dispatch(workerGate.packageName(), workerGate.serviceClassName(), ignored -> {}),
+                "duplicate connection cannot dispatch again");
         System.out.println(checks + " synthetic no-send round-trip host checks passed");
     }
 }

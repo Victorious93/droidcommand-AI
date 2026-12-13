@@ -12,7 +12,7 @@ final class DraftOnlySmsRoundTrip {
 
     /** A binding must use the selected peer and the OS-stamped UID. Host checks use a fake exchange. */
     interface Exchange {
-        Reply call(DraftOnlySmsRequest.Frame request);
+        Reply call(DraftOnlySmsBindGate binding);
     }
 
     private final DraftOnlyVictorSmsPeer peer;
@@ -41,7 +41,7 @@ final class DraftOnlySmsRoundTrip {
         String draftId = target.reserve(caller, conversation, requestId.substring(4));
         if (draftId == null || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
 
-        Reply reply = exchange(request);
+        Reply reply = exchange(request, DraftOnlyArchiveRoute.STAGE, scope);
         if (reply == null || !DraftOnlySmsReceipt.stage(peer, expected, reply.sendingUid(), draftId, reply.frame())
                 || !consent.permits(DraftOnlyArchiveRoute.STAGE, scope)) return null;
         return target.confirmReceived(caller, draftId, "received") ? draftId : null;
@@ -54,18 +54,24 @@ final class DraftOnlySmsRoundTrip {
         var expected = peer.beforeConnect(requestId);
         var request = DraftOnlySmsRequest.status(expected, draftId);
         if (request == null || !consent.permits(DraftOnlyArchiveRoute.STATUS, scope)) return null;
-        Reply reply = exchange(request);
+        Reply reply = exchange(request, DraftOnlyArchiveRoute.STATUS, scope);
         if (reply == null) return null;
         var status = DraftOnlySmsReceipt.status(peer, expected, reply.sendingUid(), draftId, reply.frame());
         return status != null && consent.permits(DraftOnlyArchiveRoute.STATUS, scope) ? status : null;
     }
 
-    private Reply exchange(DraftOnlySmsRequest.Frame request) {
+    private Reply exchange(DraftOnlySmsRequest.Frame request, DraftOnlyArchiveRoute route,
+                           Map<String, String> scope) {
+        var binding = new DraftOnlySmsBindGate(request,
+                () -> peer.stillPaired(request.peer()) && consent.permits(route, scope));
         try {
-            return exchange.call(request);
+            Reply result = exchange.call(binding);
+            return binding.dispatched() ? result : null;
         } catch (RuntimeException unavailable) {
             // The draft could already have been staged. Never retry the exchange.
             return null;
+        } finally {
+            binding.close();
         }
     }
 }
