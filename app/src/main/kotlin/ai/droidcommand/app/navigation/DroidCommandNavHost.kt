@@ -9,6 +9,7 @@ import ai.droidcommand.app.clipboard.ClipboardScreen
 import ai.droidcommand.app.shortcuts.QuickAction
 import ai.droidcommand.app.shortcuts.QuickActionInbox
 import ai.droidcommand.app.skills.SkillFilesScreen
+import ai.droidcommand.app.supervised.SupervisedScreen
 import ai.droidcommand.app.ui.activity.ActivityScreen
 import ai.droidcommand.app.ui.automation.AutomationScreen
 import ai.droidcommand.app.ui.chat.ChatScreen
@@ -122,6 +123,7 @@ object Routes {
     const val NOTES_STUDIO = "advanced/notes-studio"
     const val BOT_MAKER = "advanced/bot-maker"
     const val CHECKINS = "advanced/check-ins"
+    const val SUPERVISED = "advanced/supervised-phone"
     const val SKILL_FILES = "advanced/skill-files"
     const val STATUS_BACKUP = "advanced/status-backup"
 }
@@ -257,6 +259,7 @@ fun DroidCommandNavHost(
                     onOpenStudio = { navController.navigate(Routes.NOTES_STUDIO) },
                     onOpenBotMaker = { navController.navigate(Routes.BOT_MAKER) },
                     onOpenCheckIns = { navController.navigate(Routes.CHECKINS) },
+                    onOpenSupervised = { navController.navigate(Routes.SUPERVISED) },
                     onOpenSkillFiles = { navController.navigate(Routes.SKILL_FILES) },
                     onOpenStatus = { navController.navigate(Routes.STATUS_BACKUP) },
                     onOpenFleet = { navController.navigate(Routes.FLEET) { launchSingleTop = true } },
@@ -287,6 +290,7 @@ fun DroidCommandNavHost(
                 })
             }
             composable(Routes.CHECKINS) { CheckInScreen() }
+            composable(Routes.SUPERVISED) { SupervisedScreen() }
             composable(Routes.SKILL_FILES) { SkillFilesScreen() }
             composable(Routes.STATUS_BACKUP) { StatusBackupScreen() }
             composable(Routes.HELP) { HelpScreen() }
@@ -401,6 +405,7 @@ private val advancedChildRoutes = setOf(
     Routes.NOTES_STUDIO,
     Routes.BOT_MAKER,
     Routes.CHECKINS,
+    Routes.SUPERVISED,
     Routes.SKILL_FILES,
     Routes.STATUS_BACKUP,
 )

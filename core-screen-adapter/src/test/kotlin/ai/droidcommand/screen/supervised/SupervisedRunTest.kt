@@ -1,0 +1,118 @@
+package ai.droidcommand.screen.supervised
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SupervisedRunTest {
+    private var on = true
+    private var now = 1_000L
+    private fun run(max: Int = 25) = SupervisedRun(enabled = { on }, maxSteps = max, stepTimeoutMs = 1_000L, nowMs = { now })
+
+    private val maps = UiDumpParser.parse(
+        """
+        <hierarchy>
+          <node package="com.example.maps" class="android.widget.FrameLayout" bounds="[0,0][100,100]">
+            <node text="Search" clickable="true" class="android.widget.Button" package="com.example.maps" bounds="[10,10][90,40]"/>
+          </node>
+        </hierarchy>
+        """.trimIndent(),
+    )
+
+    @Test
+    fun `toggle off refuses to start and restore stays off in settings tests`() {
+        on = false
+        val denied = run().start("open maps")
+        assertIs<SupervisedDecision.Denied>(denied)
+        assertTrue(denied.reason.contains("off", ignoreCase = true))
+    }
+
+    @Test
+    fun `a proposed step does not run until the owner approves that exact card`() {
+        val s = run()
+        assertEquals(SupervisedDecision.ReadScreen, s.start("open search"))
+        val asked = s.ingestObservation(maps)
+        assertIs<AfterObservation.AskModel>(asked)
+        val planned = s.ingestModel("""{"action":"tap","element":1,"reason":"search"}""", maps)
+        val pending = (planned as AfterPlan.AwaitingApproval).pending
+        assertIs<SupervisedState.AwaitingApproval>(s.state)
+        assertIs<ApproveDecision.Denied>(s.approve("other-id"))
+        assertIs<SupervisedState.AwaitingApproval>(s.state)
+        val approved = s.approve(pending.id)
+        assertIs<ApproveDecision.Run>(approved)
+        assertIs<SupervisedState.Executing>(s.state)
+    }
+
+    @Test
+    fun `stop ends the run and later approve is refused`() {
+        val s = run()
+        s.start("open search")
+        s.ingestObservation(maps)
+        val pending = (s.ingestModel("""{"action":"tap","element":1,"reason":"search"}""", maps) as AfterPlan.AwaitingApproval).pending
+        s.stop("Owner stopped")
+        assertIs<SupervisedState.Stopped>(s.state)
+        assertIs<ApproveDecision.Denied>(s.approve(pending.id))
+    }
+
+    @Test
+    fun `step limit stops the run after the last allowed execute`() {
+        val s = run(max = 2)
+        s.start("search twice")
+        repeat(2) { i ->
+            assertIs<AfterObservation.AskModel>(s.ingestObservation(maps))
+            val pending = (s.ingestModel("""{"action":"tap","element":1,"reason":"search"}""", maps) as AfterPlan.AwaitingApproval).pending
+            assertIs<ApproveDecision.Run>(s.approve(pending.id))
+            val after = s.executed(true, "tapped")
+            if (i == 0) {
+                assertIs<SupervisedDecision.ReadScreen>(after)
+            } else {
+                val limit = after as SupervisedDecision.LimitReached
+                assertEquals(2, limit.max)
+            }
+        }
+        assertEquals(2, s.stepsTaken)
+        assertIs<AfterObservation.Stopped>(s.ingestObservation(maps))
+    }
+
+    @Test
+    fun `hand-back on a login screen never reaches approval`() {
+        val login = UiDumpParser.parse(
+            """
+            <hierarchy>
+              <node package="com.example.mail" class="android.widget.FrameLayout" bounds="[0,0][100,100]">
+                <node text="Password" password="true" class="android.widget.EditText" package="com.example.mail" bounds="[0,0][80,40]"/>
+              </node>
+            </hierarchy>
+            """.trimIndent(),
+        )
+        val s = run()
+        s.start("read mail")
+        val after = s.ingestObservation(login)
+        assertIs<AfterObservation.HandBack>(after)
+        assertIs<SupervisedState.HandedBack>(s.state)
+        assertNull(s.pending)
+    }
+
+    @Test
+    fun `timed out approval is refused`() {
+        val s = run()
+        s.start("open search")
+        s.ingestObservation(maps)
+        val pending = (s.ingestModel("""{"action":"tap","element":1,"reason":"search"}""", maps) as AfterPlan.AwaitingApproval).pending
+        now = 5_000L
+        val denied = s.approve(pending.id)
+        assertIs<ApproveDecision.Denied>(denied)
+        assertTrue(denied.reason.contains("timed out", ignoreCase = true))
+    }
+
+    @Test
+    fun `unavailable access is a plain failure not a crash`() {
+        val access = UnavailablePhoneScreenAccess()
+        assertEquals(false, access.isAvailable())
+        assertTrue(access.unavailableMessage().contains("Shizuku"))
+        assertIs<CaptureResult.Failed>(access.capture())
+        assertIs<PerformResult.Failed>(access.perform(PhoneAction.Home("x")))
+    }
+}
