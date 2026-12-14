@@ -462,6 +462,7 @@ private fun InferencePolicyPicker(state: ChatUiState, viewModel: ChatViewModel) 
         SectionLabel("Where replies come from")
         InferencePolicy.entries.forEach { policy ->
             val selected = state.inferencePolicy == policy
+            val preview = inferenceChoicePreview(policy)
             Surface(
                 onClick = { viewModel.setInferencePolicy(policy) },
                 enabled = !state.sending,
@@ -478,6 +479,15 @@ private fun InferencePolicyPicker(state: ChatUiState, viewModel: ChatViewModel) 
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(policy.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            preview.destinations + if (preview.requestsCloudConfirmation && !state.cloudFallbackConfirmed) {
+                                " · Cloud requires confirmation"
+                            } else {
+                                ""
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         // Only the chosen policy shows its explanation; five paragraphs at once was the wall of text.
                         if (selected) {
                             Text(policy.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
