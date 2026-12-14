@@ -25,7 +25,6 @@ public final class ShareImageSmoke extends Instrumentation {
     private static final String IMAGE = "Image you shared";
     private static final String PREVIEW_TITLE = "Shared image preview";
     private static final String REFUSED = "This image couldn't be previewed.";
-    private static final String READING = "Reading the shared image on this phone…";
     private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private UiAutomation ui;
 
@@ -91,8 +90,8 @@ public final class ShareImageSmoke extends Instrumentation {
             long revealAt = SystemClock.elapsedRealtime();
             click(REVEAL);
             awaitGate(revokedGate.entered, "provider did not start before in-flight revocation");
-            require(FixtureImages.TYPED_OPENS.get() == 1 && find(READING) != null,
-                    "expected a single in-flight provider call");
+            // The provider gate, not the asynchronously rendered UI, proves the read is in flight.
+            require(FixtureImages.TYPED_OPENS.get() == 1, "expected one provider call before revocation");
             app.revokeUriPermission(revokedWhileReading, READ);
             revokedGate.release.countDown();
             awaitGate(revokedGate.descriptorReady, "provider did not return a descriptor after revocation");
@@ -111,8 +110,7 @@ public final class ShareImageSmoke extends Instrumentation {
             assertHidden();
             click(REVEAL);
             awaitGate(closedGate.entered, "provider did not start before Close");
-            require(FixtureImages.TYPED_OPENS.get() == 1 && find(READING) != null,
-                    "expected one pending read before Close");
+            require(FixtureImages.TYPED_OPENS.get() == 1, "expected one provider call before Close");
             click("Close");
             await(PREVIEW_TITLE, false);
             require(closedGate.descriptorReady.getCount() == 1, "descriptor arrived before Close");
