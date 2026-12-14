@@ -92,13 +92,19 @@ internal object ModelsPresentation {
         }
         val first = String.format(Locale.ROOT, "%.1f ms", sample.firstDeltaMillis)
         val elapsed = String.format(Locale.ROOT, "%.1f ms", sample.elapsedMillis)
-        val rate = String.format(Locale.ROOT, "%.1f/s", sample.outputDeltas * 1_000.0 / sample.elapsedMillis)
+        val tokens = sample.generatedTokens
+        val rate = String.format(Locale.ROOT, "%.1f/s", (tokens ?: sample.outputDeltas) * 1_000.0 / sample.elapsedMillis)
+        val output = if (tokens == null) {
+            "Output: ${sample.outputDeltas} text fragments ($rate)"
+        } else {
+            "Output: $tokens generated tokens ($rate including prompt processing)"
+        }
         val peak = sample.observedPeakRssBytes
         return listOf(
             "Backend used: $backend",
             "First text: $first",
             "Generation: $elapsed",
-            "Output: ${sample.outputDeltas} text fragments ($rate)",
+            output,
         ) + if (peak == null) {
             "Sampled app memory peak: unavailable"
         } else {

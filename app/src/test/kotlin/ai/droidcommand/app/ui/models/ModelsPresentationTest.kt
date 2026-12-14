@@ -121,6 +121,14 @@ class ModelsPresentationTest {
     }
 
     @Test
+    fun `warm benchmark displays true token throughput without relabeling first text`() {
+        val sample = WarmBenchmarkSample(BackendKind.CPU, 10.0, 500.0, 2, generatedTokens = 3)
+        val lines = ModelsPresentation.warmBenchmarkLines("model", "model", sample)
+        assertEquals("First text: 10.0 ms", lines[1])
+        assertEquals("Output: 3 generated tokens (6.0/s including prompt processing)", lines[3])
+    }
+
+    @Test
     fun `warm benchmark results do not carry over to another model`() {
         val sample = WarmBenchmarkSample(BackendKind.CPU, 5.0, 100.0, 8)
         assertEquals(
