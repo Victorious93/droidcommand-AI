@@ -25,7 +25,7 @@ internal object SharedTextReceiveLease {
     private fun live(now: Long, deadline: Long, duration: Long): Boolean =
         now >= 0 && deadline > now && deadline - now <= duration
 
-    private fun eligible(text: String): Boolean = text.length in 1..MAX_TEXT_CHARS && text.isNotBlank() && '\u0000' !in text
+    fun eligibleText(text: String): Boolean = text.length in 1..MAX_TEXT_CHARS && text.isNotBlank() && '\u0000' !in text
 
     class Request(val previewNonce: String, val expiresAt: Long)
 
@@ -46,7 +46,7 @@ internal object SharedTextReceiveLease {
 
         fun offer(grant: Grant, text: String): Offer? {
             val now = clock()
-            if (closed || !live(now, expiresAt, PREVIEW_MILLIS) || !eligible(text)) return null
+            if (closed || !live(now, expiresAt, PREVIEW_MILLIS) || !eligibleText(text)) return null
             if (grant.previewNonce != previewNonce || !noncePattern.matches(grant.challenge)) return null
             if (grant.expiresAt > expiresAt || !live(now, grant.expiresAt, PREVIEW_MILLIS)) return null
             closed = true
@@ -65,11 +65,10 @@ internal object SharedTextReceiveLease {
         private var receipt: Receipt? = null
         private var receiptDeadline: Long? = null
 
-        fun arm(foreground: Boolean): Boolean {
-            if (!foreground) return false
+        fun arm(foreground: Boolean): Long? {
+            if (!foreground) return null
             clear()
-            deadline = clock() + RECEIVE_MILLIS
-            return true
+            return (clock() + RECEIVE_MILLIS).also { deadline = it }
         }
 
         fun challenge(request: Request): Grant? {
@@ -94,7 +93,7 @@ internal object SharedTextReceiveLease {
             }
             if (
                 offer.grant.previewNonce != expected.previewNonce || offer.grant.challenge != expected.challenge ||
-                offer.grant.expiresAt != expected.expiresAt || !eligible(offer.text)
+                offer.grant.expiresAt != expected.expiresAt || !eligibleText(offer.text)
             ) {
                 return false
             }
