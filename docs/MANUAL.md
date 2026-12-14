@@ -49,7 +49,7 @@ The bar at the bottom has five tabs.
 | **AI Chat** | Where you ask questions and run helper bots. |
 | **Models** | Pick a `.gguf` from storage or download one from the free catalog, to run on this phone. (A model on your PC is set under Settings → PC-hosted models.) |
 | **Settings** | Cloud keys, voice, look, and Remote Control switches. |
-| **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, the Activity log, extra tools, MCP servers, and the built-in feature switches (Brain, helper bots, skill files, answer cards). |
+| **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, the Activity log, extra tools, MCP servers, and the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards). |
 
 ![Fleet tab](images/manual/fleet.png)
 *Fleet: status, Refresh, "Connect a computer or another phone", and My PC. Empty until you pair something.*
@@ -91,7 +91,7 @@ Pair confirmation opens; installing never makes an app trusted. **Auto-update** 
   answers are grounded in the attached text when retrieval is on. PDF text only, no scanned pages.
 - **Memory.** "Remember this chat" saves facts into Advanced → Memory. Brain notes are plain Markdown files you can
   also open in other apps.
-- **Skills and templates.** A skill adds system text to every message; a template fills the input box.
+- **Skills and templates.** Chat library "skills" are saved prompt text. **Skill files** (Advanced → Skill files) are `SKILL.md` instruction folders — a different thing. With **Skill file import** on (Advanced → Built-in features, off by default), you can pick a `SKILL.md` or a zip of one from this phone, preview it, and tap **Add skill**. Nothing from an imported file is executed, and listed tools still need your approval.
 - **Running a helper bot.** Tap **Run** on a bot in the Bot maker; Chat switches to that bot until you stop it.
 
 ## 4. Models and keys

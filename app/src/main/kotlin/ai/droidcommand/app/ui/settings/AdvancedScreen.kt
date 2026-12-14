@@ -351,6 +351,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.BRAIN to "Brain notes",
         AssistantCapability.BOT_MAKER to "Helper bots",
         AssistantCapability.SKILL_SCRIPTS to "Skill files",
+        AssistantCapability.SKILL_FILE_IMPORT to "Skill file import",
         AssistantCapability.GENERATED_UI to "Answer cards",
         AssistantCapability.SCHEDULED_CHECKINS to "Scheduled check-ins",
     )
@@ -388,6 +389,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.BRAIN -> viewModel.setBrainEnabled(on)
                                 AssistantCapability.BOT_MAKER -> viewModel.setBotMakerEnabled(on)
                                 AssistantCapability.SKILL_SCRIPTS -> viewModel.setSkillScriptsEnabled(on)
+                                AssistantCapability.SKILL_FILE_IMPORT -> viewModel.setSkillFileImportEnabled(on)
                                 AssistantCapability.GENERATED_UI -> viewModel.setGeneratedUiEnabled(on)
                                 AssistantCapability.SCHEDULED_CHECKINS -> viewModel.setScheduledCheckInsEnabled(on)
                                 else -> Unit
