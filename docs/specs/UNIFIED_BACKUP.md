@@ -195,9 +195,10 @@ Order:
    `scheduledCheckInsEnabled`) are **not** in this bundle. If they are
    added later, import must use
    `FileAssistantCapabilitySettingsStore.decodeForRestore`, which
-   forces `generatedUiEnabled=false` and `scheduledCheckInsEnabled=false`
-   so a restore cannot silently turn answer cards or scheduled check-ins
-   on.
+   forces `generatedUiEnabled=false`, `scheduledCheckInsEnabled=false`,
+   `skillFileImportEnabled=false`, and `fasterEngineEnabled=false`
+   so a restore cannot silently turn answer cards, scheduled check-ins,
+   skill file import, or the faster engine on.
 8. On-device confirm is still required when `requiresConfirm=true`
    (always for `config.import` except dry-run).
 

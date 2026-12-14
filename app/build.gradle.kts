@@ -131,6 +131,7 @@ dependencies {
     implementation(project(":core-conversations"))
     implementation(project(":core-rag-android"))
     implementation(project(":core-llm-local-android"))
+    implementation(project(":core-llm-litert-android"))
     implementation(project(":core-knowledge-android"))
     implementation(project(":core-llm"))
     implementation(project(":core-remote"))
