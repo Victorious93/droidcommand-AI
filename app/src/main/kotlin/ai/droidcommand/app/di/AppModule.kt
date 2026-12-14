@@ -80,6 +80,11 @@ import ai.droidcommand.llm.routing.FileInferenceSettingsStore
 import ai.droidcommand.llm.routing.InferenceSettingsStore
 import ai.droidcommand.llm.routing.PolicyInference
 import ai.droidcommand.llm.routing.RouteResolver
+import ai.droidcommand.localapi.FileLocalShareSettingsStore
+import ai.droidcommand.localapi.JsonFileLocalShareReceiptStore
+import ai.droidcommand.localapi.LocalShareSettingsStore
+import ai.droidcommand.localapi.LocalShareTokenStore
+import ai.droidcommand.localapi.VaultLocalShareTokenStore
 import ai.droidcommand.metasploit.LinuxBackendMetasploitExecutor
 import ai.droidcommand.metasploit.MetasploitExecutor
 import ai.droidcommand.metasploit.MetasploitTool
@@ -403,6 +408,21 @@ object AppModule {
     @Singleton
     fun provideAssistantStore(@ApplicationContext context: Context): AssistantStore =
         JsonFileAssistantStore(context.filesDir.toPath().resolve("custom-assistants").resolve("assistants.json"))
+
+    @Provides
+    @Singleton
+    fun provideLocalShareSettingsStore(@ApplicationContext context: Context): LocalShareSettingsStore =
+        FileLocalShareSettingsStore(context.filesDir.toPath().resolve("local-share.settings"))
+
+    @Provides
+    @Singleton
+    fun provideLocalShareTokenStore(vault: EncryptedSecretsVault): LocalShareTokenStore =
+        VaultLocalShareTokenStore(vault)
+
+    @Provides
+    @Singleton
+    fun provideLocalShareReceiptStore(@ApplicationContext context: Context): JsonFileLocalShareReceiptStore =
+        JsonFileLocalShareReceiptStore(context.filesDir.toPath().resolve("local-share-receipts.jsonl"))
 
     /**
      * The owner's inference policy ("this device only", "my PC only", ...). A missing file is an install from before

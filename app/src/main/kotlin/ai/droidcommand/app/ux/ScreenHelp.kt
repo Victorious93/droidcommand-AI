@@ -56,10 +56,11 @@ object ScreenHelpCatalog {
         body = "One-step commands, plans, memory, Brain notes, extra tools, the activity log, your own n8n server, " +
             "remote-control toggles, built-in Shizuku, and later Kai capabilities live here. " +
             "Those capabilities stay off until you turn them on (Brain, helper bots, skill files, " +
-            "answer cards, scheduled check-ins, supervised phone control, quick offline commands, " +
-            "Faster engine, and the Model shelf). " +
+            "answer cards, scheduled check-ins, supervised phone control, record and replay, " +
+            "quick offline commands, Faster engine, the Model shelf, and custom assistants). " +
             "Remote control stays off until you turn it on and confirm. " +
             "Shizuku Start on boot stays off until you turn that on. " +
+            "Sharing the on-phone model with other apps on this phone stays off until you turn that on and confirm. " +
             "You do not need this tab to chat or to pair an app.",
     )
 
