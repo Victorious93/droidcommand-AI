@@ -83,6 +83,11 @@ bounded 180s bash -c 'until [[ "$(timeout 15s adb shell getprop sys.boot_complet
 bounded 600s adb install -r -t -d --no-incremental "$APP_APK"
 bounded 300s adb install -r -t -d --no-incremental "$TEST_APK"
 
+# CI-only independent sender; before app instrumentation starts the normal process.
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  bash scripts/ci/image-share-fixture/run.sh "$OUT/image-share-cross-uid.log"
+fi
+
 # ---- 1. mandatory instrumented tests ------------------------------------------------------------------------------
 req_args=()
 for t in "${REQUIRED[@]}"; do req_args+=(--require "$t"); done
