@@ -54,6 +54,7 @@ class AssistantCapabilitySettingsTest {
         assertFalse(loaded.mailboxAccessEnabled)
         assertFalse(loaded.smsAccessEnabled)
         assertFalse(loaded.cloudTransferEnabled)
+        assertFalse(loaded.quickOfflineCommandsEnabled)
         assertEquals(
             listOf(AssistantCapability.MCP_CLIENT, AssistantCapability.LINUX_ENVIRONMENT),
             loaded.enabledCapabilities(),

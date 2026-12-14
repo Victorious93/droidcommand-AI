@@ -1,6 +1,9 @@
 package ai.droidcommand.app.ui.chat
 
 import ai.droidcommand.app.localmodels.OpenGgufDocument
+import ai.droidcommand.app.quickcommands.QuickCommandBar
+import ai.droidcommand.app.quickcommands.QuickCommandInbox
+import ai.droidcommand.app.quickcommands.QuickCommandViewModel
 import ai.droidcommand.app.ui.components.DroidSwitchRow
 import ai.droidcommand.app.ui.components.ScreenTitleWithHelp
 import ai.droidcommand.app.ui.components.SectionLabel
@@ -113,9 +116,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 @Composable
 fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> Unit = {}, onOpenPcHosts: () -> Unit = {}) {
     val state by viewModel.state.collectAsState()
+    val quickCommands: QuickCommandViewModel = hiltViewModel()
     LaunchedEffect(Unit) {
         viewModel.pickUpBot()
         viewModel.refreshGeneratedUi()
+        quickCommands.refresh()
+    }
+    val focusQuick by QuickCommandInbox.state.collectAsState()
+    LaunchedEffect(focusQuick) {
+        if (QuickCommandInbox.consume()) quickCommands.focusFromTile()
     }
     DisposableEffect(Unit) {
         viewModel.startWakeWordIfEnabled()
@@ -297,6 +306,8 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
                 dismissButton = { DroidTextButton(onClick = viewModel::dismissMeteredEmbedderDownload) { Text("Not now") } },
             )
         }
+
+        QuickCommandBar(quickCommands)
 
         InputBar(
             visibleToggles = state.toolbar,

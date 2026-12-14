@@ -143,6 +143,7 @@ here unless the audit says what was actually run.
 | 🤖 **Bots & skills** | Helper-bot maker, skills, templates, MCP client, n8n bridge. A `SKILL.md` (or a zip with plain-text notes) can be imported from phone storage after a preview and an explicit tap; the switch is **off by default**, scripts are never run, and listed tools never grant permissions |
 | 🕒 **Check-ins** | `core-checkins`: notify-only scheduled check-ins. Each runs a short prompt on a timer, saves a history note and may show a notification. **Off by default**; the model is offered no tools, cannot approve anything and cannot start another run |
 | 🃏 **Answer cards** | `core-generated-ui`: tappable answer cards in Chat |
+| ⚡ **Quick offline commands** | `core-quick-commands`: short phrases (flashlight, battery, volume, camera, alarm, Do Not Disturb) after a confirm tap. **Off by default**; never uses the internet. See [`docs/QUICK_OFFLINE_COMMANDS.md`](docs/QUICK_OFFLINE_COMMANDS.md) |
 | 📚 **Knowledge** | Conversations (Room), RAG, knowledge graph, on-device Markdown notes vault (`core-notes`), web search |
 | 🎙️ **Voice** | STT/TTS logic and on-device neural voice wrappers (never run on a device) |
 | 💬 **Communications** | `core-communications`: owner-grant based `communications.*` capabilities for VictorBots/VictorSMS — JVM-tested; Android transport built but never run ([`docs/COMPANION_COMMS.md`](docs/COMPANION_COMMS.md)) |
@@ -291,7 +292,7 @@ signing/             Committed DEBUG keystore only
 docs/                Architecture, audit, security, fleet, manual, integration plans
 ```
 
-`settings.gradle.kts` is the source of truth: **57** modules are always included. Android modules join with
+`settings.gradle.kts` is the source of truth: **58** modules are always included. Android modules join with
 `-PincludeAndroid=true`: `:app`, `:core-conversations`, `:core-companion`, `:core-rag-android`,
 `:core-templates-android`, `:core-knowledge-android`, `:core-llm-local-android`, `:core-voice-android`,
 `:core-voice-neural-android`. Re-check the file before trusting these counts as they age.
@@ -309,6 +310,7 @@ docs/                Architecture, audit, security, fleet, manual, integration p
 | [`docs/ON_DEVICE_GGUF_CHECKLIST.md`](docs/ON_DEVICE_GGUF_CHECKLIST.md) · [`docs/FIRST_DEVICE_RUN.md`](docs/FIRST_DEVICE_RUN.md) | Device checklists |
 | [`docs/SIGNING.md`](docs/SIGNING.md) | Debug vs release signing |
 | [`docs/KAI_INTEGRATION.md`](docs/KAI_INTEGRATION.md) · [`docs/KAI_INTEGRATION_PLAN.md`](docs/KAI_INTEGRATION_PLAN.md) | Kai capability map and phased plan (Phase 2 needs owner approval) |
+| [`docs/QUICK_OFFLINE_COMMANDS.md`](docs/QUICK_OFFLINE_COMMANDS.md) | Short on-phone commands (flashlight, volume, alarm) after a confirm tap |
 
 ## 🏷️ Status conventions
 
