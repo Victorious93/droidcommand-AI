@@ -6,7 +6,7 @@ import ai.droidcommand.config.AssistantCapabilitySettings
 /**
  * Owner-facing labels for the Kai-integration gates.
  * The gates themselves stay default OFF. Brain, Bot Maker, Skill files, Skill file import,
- * Answer cards, Scheduled check-ins, and Supervised phone control can be turned on.
+ * Answer cards, Scheduled check-ins, Supervised phone control, and Record and replay can be turned on.
  */
 data class KaiCapabilityRow(
     val capability: AssistantCapability,
@@ -34,6 +34,8 @@ object KaiCapabilityCopy {
                         "The AI runs a short prompt on a schedule and shows the result as a notification and a note. It cannot send messages, run tools, or change anything. Off until you turn it on."
                     AssistantCapability.SUPERVISED_PHONE_CONTROL ->
                         "The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. Off until you turn it on."
+                    AssistantCapability.RECORD_AND_REPLAY ->
+                        "After a supervised run, save the steps and play them back later with no AI. You still approve each step. Off until you turn it on."
                     else -> "Off until a later phase turns this on."
                 },
                 enabled = settings.isEnabled(capability),
@@ -50,6 +52,7 @@ object KaiCapabilityCopy {
         AssistantCapability.GENERATED_UI -> "Answer cards"
         AssistantCapability.SCHEDULED_CHECKINS -> "Scheduled check-ins"
         AssistantCapability.SUPERVISED_PHONE_CONTROL -> "Supervised phone control"
+        AssistantCapability.RECORD_AND_REPLAY -> "Record and replay"
         AssistantCapability.SKILL_SCRIPTS -> "Skill scripts"
         AssistantCapability.SKILL_FILE_IMPORT -> "Skill file import"
         AssistantCapability.KAI_BUILD -> "Kai Build"

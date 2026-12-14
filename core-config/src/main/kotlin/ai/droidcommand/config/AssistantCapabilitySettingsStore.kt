@@ -70,6 +70,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.SKILL_SCRIPTS.wireName}=${settings.skillScriptsEnabled}")
             appendLine("${AssistantCapability.SKILL_FILE_IMPORT.wireName}=${settings.skillFileImportEnabled}")
             appendLine("${AssistantCapability.SUPERVISED_PHONE_CONTROL.wireName}=${settings.supervisedPhoneControlEnabled}")
+            appendLine("${AssistantCapability.RECORD_AND_REPLAY.wireName}=${settings.recordAndReplayEnabled}")
             appendLine("${AssistantCapability.KAI_BUILD.wireName}=${settings.kaiBuildEnabled}")
             appendLine("${AssistantCapability.BRAIN.wireName}=${settings.brainEnabled}")
             appendLine("${AssistantCapability.BOT_MAKER.wireName}=${settings.botMakerEnabled}")
@@ -103,6 +104,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 skillScriptsEnabled = flag(AssistantCapability.SKILL_SCRIPTS.wireName),
                 skillFileImportEnabled = flag(AssistantCapability.SKILL_FILE_IMPORT.wireName),
                 supervisedPhoneControlEnabled = flag(AssistantCapability.SUPERVISED_PHONE_CONTROL.wireName),
+                recordAndReplayEnabled = flag(AssistantCapability.RECORD_AND_REPLAY.wireName),
                 kaiBuildEnabled = flag(AssistantCapability.KAI_BUILD.wireName),
                 brainEnabled = flag(AssistantCapability.BRAIN.wireName),
                 botMakerEnabled = flag(AssistantCapability.BOT_MAKER.wireName),
@@ -111,8 +113,9 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
 
         /**
          * Backup/restore decode. Always leaves answer cards, scheduled check-ins,
-         * skill file import, and supervised phone control off: restoring a file must
-         * not silently turn those switches on. The owner still has to flip them in Settings.
+         * skill file import, supervised phone control, and record-and-replay off:
+         * restoring a file must not silently turn those switches on. The owner still
+         * has to flip them in Settings.
          */
         fun decodeForRestore(text: String): AssistantCapabilitySettings =
             decode(text).copy(
@@ -120,6 +123,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 scheduledCheckInsEnabled = false,
                 skillFileImportEnabled = false,
                 supervisedPhoneControlEnabled = false,
+                recordAndReplayEnabled = false,
             )
     }
 }

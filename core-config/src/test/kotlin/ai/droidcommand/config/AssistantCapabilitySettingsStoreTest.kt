@@ -141,6 +141,27 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `record and replay defaults off and restoring a settings backup cannot silently turn it on`() {
+        val defaults = AssistantCapabilitySettings()
+        assertFalse(defaults.recordAndReplayEnabled)
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(recordAndReplayEnabled = true, supervisedPhoneControlEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.recordAndReplayEnabled)
+        assertTrue(live.supervisedPhoneControlEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.recordAndReplayEnabled)
+        assertFalse(restored.supervisedPhoneControlEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("allowUiActions"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
     fun `brain stays off unless the owner enables it and that does not enable other gates`() {
         val file = Files.createTempDirectory("kai-settings").resolve("assistant.settings")
         val store = FileAssistantCapabilitySettingsStore(file)

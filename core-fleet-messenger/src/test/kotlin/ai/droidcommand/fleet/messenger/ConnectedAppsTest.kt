@@ -55,6 +55,7 @@ class ConnectedAppsTest {
         assertFalse("scheduledCheckInsEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
         assertFalse("skillFileImportEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
         assertFalse("supervisedPhoneControlEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
+        assertFalse("recordAndReplayEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
     }
 
     @Test
