@@ -22,6 +22,35 @@ class WarmBenchmarkTest {
         assertEquals(WarmBenchmarkSample(BackendKind.VULKAN, 2.0, 8.0, 2), sample)
     }
 
+    @Test fun reportsHighestSampledRssAndNeverReadsLifetimePeakAsRss() {
+        val ticks = listOf(0L, 1L, 1L, 50L, 105L, 125L).iterator()
+        val readings = listOf(100L, 500L, 200L).iterator()
+        val probe = object : ProcessMemoryProbe {
+            override fun read() = ProcessMemorySample(Long.MAX_VALUE, readings.next())
+            override fun resetPeak() = error("benchmark must not reset process-wide counters")
+        }
+        val sample = measureWarmBenchmark(Fake(listOf("one", "two", "three")), { false }, probe) {
+            ticks.next() * 1_000_000
+        }
+        assertEquals(WarmBenchmarkSample(BackendKind.VULKAN, 1.0, 125.0, 3, 500L), sample)
+        assertEquals(false, readings.hasNext())
+    }
+
+    @Test fun leavesRssUnknownWhenReadingsFailButKeepsTiming() {
+        val ticks = listOf(0L, 1L, 1L, 2L).iterator()
+        var count = 0
+        val probe = object : ProcessMemoryProbe {
+            override fun read(): ProcessMemorySample? {
+                if (count++ == 0) throw java.io.IOException("unavailable")
+                return ProcessMemorySample(900L, null)
+            }
+        }
+        val sample = measureWarmBenchmark(Fake(listOf("one")), { false }, probe) {
+            ticks.next() * 1_000_000
+        }
+        assertEquals(WarmBenchmarkSample(BackendKind.VULKAN, 1.0, 2.0, 1), sample)
+    }
+
     @Test fun returnsNoResultForEmptyOrCancelledRuns() {
         assertNull(measureWarmBenchmark(Fake(listOf("")), { false }) { 1L })
         assertNull(measureWarmBenchmark(Fake(listOf("unreachable")), { true }) { error("cancel before clock") })
