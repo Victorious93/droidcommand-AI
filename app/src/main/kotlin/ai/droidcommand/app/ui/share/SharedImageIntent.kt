@@ -3,15 +3,12 @@ package ai.droidcommand.app.ui.share
 import android.content.Intent
 import android.net.Uri
 
-/** Recognizes one narrow temporary permission offer. Never queries a provider. */
-internal class SharedImageOffer(val uri: Uri, val mime: String)
-
 @Suppress("DEPRECATION")
 internal fun readSharedImageOffer(intent: Intent): SharedImageOffer? {
     val mime = intent.type ?: return null
     if (intent.action != Intent.ACTION_SEND || !SharedImagePolicy.allowsMime(mime)) return null
-    val forbiddenGrants = Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-        Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+    val forbiddenGrants =
+        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
     if (intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0 || intent.flags and forbiddenGrants != 0) {
         return null
     }

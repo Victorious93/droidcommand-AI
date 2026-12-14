@@ -52,13 +52,19 @@ class SharedTextPreviewActivity : ComponentActivity() {
                             if (isImageOffer.value) "Shared image preview" else "Shared text preview",
                             style = MaterialTheme.typography.headlineSmall,
                         )
-                        Text("Reveal only text you meant to share. Nothing is saved or sent to a model.")
+                        Text(
+                            if (isImageOffer.value) {
+                                "Reveal only the image you meant to share. Nothing is saved or sent to a model."
+                            } else {
+                                "Reveal only text you meant to share. Nothing is saved or sent to a model."
+                            },
+                        )
                         Button(onClick = {
                             clearOffer()
                             finish()
                         }) { Text("Close") }
                         if (isImageOffer.value) {
-                            ImagePreview()
+                            imagePreview()
                             return@Column
                         }
                         val current = review.value
@@ -81,7 +87,7 @@ class SharedTextPreviewActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ImagePreview() {
+    private fun imagePreview() {
         val offer = imageOffer.value
         val bitmap = image.value
         val status = imageStatus.value
@@ -106,11 +112,12 @@ class SharedTextPreviewActivity : ComponentActivity() {
         if (imageOffer.value !== offer || imageJob != null || !hasWindowFocus()) return
         imageOffer.value = null
         imageStatus.value = "Reading the shared image on this phone…"
-        imageJob = SharedImageLoader.start(this, offer) { result ->
-            imageJob = null
-            image.value = result
-            imageStatus.value = if (result == null) "This image couldn't be previewed." else null
-        }
+        imageJob =
+            SharedImageLoader.start(this, offer) { result ->
+                imageJob = null
+                image.value = result
+                imageStatus.value = if (result == null) "This image couldn't be previewed." else null
+            }
         if (imageJob == null) imageStatus.value = "The image reader is busy. Close and share it again."
     }
 
