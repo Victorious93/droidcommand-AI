@@ -85,6 +85,25 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn skill file import on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(skillFileImportEnabled = true, brainEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.skillFileImportEnabled)
+        assertTrue(live.brainEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.skillFileImportEnabled)
+        assertTrue(restored.brainEnabled)
+        assertFalse(restored.generatedUiEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
     fun `restoring a settings backup cannot silently turn scheduled check-ins on`() {
         val encoded = FileAssistantCapabilitySettingsStore.encode(
             AssistantCapabilitySettings(scheduledCheckInsEnabled = true, generatedUiEnabled = true),

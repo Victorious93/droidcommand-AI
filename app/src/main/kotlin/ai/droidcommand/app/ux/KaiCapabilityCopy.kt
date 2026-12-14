@@ -5,8 +5,8 @@ import ai.droidcommand.config.AssistantCapabilitySettings
 
 /**
  * Owner-facing labels for the Kai-integration gates.
- * The gates themselves stay default OFF. Brain, Bot Maker, Skill scripts, Answer cards,
- * and Scheduled check-ins can be turned on.
+ * The gates themselves stay default OFF. Brain, Bot Maker, Skill files, Skill file import,
+ * Answer cards, and Scheduled check-ins can be turned on.
  */
 data class KaiCapabilityRow(
     val capability: AssistantCapability,
@@ -26,6 +26,8 @@ object KaiCapabilityCopy {
                     AssistantCapability.BOT_MAKER -> "Make small helper bots for one job. Off until you turn it on."
                     AssistantCapability.MCP_CLIENT -> "Tools from your own MCP server. Turn on under Extra AI tools (MCP) below."
                     AssistantCapability.SKILL_SCRIPTS -> "Instruction files (SKILL.md) the AI can follow. Off until you turn it on."
+                    AssistantCapability.SKILL_FILE_IMPORT ->
+                        "Pick a SKILL.md or a zip of one from this phone. Nothing is added until you tap Add skill. Off until you turn it on."
                     AssistantCapability.GENERATED_UI ->
                         "Tappable choices, yes/no, or a tiny form in Chat. A tap only sends your reply as a chat message. Off until you turn it on."
                     AssistantCapability.SCHEDULED_CHECKINS ->
@@ -46,6 +48,7 @@ object KaiCapabilityCopy {
         AssistantCapability.GENERATED_UI -> "Answer cards"
         AssistantCapability.SCHEDULED_CHECKINS -> "Scheduled check-ins"
         AssistantCapability.SKILL_SCRIPTS -> "Skill scripts"
+        AssistantCapability.SKILL_FILE_IMPORT -> "Skill file import"
         AssistantCapability.KAI_BUILD -> "Kai Build"
         AssistantCapability.BRAIN -> "Brain notes"
         AssistantCapability.BOT_MAKER -> "Bot Maker"

@@ -82,6 +82,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setSkillFileImportEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(skillFileImportEnabled = enabled))
+        refreshCapabilities()
+    }
+
     fun setGeneratedUiEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(generatedUiEnabled = enabled))
         refreshCapabilities()
