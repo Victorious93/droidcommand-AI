@@ -3,10 +3,10 @@ package ai.droidcommand.app.navigation
 import ai.droidcommand.app.assistant.JarvisDestination
 import ai.droidcommand.app.assistant.JarvisNavInbox
 import ai.droidcommand.app.bots.BotMakerScreen
-import ai.droidcommand.app.customassistants.AssistantsScreen
 import ai.droidcommand.app.checkins.CheckInNavInbox
 import ai.droidcommand.app.checkins.CheckInScreen
 import ai.droidcommand.app.clipboard.ClipboardScreen
+import ai.droidcommand.app.customassistants.AssistantsScreen
 import ai.droidcommand.app.shortcuts.QuickAction
 import ai.droidcommand.app.shortcuts.QuickActionInbox
 import ai.droidcommand.app.skills.SkillFilesScreen
