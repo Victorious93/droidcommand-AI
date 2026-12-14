@@ -188,3 +188,15 @@ assembles an unsigned APK and inspects its packaged manifest, archive and DEX
 class inventory. It uploads the package digest and evidence, not the APK.
 A successful run is not a signed candidate or evidence for a device test.
 It does not run the regular app build or use a signing key.
+
+The evidence also records SHA-256 for every allowed ZIP entry, keyed by exact
+entry name. [APK v2/v3 signing](https://source.android.com/docs/security/features/apksigning/v2)
+adds a block outside the listed entries. For a future locally signed candidate,
+rerun the same package verifier on the signed bytes and compare the complete
+`payload_sha256` map to the independently verified CI evidence from the exact
+reviewed revision. Missing, extra, or changed entries are a refusal; the
+whole-file hashes will differ after signing. Separately verify the signed
+candidate with [Android apksigner](https://developer.android.com/tools/apksigner)
+and an already trusted certificate fingerprint, then check the exact
+artifact pins, target API and peer identity before any authorized device test.
+The payload map does not verify a signature, a key, or an installed handoff.
