@@ -61,6 +61,7 @@ import ai.droidcommand.llm.routing.InferenceSettingsStore
 import ai.droidcommand.llm.routing.RouteResolver
 import ai.droidcommand.notes.NoteDraft
 import ai.droidcommand.rag.AttachResult
+import ai.droidcommand.rag.Chunk
 import ai.droidcommand.rag.DocumentInfo
 import ai.droidcommand.remote.HttpTransport
 import ai.droidcommand.skills.mcp.McpBridgedTool
@@ -107,7 +108,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
-data class ChatLine(val fromUser: Boolean, val text: String)
+data class ChatLine(val fromUser: Boolean, val text: String, val documentPassages: List<Chunk> = emptyList())
 
 data class ChatUiState(
     val provider: CloudProviderSpec = CloudProviderCatalog.all.first(),
@@ -143,6 +144,8 @@ data class ChatUiState(
     val pendingInput: String? = null,
     /** Documents attached for Q&A. Their relevant passages are added to every message while attached. */
     val documents: List<DocumentInfo> = emptyList(),
+    val documentSourceEpoch: Long = 0,
+    val documentRemovalsInProgress: Int = 0,
     /** False while no on-device embedding model is installed: attaching is disabled and says why. */
     val documentsAvailable: Boolean = false,
     val attachingDocument: Boolean = false,
@@ -751,7 +754,10 @@ class ChatViewModel @Inject constructor(
                     is ChatResult.Reply -> result.route?.summary()
                     is ChatResult.Failure -> result.route?.summary()
                 }
-                mutableState.update { it.afterTurn(result, text, null, refreshedChats).copy(routeSummary = routeSummary) }
+                mutableState.update {
+                    if (it.conversationId != current.conversationId) return@update it
+                    it.afterTurn(result, text, null, refreshedChats, current.documentSourceEpoch).copy(routeSummary = routeSummary)
+                }
                 if (result is ChatResult.Reply) {
                     if (handsFreeRound) {
                         voice.speak(result.text)
@@ -909,10 +915,18 @@ class ChatViewModel @Inject constructor(
     }
 
     fun removeDocument(docId: String) {
+        mutableState.update { it.beginDocumentRemoval() }
         viewModelScope.launch(Dispatchers.IO) {
             val failure = runCatching { documentRuntime.attacher.remove(docId) }.exceptionOrNull()
             val docs = runCatching { documentRuntime.attacher.list() }.getOrDefault(mutableState.value.documents)
-            mutableState.update { it.copy(documents = docs, documentStatus = failure?.let { f -> "Could not remove it: ${f.message}" }) }
+            mutableState.update {
+                it.copy(
+                    documents = docs,
+                    documentRemovalsInProgress = it.documentRemovalsInProgress - 1,
+                    documentSourceEpoch = it.documentSourceEpoch + 1,
+                    documentStatus = failure?.let { f -> "Could not remove it: ${f.message}" },
+                )
+            }
         }
     }
 
@@ -1034,6 +1048,7 @@ class ChatViewModel @Inject constructor(
                 streaming = "",
                 error = null,
                 conversationId = id,
+                documentSourceEpoch = it.documentSourceEpoch + 1,
                 savedChats = runCatching { savedChats(store) }.getOrDefault(it.savedChats),
             )
         }

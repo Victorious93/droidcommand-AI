@@ -5,8 +5,9 @@ import ai.droidcommand.coding.CodingPhase
 import ai.droidcommand.coding.CodingSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class CodingPresentationTest {
     private fun session(phase: CodingPhase, edit: String = "", report: String = "") =
@@ -15,9 +16,9 @@ class CodingPresentationTest {
     private fun marks(s: CodingSession) = CodingPresentation.steps(s).map { it.mark }
 
     @Test
-    fun `there are always three steps in plan, edit, report order`() {
+    fun `there are always three steps in plan, review, result order`() {
         for (phase in CodingPhase.entries) {
-            assertEquals(listOf("Plan", "Edit", "Report"), CodingPresentation.steps(session(phase)).map { it.label })
+            assertEquals(listOf("Plan", "Review", "Result"), CodingPresentation.steps(session(phase)).map { it.label })
         }
     }
 
@@ -36,7 +37,7 @@ class CodingPresentationTest {
 
     @Test
     fun `only a finished session is shown as done, and only a cancelled one as a warning`() {
-        assertEquals("Done" to PillTone.Success, CodingPresentation.phaseLabel(CodingPhase.REPORT))
+        assertEquals("Preview complete" to PillTone.Success, CodingPresentation.phaseLabel(CodingPhase.REPORT))
         assertEquals("Cancelled" to PillTone.Warning, CodingPresentation.phaseLabel(CodingPhase.CANCELLED))
         assertEquals(PillTone.Neutral, CodingPresentation.phaseLabel(CodingPhase.PLAN).second)
         assertEquals(PillTone.Neutral, CodingPresentation.phaseLabel(CodingPhase.EDIT).second)
@@ -44,30 +45,52 @@ class CodingPresentationTest {
 
     @Test
     fun `the continue button exists only while there is a next step`() {
-        assertEquals("Continue to edit", CodingPresentation.continueLabel(CodingPhase.PLAN))
-        assertEquals("Continue to report", CodingPresentation.continueLabel(CodingPhase.EDIT))
+        assertEquals("Continue to review", CodingPresentation.continueLabel(CodingPhase.PLAN))
+        assertEquals("Continue to result", CodingPresentation.continueLabel(CodingPhase.EDIT))
         assertNull(CodingPresentation.continueLabel(CodingPhase.REPORT))
         assertNull(CodingPresentation.continueLabel(CodingPhase.CANCELLED))
     }
 
     @Test
-    fun `the newest text is the one shown open`() {
-        assertEquals("Plan" to "the plan", CodingPresentation.latestTitleAndBody(session(CodingPhase.PLAN)))
-        assertEquals("Edit" to "e", CodingPresentation.latestTitleAndBody(session(CodingPhase.EDIT, edit = "e")))
-        assertEquals("Report" to "r", CodingPresentation.latestTitleAndBody(session(CodingPhase.REPORT, "e", "r")))
-        assertEquals("Report" to "c", CodingPresentation.latestTitleAndBody(session(CodingPhase.CANCELLED, report = "c")))
+    fun `preflight never presents a repository or paired host as connected`() {
+        val local = CodingPresentation.preflight(paired = false)
+        assertEquals("On-device preview", local.title)
+        assertEquals("No repository opened", local.workspace)
+        assertTrue(local.canStart)
+        val paired = CodingPresentation.preflight(paired = true)
+        assertEquals("Paired host offline", paired.title)
+        assertEquals("No workspace connected", paired.workspace)
+        assertFalse(paired.canStart)
     }
 
     @Test
-    fun `earlier steps are the ones that were not shown open`() {
-        assertEquals(emptyList(), CodingPresentation.earlier(session(CodingPhase.PLAN)))
-        assertEquals(listOf("Plan" to "the plan"), CodingPresentation.earlier(session(CodingPhase.EDIT, edit = "e")))
+    fun `only recorded sections are available and incomplete choices fall back to latest`() {
+        val plan = session(CodingPhase.PLAN)
+        assertEquals(listOf(CodingSection.PLAN), CodingPresentation.sections(plan).map { it.section })
+        assertEquals(CodingSection.PLAN, CodingPresentation.visibleSection(plan, CodingSection.RESULT)?.section)
+        val review = session(CodingPhase.EDIT, edit = "e")
+        assertEquals(listOf(CodingSection.PLAN, CodingSection.REVIEW), CodingPresentation.sections(review).map { it.section })
+        assertEquals(CodingSection.REVIEW, CodingPresentation.visibleSection(review, null)?.section)
+        assertNull(CodingPresentation.visibleSection(plan.copy(plan = ""), null))
+    }
+
+    @Test
+    fun `jumping between completed sections does not change the actual phase`() {
+        val finished = session(CodingPhase.REPORT, edit = "edit preview", report = "result preview")
+        assertEquals("the plan", CodingPresentation.visibleSection(finished, CodingSection.PLAN)?.body)
+        assertEquals("edit preview", CodingPresentation.visibleSection(finished, CodingSection.REVIEW)?.body)
+        assertEquals("result preview", CodingPresentation.visibleSection(finished, null)?.body)
+        assertEquals(CodingPhase.REPORT, finished.phase)
+    }
+
+    @Test
+    fun `cancellation shows its result but does not expose a missing review`() {
+        val cancelled = session(CodingPhase.CANCELLED, report = "Cancelled without edits")
         assertEquals(
-            listOf("Plan" to "the plan", "Edit" to "e"),
-            CodingPresentation.earlier(session(CodingPhase.REPORT, "e", "r")),
+            listOf(CodingSection.PLAN, CodingSection.RESULT),
+            CodingPresentation.sections(cancelled).map { it.section },
         )
-        // Cancelled before any edit: the report is open and the plan is the one earlier step.
-        assertEquals(listOf("Plan" to "the plan"), CodingPresentation.earlier(session(CodingPhase.CANCELLED, report = "c")))
-        assertNotNull(CodingPresentation.earlier(session(CodingPhase.CANCELLED, report = "c")))
+        assertEquals("Cancelled without edits", CodingPresentation.visibleSection(cancelled, null)?.body)
+        assertEquals("Cancelled", CodingPresentation.phaseLabel(cancelled.phase).first)
     }
 }

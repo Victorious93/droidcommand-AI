@@ -236,6 +236,21 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- An explicit, display-only share target. Its process does not start the agent runtime. -->
+        <activity
+            android:name=".ui.share.SharedTextPreviewActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:process=":share_preview"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".widget.StatusWidgetProvider"
             android:exported="true"
