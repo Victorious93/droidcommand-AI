@@ -329,3 +329,18 @@ recording transport actually sent:
   after a failure (in-memory, per conversation and message).
 
 Not changed: `externalControlEnabled`, `allowUiActions`, cert gating, the cleartext rule for PC addresses, MCP gating.
+
+## Explicit shared-text preview
+
+The Android share target accepts only one explicit `ACTION_SEND` of bounded
+`text/plain`. Treat the caller and the offered text as untrusted. The Activity
+never opens a URI or stream, follows a link, forwards an embedded intent,
+writes the offered text, or hands it to a model, tool, or agent. It clears
+the preview when leaving and sets `FLAG_SECURE` for the display.
+
+`:share_preview` is a separate lifecycle process, not a separate Android UID
+or permission sandbox. Application startup there skips the ordinary listeners,
+check-ins, and agent runtime. The manifest inventory pins the exact exported
+Activity, filter, no-history settings, and absence of other components in that
+process. New formats or local inference need their own explicit review step
+and must not use this share intent as authorization to perform work.
