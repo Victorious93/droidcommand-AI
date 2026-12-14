@@ -51,6 +51,17 @@ class ApkEvidenceChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_classes(set(), NAMES)
 
+    def test_unknown_descriptor_is_reported_without_raw_controls_or_unbounded_data(self):
+        classes = {f"{PREFIX}{name};" for name in NAMES}
+        with self.assertRaisesRegex(ValueError, "unreviewed packaged class") as error:
+            check_classes(classes | {PREFIX + "Unreviewed;"}, NAMES)
+        self.assertIn(PREFIX + "Unreviewed;", str(error.exception))
+        with self.assertRaisesRegex(ValueError, "unexpected packaged namespace") as error:
+            check_classes(classes | {"Lother/" + chr(27) + "X" * 300 + ";"}, NAMES)
+        self.assertIn(r"\x1b", str(error.exception))
+        self.assertNotIn(chr(27), str(error.exception))
+        self.assertLess(len(str(error.exception)), 220)
+
     def test_archive_only_accepts_the_reviewed_payload(self):
         for unexpected in (None, "lib/arm64-v8a/native.so", "assets/worker", "classes3.dex", "META-INF/CERT.RSA"):
             output = io.BytesIO()

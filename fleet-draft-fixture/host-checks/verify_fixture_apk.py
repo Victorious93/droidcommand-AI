@@ -57,18 +57,24 @@ def check_manifest(root):
     validate(root)
 
 
+def reject_descriptor(reason, descriptor):
+    # An escaped, bounded identifier is enough to diagnose the compiler output.
+    # Do not log dex contents, resources, or runtime inputs.
+    raise ValueError(f"{reason}: {ascii(descriptor[:160])}")
+
+
 def check_classes(classes, class_names):
     roots = set()
     if len(classes) > 2048:
         raise ValueError("too many packaged classes")
-    for descriptor in classes:
+    for descriptor in sorted(classes):
         if BACKPORT.fullmatch(descriptor):
             continue
         if not descriptor.startswith(CLASS_PREFIX) or not descriptor.endswith(";"):
-            raise ValueError("unexpected packaged namespace")
+            reject_descriptor("unexpected packaged namespace", descriptor)
         local = descriptor[len(CLASS_PREFIX):-1]
         if not re.fullmatch(r"[A-Za-z0-9_$]+", local) or local.split("$", 1)[0] not in class_names:
-            raise ValueError("unreviewed packaged class")
+            reject_descriptor("unreviewed packaged class", descriptor)
         roots.add(local)
     if not ENTRY_CLASSES <= roots:
         raise ValueError("required fixture classes missing")
@@ -119,7 +125,8 @@ def verify(apk, apkanalyzer, dexdump):
             # AGP's L8 desugaring emits this exact secondary member.
             secondary = read_dex_classes(archive, tmp, dexdump, SECONDARY_DEX)
             if not all(BACKPORT.fullmatch(descriptor) for descriptor in secondary):
-                raise ValueError("secondary DEX contains a non-backport class")
+                unexpected = min(d for d in secondary if not BACKPORT.fullmatch(d))
+                reject_descriptor("secondary DEX contains a non-backport class", unexpected)
             if primary & secondary:
                 raise ValueError("repeated class definitions across DEX files")
             classes_by_dex[SECONDARY_DEX] = sorted(secondary)
