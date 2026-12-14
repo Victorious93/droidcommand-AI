@@ -1,10 +1,13 @@
 import io
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 import unittest
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from check_source_manifest import ANDROID, MANIFEST, android
-from verify_fixture_apk import check_archive, check_classes, check_manifest
+from verify_fixture_apk import check_archive, check_classes, check_manifest, verify
 
 NAMES = {
     "DraftOnlyBotsPairingActivity", "DraftOnlyFixtureLauncherActivity",
@@ -49,7 +52,7 @@ class ApkEvidenceChecks(unittest.TestCase):
             check_classes(set(), NAMES)
 
     def test_archive_only_accepts_the_reviewed_payload(self):
-        for unexpected in (None, "lib/arm64-v8a/native.so", "assets/worker", "classes2.dex", "META-INF/CERT.RSA"):
+        for unexpected in (None, "lib/arm64-v8a/native.so", "assets/worker", "classes3.dex", "META-INF/CERT.RSA"):
             output = io.BytesIO()
             with ZipFile(output, "w") as z:
                 for path in ("AndroidManifest.xml", "classes.dex"):
@@ -63,6 +66,49 @@ class ApkEvidenceChecks(unittest.TestCase):
                     self.assertIn(unexpected, str(error.exception))
                 else:
                     check_archive(z)
+
+    def test_secondary_dex_is_inspected_and_only_allows_unique_backports(self):
+        primary = sorted(f"{PREFIX}{name};" for name in NAMES)
+        backport = "Lj$/util/Objects;"
+
+        def dump(names):
+            return "".join(f"Class #{i}            -\n  Class descriptor  : '{name}'\n"
+                           for i, name in enumerate(names))
+
+        for primary_names, secondary, expected in (
+            (primary, dump([backport]), None),
+            (primary, dump([PREFIX + "DraftOnlyAndroidSmsEntry;"]), "backport"),
+            (primary + [backport], dump([backport]), "repeated class"),
+            (primary, dump([backport, backport]), "repeated class"),
+            (primary, "Class #0            -\n  Class descriptor  : 'malformed'\n", "inventory"),
+            (primary, "", "inventory"),
+        ):
+            with self.subTest(primary=primary_names, secondary=secondary):
+                with TemporaryDirectory() as tmp:
+                    apk = Path(tmp) / "fixture.apk"
+                    with ZipFile(apk, "w") as z:
+                        z.writestr("AndroidManifest.xml", b"manifest")
+                        z.writestr("classes.dex", b"primary")
+                        z.writestr("classes2.dex", b"secondary")
+
+                    def inspect(args, **kwargs):
+                        if args[0] == "apkanalyzer":
+                            return ET.tostring(self.manifest())
+                        return {b"primary": dump(primary_names), b"secondary": secondary}[
+                            Path(args[1]).read_bytes()
+                        ]
+
+                    with patch("verify_fixture_apk.subprocess.check_output", side_effect=inspect):
+                        if expected is not None:
+                            with self.assertRaisesRegex(ValueError, expected):
+                                verify(apk, "apkanalyzer", "dexdump")
+                        else:
+                            evidence = verify(apk, "apkanalyzer", "dexdump")
+                            self.assertEqual(evidence["classes_by_dex"], {
+                                "classes.dex": primary, "classes2.dex": [backport],
+                            })
+                            self.assertFalse(evidence["signer_verified"])
+                            self.assertFalse(evidence["device_tested"])
 
 
 if __name__ == "__main__":

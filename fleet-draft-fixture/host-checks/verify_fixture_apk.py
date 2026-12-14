@@ -18,7 +18,9 @@ VERSION_NAME = "0.0.0-fleet-draft-fixture"
 SDK = {"minSdkVersion": "28", "targetSdkVersion": "36"}
 MAX_SIZE = 16 * 1024 * 1024
 REQUIRED = {"AndroidManifest.xml", "classes.dex"}
+SECONDARY_DEX = "classes2.dex"
 ALLOWED = REQUIRED | {
+    SECONDARY_DEX,
     "resources.arsc",
     "META-INF/com/android/build/gradle/app-metadata.properties",
     "META-INF/version-control-info.textproto",
@@ -29,6 +31,7 @@ ENTRY_CLASSES = {
 }
 CLASS_PREFIX = "Lai/droidcommand/communications/"
 CLASS_LINE = re.compile(r"^\s*Class descriptor\s*:\s*'(L[^'\s]+;)'\s*$", re.MULTILINE)
+CLASS_HEADER = re.compile(r"^Class #(\d+)[ \t]+-[ \t]*$", re.MULTILINE)
 BACKPORT = re.compile(r"Lj\$/[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*;")
 
 
@@ -86,6 +89,21 @@ def check_archive(archive):
         raise ValueError("APK uncompressed contents exceed the limit")
 
 
+def read_dex_classes(archive, tmp, dexdump, name):
+    dex = Path(tmp) / name
+    dex.write_bytes(archive.read(name))
+    inventory = subprocess.check_output([dexdump, str(dex)], text=True, timeout=30)
+    classes = CLASS_LINE.findall(inventory)
+    headers = CLASS_HEADER.findall(inventory)
+    if not classes or headers != [str(i) for i in range(len(classes))]:
+        raise ValueError(f"incomplete class inventory in {name}")
+    if len(classes) > 2048:
+        raise ValueError("too many packaged classes")
+    if len(classes) != len(set(classes)):
+        raise ValueError("repeated class definitions")
+    return set(classes)
+
+
 def verify(apk, apkanalyzer, dexdump):
     if not 0 < apk.stat().st_size < MAX_SIZE:
         raise ValueError("unexpected APK size")
@@ -93,19 +111,27 @@ def verify(apk, apkanalyzer, dexdump):
         check_archive(archive)
         manifest = subprocess.check_output([apkanalyzer, "manifest", "print", str(apk)], timeout=30)
         check_manifest(ET.fromstring(manifest))
-        dex = Path(tmp) / "classes.dex"
-        dex.write_bytes(archive.read("classes.dex"))
-        inventory = subprocess.check_output([dexdump, str(dex)], text=True, timeout=30)
-        classes = CLASS_LINE.findall(inventory)
-        if len(classes) != len(set(classes)):
-            raise ValueError("repeated class definitions")
-        check_classes(set(classes), set(FIXTURE_CLASSES) | set(CORE_CLASSES))
+        primary = read_dex_classes(archive, tmp, dexdump, "classes.dex")
+        check_classes(primary, set(FIXTURE_CLASSES) | set(CORE_CLASSES))
+        classes_by_dex = {"classes.dex": sorted(primary)}
+        classes = primary
+        if SECONDARY_DEX in archive.namelist():
+            # AGP's L8 desugaring emits this exact secondary member.
+            secondary = read_dex_classes(archive, tmp, dexdump, SECONDARY_DEX)
+            if not all(BACKPORT.fullmatch(descriptor) for descriptor in secondary):
+                raise ValueError("secondary DEX contains a non-backport class")
+            if primary & secondary:
+                raise ValueError("repeated class definitions across DEX files")
+            classes_by_dex[SECONDARY_DEX] = sorted(secondary)
+            classes = primary | secondary
+            if len(classes) > 2048:
+                raise ValueError("too many packaged classes")
     with apk.open("rb") as src:
         digest = hashlib.file_digest(src, "sha256").hexdigest()
     return {
         "package": PACKAGE, "version_name": VERSION_NAME, "min_sdk": 28, "target_sdk": 36,
         "sha256": digest,
-        "classes": sorted(classes), "native_libraries": False,
+        "classes": sorted(classes), "classes_by_dex": classes_by_dex, "native_libraries": False,
         "signer_verified": False, "device_tested": False,
     }
 
