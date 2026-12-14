@@ -54,6 +54,7 @@ class ConnectedAppsTest {
         assertFalse("generatedUiEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
         assertFalse("scheduledCheckInsEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
         assertFalse("skillFileImportEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
+        assertFalse("fasterEngineEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
     }
 
     @Test

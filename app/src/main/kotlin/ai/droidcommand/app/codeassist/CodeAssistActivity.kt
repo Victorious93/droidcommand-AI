@@ -2,6 +2,7 @@ package ai.droidcommand.app.codeassist
 
 import ai.droidcommand.agent.InMemoryConversationStore
 import ai.droidcommand.app.fleet.AndroidSigningCertObserver
+import ai.droidcommand.app.litert.LiteRtModelRuntime
 import ai.droidcommand.app.localmodels.LocalModelRuntime
 import ai.droidcommand.app.ui.theme.DroidCommandTheme
 import ai.droidcommand.config.EncryptedSecretsVault
@@ -56,6 +57,9 @@ class CodeAssistActivity : ComponentActivity() {
 
     @Inject
     lateinit var localModels: LocalModelRuntime
+
+    @Inject
+    lateinit var liteRtModels: LiteRtModelRuntime
 
     /** The owner's inference policy. When one is set, the request goes where it says instead of to Chat's last pick. */
     @Inject
@@ -164,9 +168,10 @@ class CodeAssistActivity : ComponentActivity() {
                 InMemoryConversationStore(),
                 transport = transport,
                 local = localModels.resources,
+                liteRt = liteRtModels.resources,
             )
             try {
-                session.sendLocal(localId, prompt)
+                session.sendOnDevice(localId, prompt)
             } finally {
                 session.close()
             }

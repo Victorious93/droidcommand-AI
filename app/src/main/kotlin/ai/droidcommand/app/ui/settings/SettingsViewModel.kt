@@ -3,6 +3,7 @@ package ai.droidcommand.app.ui.settings
 import ai.droidcommand.agent.AgentMode
 import ai.droidcommand.app.brain.BrainRuntime
 import ai.droidcommand.app.checkins.CheckInRuntime
+import ai.droidcommand.app.litert.LiteRtSettings
 import ai.droidcommand.app.mode.EngineModeState
 import ai.droidcommand.app.mode.EngineModes
 import ai.droidcommand.app.prefs.AdvancedPrefs
@@ -18,6 +19,7 @@ import ai.droidcommand.llm.factory.CloudProviderCatalog
 import ai.droidcommand.llm.factory.CloudProviderSpec
 import ai.droidcommand.llm.factory.SecretSlot
 import ai.droidcommand.llm.factory.WebSearchCatalog
+import ai.droidcommand.llm.litert.LiteRtBackendKind
 import ai.droidcommand.llm.local.HuggingFaceGgufClient
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,6 +40,7 @@ class SettingsViewModel @Inject constructor(
     private val brain: BrainRuntime,
     private val capabilityStore: AssistantCapabilitySettingsStore,
     private val checkIns: CheckInRuntime,
+    private val liteRtSettings: LiteRtSettings,
 ) : ViewModel() {
     val modeState: StateFlow<EngineModeState> = modes.state
     private val mutableStatus = MutableStateFlow(CloudProviderCatalog.all.associateWith { statusOf(it.secretId) })
@@ -67,6 +70,9 @@ class SettingsViewModel @Inject constructor(
     private val mutableCheckInNotice = MutableStateFlow<String?>(null)
     val checkInNotice: StateFlow<String?> = mutableCheckInNotice.asStateFlow()
 
+    private val mutableLiteRtBackend = MutableStateFlow(liteRtSettings.backend())
+    val liteRtBackend: StateFlow<LiteRtBackendKind> = mutableLiteRtBackend.asStateFlow()
+
     fun setBrainEnabled(enabled: Boolean) {
         brain.setEnabled(enabled)
         refreshCapabilities()
@@ -90,6 +96,16 @@ class SettingsViewModel @Inject constructor(
     fun setGeneratedUiEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(generatedUiEnabled = enabled))
         refreshCapabilities()
+    }
+
+    fun setFasterEngineEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(fasterEngineEnabled = enabled))
+        refreshCapabilities()
+    }
+
+    fun setLiteRtBackend(kind: LiteRtBackendKind) {
+        liteRtSettings.setBackend(kind)
+        mutableLiteRtBackend.value = kind
     }
 
     fun setScheduledCheckInsEnabled(enabled: Boolean) {
