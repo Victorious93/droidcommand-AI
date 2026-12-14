@@ -177,6 +177,12 @@ adapter; **do not replace** GGUF. Share download/digest/lifecycle.
 **Implementation status:** GGUF path IMPLEMENTED (fake-backend JVM
 tests; device inference UNVERIFIED). LiteRT NOT STARTED.
 
+**Model shelf (2026-12-14, not from Kai):** Hugging Face GGUF search
+and a “Will it run on my phone?” estimate sit on the existing catalog
+downloader. Gate `modelShelfEnabled` (default off). `.litertlm` is a
+reserved listing hook only; this slice does not download or run
+LiteRT-LM and stays independent of that work.
+
 ---
 
 ## KAI-006 — MCP client (beside the existing MCP server)

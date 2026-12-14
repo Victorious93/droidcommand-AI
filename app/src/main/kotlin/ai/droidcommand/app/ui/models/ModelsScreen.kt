@@ -21,8 +21,8 @@ import ai.droidcommand.app.ui.theme.DroidTextButton
 import ai.droidcommand.app.ux.FriendlyErrors
 import ai.droidcommand.app.ux.ScreenHelpCatalog
 import ai.droidcommand.llm.local.HuggingFaceRepoHit
-import ai.droidcommand.llm.local.RamFitAssessment
-import ai.droidcommand.llm.local.RamFitVerdict
+import ai.droidcommand.llm.local.WillItRunAssessment
+import ai.droidcommand.llm.local.WillItRunVerdict
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -94,6 +94,7 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
     }
     // Each tab starts at its top, instead of inheriting the scroll position of the one before it.
     LaunchedEffect(tab) { scroll.scrollTo(0) }
+    LaunchedEffect(viewModel) { viewModel.onShown() }
     DisposableEffect(viewModel) {
         onDispose { viewModel.stopBenchmark() }
     }
@@ -148,6 +149,44 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
             text = { Text("A copy in app storage is deleted. A file that was used from shared storage is left on disk.") },
             confirmButton = { DroidPrimaryButton(onClick = viewModel::confirmDelete) { Text("Remove") } },
             dismissButton = { DroidTextButton(onClick = viewModel::dismissDelete) { Text("Cancel") } },
+        )
+    }
+    state.pendingDownload?.let { pending ->
+        val size = ModelsPresentation.sizeLabel(pending.sizeBytes)
+        AlertDialog(
+            onDismissRequest = viewModel::dismissDownload,
+            title = { Text("Download this model?") },
+            text = {
+                Text(
+                    "“${pending.label}” is $size. The download starts only if you tap Download. " +
+                        "It uses huggingface.co (or its CDN) over HTTPS. Chat will not switch to this model when it finishes.",
+                )
+            },
+            confirmButton = {
+                DroidPrimaryButton(onClick = viewModel::confirmDownload, modifier = Modifier.testTag("models_confirm_download")) {
+                    Text("Download $size")
+                }
+            },
+            dismissButton = { DroidTextButton(onClick = viewModel::dismissDownload) { Text("Cancel") } },
+        )
+    }
+    state.offerSpeedTestId?.let { id ->
+        val name = state.installed.firstOrNull { it.id == id }?.label ?: "this model"
+        AlertDialog(
+            onDismissRequest = viewModel::dismissSpeedTestOffer,
+            title = { Text("Speed test?") },
+            text = {
+                Text(
+                    "Run a short on-phone speed test for $name. It shows load time and tokens per second, " +
+                        "saved on this phone only. Chat's current model is not changed. Nothing is uploaded.",
+                )
+            },
+            confirmButton = {
+                DroidPrimaryButton(onClick = viewModel::runOfferedSpeedTest, modifier = Modifier.testTag("models_confirm_speed_test")) {
+                    Text("Run speed test")
+                }
+            },
+            dismissButton = { DroidTextButton(onClick = viewModel::dismissSpeedTestOffer) { Text("Not now") } },
         )
     }
 }
@@ -221,7 +260,13 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
                 val active = model.id == state.activeId
                 DroidListRow(
                     title = model.label,
-                    subtitle = if (model.externalPath != null) "In shared storage" else "In app storage",
+                    subtitle = buildString {
+                        append(if (model.externalPath != null) "In shared storage" else "In app storage")
+                        ModelsPresentation.savedSpeedTestLines(state.savedSpeedTests[model.id]).firstOrNull()?.let {
+                            append(" · ")
+                            append(it)
+                        }
+                    },
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (active) {
@@ -332,9 +377,9 @@ private fun CatalogTab(state: ModelsUiState, viewModel: ModelsViewModel, hideToo
         DroidNote(
             if (total != null && free != null) {
                 "This phone has ${ModelsPresentation.sizeLabel(total)} of RAM, about ${ModelsPresentation.sizeLabel(free)} free right now. " +
-                    "A model marked tight may be closed by Android while it runs."
+                    "The Good / Tight / Too big badge is an estimate from file size, RAM, free storage, this chip, and Android version."
             } else {
-                "Free models. The size shown is the download; running one needs more RAM than that."
+                "Free models. The size shown is the download. The Will it run badge is an estimate."
             },
         )
         FilterChip(
@@ -343,7 +388,7 @@ private fun CatalogTab(state: ModelsUiState, viewModel: ModelsViewModel, hideToo
             label = { Text("Hide ones that are too big") },
         )
         val rows = ModelsPresentation.orderedByFit(
-            rows = state.catalog.filter { !hideTooBig || it.fit.verdict != RamFitVerdict.TOO_BIG },
+            rows = state.catalog.filter { !hideTooBig || it.fit.verdict != WillItRunVerdict.TOO_BIG },
             verdict = { it.fit.verdict },
             sizeBytes = { it.entry.metadata.sizeBytes ?: 0L },
         )
@@ -381,6 +426,15 @@ private fun CatalogTab(state: ModelsUiState, viewModel: ModelsViewModel, hideToo
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchTab(state: ModelsUiState, viewModel: ModelsViewModel) {
+    if (!state.shelfEnabled) {
+        DroidEmptyState(
+            icon = Icons.Filled.Search,
+            title = "Model shelf is off",
+            body = "Turn on Model shelf under Advanced → Built-in features to search Hugging Face from this phone. " +
+                "Nothing is fetched until you search. The catalog tab still works without this switch.",
+        )
+        return
+    }
     if (state.hubRepo != null) {
         FilesView(state, viewModel, repo = state.hubRepo)
         return
@@ -495,7 +549,10 @@ private fun FilesView(state: ModelsUiState, viewModel: ModelsViewModel, repo: St
             body = "This repo does not publish a file the app can run. Go back and pick another.",
         )
         else -> {
-            DroidNote("Each file is the same model at a different size and quality. Pick one that fits this phone.")
+            DroidNote(
+                "Each file is the same model at a different size and quality. " +
+                    "The Good / Tight / Too big badge is an estimate. A download asks you first and shows the size.",
+            )
             ModelsPresentation.orderedByFit(state.hubFiles, verdict = { it.fit.verdict }, sizeBytes = { it.file.sizeBytes }).forEach { row ->
                 val tags = buildList {
                     if (ModelsPresentation.isCommonPick(row.file.quant)) add("Common pick" to PillTone.Neutral)
@@ -536,7 +593,7 @@ private fun FilesView(state: ModelsUiState, viewModel: ModelsViewModel, repo: St
 private fun ModelCard(
     title: String,
     details: String,
-    fit: RamFitAssessment,
+    fit: WillItRunAssessment,
     tags: List<Pair<String, PillTone>>,
     installed: Boolean,
     active: Boolean,
@@ -560,18 +617,24 @@ private fun ModelCard(
             if (tags.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { tags.forEach { (text, tone) -> StatusPill(text, tone) } }
             }
-            if (fit.verdict != RamFitVerdict.FITS) {
+            if (fit.verdict != WillItRunVerdict.GOOD) {
                 Text(
                     fit.reason,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (fit.verdict == RamFitVerdict.TOO_BIG) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (fit.verdict == WillItRunVerdict.TOO_BIG) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    fit.reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             DownloadControls(
                 state = download,
                 installed = installed,
                 active = active,
-                tooBig = fit.verdict == RamFitVerdict.TOO_BIG,
+                tooBig = fit.verdict == WillItRunVerdict.TOO_BIG,
                 blockedReason = blockedReason,
                 totalBytes = totalBytes,
                 onDownload = onDownload,
@@ -656,7 +719,7 @@ private fun DownloadControls(
         }
         blockedReason != null -> Text(blockedReason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            DroidPrimaryButton(onClick = onDownload) { Text("Download") }
+            DroidPrimaryButton(onClick = onDownload) { Text(ModelsPresentation.downloadButtonLabel(totalBytes)) }
         }
     }
 }

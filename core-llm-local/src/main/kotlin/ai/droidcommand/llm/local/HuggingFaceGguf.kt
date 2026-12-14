@@ -32,6 +32,7 @@ data class HuggingFaceGgufFile(
     val sizeBytes: Long,
     val sha256: String?,
     val license: String?,
+    val format: ModelShelfFormat = ModelShelfFormat.GGUF,
 ) {
     val fileName: String get() = path.substringAfterLast('/')
     val quant: String? get() = GgufQuant.fromFileName(fileName)
@@ -135,6 +136,8 @@ object HuggingFaceGgufParser {
         return array.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
             val path = string(obj, "path") ?: return@mapNotNull null
+            // .litertlm files can be recognised later (ModelShelfFormat.LITERTLM) without a second catalog.
+            if (ModelShelfFormat.fromFileName(path) != ModelShelfFormat.GGUF) return@mapNotNull null
             if (!GgufFileName.looksLikeGguf(path)) return@mapNotNull null
             val lfs = obj["lfs"] as? JsonObject
             val size = long(obj, "size") ?: lfs?.let { long(it, "size") } ?: return@mapNotNull null
@@ -152,10 +155,14 @@ object HuggingFaceGgufParser {
         }
     }
 
-    /** Repos this app will list: public, not gated, tagged gguf, free license. */
-    fun searchable(hit: HuggingFaceRepoHit): Boolean {
-        if (hit.privateRepo || hit.gated) return false
-        if (!hit.isFreeLicense) return false
+    /**
+     * Repos this app will list. Private repos are never listed. Gated repos are listed only when
+     * [allowGated] is true (the owner stored a Hugging Face token). Ungated hits still need a free license.
+     */
+    fun searchable(hit: HuggingFaceRepoHit, allowGated: Boolean = false): Boolean {
+        if (hit.privateRepo) return false
+        if (hit.gated && !allowGated) return false
+        if (!hit.gated && !hit.isFreeLicense) return false
         return hit.tags.any { it.equals("gguf", ignoreCase = true) } ||
             hit.id.contains("gguf", ignoreCase = true)
     }
@@ -213,7 +220,9 @@ class HuggingFaceGgufClient(
         return when (val response = request(url)) {
             is HubGet.Failed -> HuggingFaceSearchResult.Failed(response.reason)
             is HubGet.Ok -> {
-                val hits = HuggingFaceGgufParser.parseSearch(response.body).filter(HuggingFaceGgufParser::searchable)
+                val allowGated = token()?.trim()?.isNotEmpty() == true
+                val hits = HuggingFaceGgufParser.parseSearch(response.body)
+                    .filter { HuggingFaceGgufParser.searchable(it, allowGated) }
                 HuggingFaceSearchResult.Repos(hits)
             }
         }
@@ -230,7 +239,8 @@ class HuggingFaceGgufClient(
         val revision = HuggingFaceGgufParser.parseRevision(meta)
             ?: return HuggingFaceFilesResult.Failed("Hugging Face did not report a commit for this repo.")
         val license = HuggingFaceGgufParser.parseLicense(meta)
-        if (!HuggingFaceLicense.isFree(license)) {
+        val hasToken = token()?.trim()?.isNotEmpty() == true
+        if (!HuggingFaceLicense.isFree(license) && !hasToken) {
             return HuggingFaceFilesResult.Failed("This repo is not under a free license this app will download (${license ?: "unknown"}).")
         }
         val tree = when (val response = request("$API/models/$encoded/tree/$revision")) {
@@ -243,16 +253,18 @@ class HuggingFaceGgufClient(
     }
 
     private fun request(url: String): HubGet {
-        if (!url.startsWith("https://huggingface.co/")) return HubGet.Failed("Refusing a non-Hub URL.")
+        if (!HuggingFaceHostPolicy.isAllowedApiUrl(url)) return HubGet.Failed("Refusing a non-Hub URL.")
+        val secret = token()?.trim()?.takeIf { it.isNotEmpty() }
         val headers = buildMap {
             put("User-Agent", USER_AGENT)
             put("Accept", "application/json")
-            token()?.trim()?.takeIf { it.isNotEmpty() }?.let { put("Authorization", "Bearer $it") }
+            secret?.let { put("Authorization", "Bearer $it") }
         }
         val response = try {
             http.get(url, headers)
         } catch (e: Exception) {
-            return HubGet.Failed("Hugging Face request failed: ${e.message ?: e.javaClass.simpleName}.")
+            val detail = HuggingFaceTokenRedaction.redact(e.message ?: e.javaClass.simpleName, secret)
+            return HubGet.Failed("Hugging Face request failed: $detail.")
         }
         if (response.status == 401 || response.status == 403) {
             return HubGet.Failed("Hugging Face refused the request (HTTP ${response.status}). A token in Settings may be required for this repo.")
@@ -295,14 +307,19 @@ sealed class HuggingFaceFilesResult {
  */
 class HttpsHuggingFaceHttp : HuggingFaceHttp {
     override fun get(url: String, headers: Map<String, String>): HuggingFaceHttpResponse {
-        require(url.startsWith("https://")) { "https only" }
+        require(HuggingFaceHostPolicy.isAllowedApiUrl(url)) { "https huggingface.co only" }
         val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 30_000
-        conn.instanceFollowRedirects = true
+        // Search/list must not hop to a CDN or anywhere else. File downloads use HttpsModelDownloader.
+        conn.instanceFollowRedirects = false
         headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
         return try {
             val status = conn.responseCode
+            val finalHost = conn.url.host
+            if (!HuggingFaceHostPolicy.isAllowedApiHost(finalHost)) {
+                throw java.io.IOException("Hugging Face search left huggingface.co")
+            }
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             HuggingFaceHttpResponse(status, body)

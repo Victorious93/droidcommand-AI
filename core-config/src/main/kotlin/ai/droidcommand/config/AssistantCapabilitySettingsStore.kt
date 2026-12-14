@@ -72,6 +72,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.KAI_BUILD.wireName}=${settings.kaiBuildEnabled}")
             appendLine("${AssistantCapability.BRAIN.wireName}=${settings.brainEnabled}")
             appendLine("${AssistantCapability.BOT_MAKER.wireName}=${settings.botMakerEnabled}")
+            appendLine("${AssistantCapability.MODEL_SHELF.wireName}=${settings.modelShelfEnabled}")
         }
 
         /**
@@ -104,19 +105,22 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 kaiBuildEnabled = flag(AssistantCapability.KAI_BUILD.wireName),
                 brainEnabled = flag(AssistantCapability.BRAIN.wireName),
                 botMakerEnabled = flag(AssistantCapability.BOT_MAKER.wireName),
+                modelShelfEnabled = flag(AssistantCapability.MODEL_SHELF.wireName),
             )
         }
 
         /**
-         * Backup/restore decode. Always leaves answer cards, scheduled check-ins, and
-         * skill file import off: restoring a file must not silently turn those switches
-         * on. The owner still has to flip them in Settings.
+         * Backup/restore decode. Always leaves answer cards, scheduled check-ins,
+         * skill file import, and the Model shelf off: restoring a file must not
+         * silently turn those switches on. The owner still has to flip them in
+         * Settings. A Hugging Face token is never in this file.
          */
         fun decodeForRestore(text: String): AssistantCapabilitySettings =
             decode(text).copy(
                 generatedUiEnabled = false,
                 scheduledCheckInsEnabled = false,
                 skillFileImportEnabled = false,
+                modelShelfEnabled = false,
             )
     }
 }

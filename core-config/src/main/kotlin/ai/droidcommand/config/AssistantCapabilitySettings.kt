@@ -28,6 +28,7 @@ enum class AssistantCapability(val wireName: String) {
     KAI_BUILD("kaiBuildEnabled"),
     BRAIN("brainEnabled"),
     BOT_MAKER("botMakerEnabled"),
+    MODEL_SHELF("modelShelfEnabled"),
 }
 
 data class AssistantCapabilitySettings(
@@ -44,6 +45,7 @@ data class AssistantCapabilitySettings(
     val kaiBuildEnabled: Boolean = false,
     val brainEnabled: Boolean = false,
     val botMakerEnabled: Boolean = false,
+    val modelShelfEnabled: Boolean = false,
 ) {
     fun isEnabled(capability: AssistantCapability): Boolean = when (capability) {
         AssistantCapability.MCP_CLIENT -> mcpClientEnabled
@@ -59,6 +61,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.KAI_BUILD -> kaiBuildEnabled
         AssistantCapability.BRAIN -> brainEnabled
         AssistantCapability.BOT_MAKER -> botMakerEnabled
+        AssistantCapability.MODEL_SHELF -> modelShelfEnabled
     }
 
     fun disabledReason(capability: AssistantCapability): String =
@@ -86,6 +89,7 @@ data class AssistantCapabilitySettings(
                 kaiBuildEnabled = reader.optionalBoolean(ConfigKeys.KAI_BUILD_ENABLED),
                 brainEnabled = reader.optionalBoolean(ConfigKeys.BRAIN_ENABLED),
                 botMakerEnabled = reader.optionalBoolean(ConfigKeys.BOT_MAKER_ENABLED),
+                modelShelfEnabled = reader.optionalBoolean(ConfigKeys.MODEL_SHELF_ENABLED),
             )
         }
     }
