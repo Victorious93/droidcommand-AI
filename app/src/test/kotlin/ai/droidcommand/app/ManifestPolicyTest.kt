@@ -205,7 +205,7 @@ class ManifestPolicyTest {
     }
 
     @Test
-    fun `explicit share exposes only one plain text preview in its own process`() {
+    fun `explicit share exposes only one bounded preview in its own process`() {
         val activity = application.children("activity").single {
             it.androidAttr("name") == ".ui.share.SharedTextPreviewActivity"
         }
@@ -216,16 +216,19 @@ class ManifestPolicyTest {
         assertTrue(activity.hasAttributeNS(androidNs, "taskAffinity"))
         assertEquals("", activity.getAttributeNS(androidNs, "taskAffinity"))
 
-        val filter = activity.children("intent-filter").single()
-        val entries = (0 until filter.childNodes.length)
-            .map { filter.childNodes.item(it) }
-            .filterIsInstance<Element>()
-        assertEquals(listOf("action", "category", "data"), entries.map { it.tagName })
-        val (action, category, data) = entries
-        assertEquals("android.intent.action.SEND", action.androidAttr("name"))
-        assertEquals("android.intent.category.DEFAULT", category.androidAttr("name"))
-        assertEquals("text/plain", data.androidAttr("mimeType"))
-        assertTrue(entries.all { it.attributes.length == 1 }, "No extra schemes, hosts, or filters")
+        val filters = activity.children("intent-filter")
+        val expectedTypes = listOf(listOf("text/plain"), listOf("image/png", "image/jpeg"))
+        assertEquals(expectedTypes.size, filters.size)
+        filters.zip(expectedTypes).forEach { (filter, types) ->
+            val entries = (0 until filter.childNodes.length)
+                .map { filter.childNodes.item(it) }
+                .filterIsInstance<Element>()
+            assertEquals(listOf("action", "category") + types.map { "data" }, entries.map { it.tagName })
+            assertEquals("android.intent.action.SEND", entries[0].androidAttr("name"))
+            assertEquals("android.intent.category.DEFAULT", entries[1].androidAttr("name"))
+            assertEquals(types, entries.drop(2).map { it.androidAttr("mimeType") })
+            assertTrue(entries.all { it.attributes.length == 1 }, "No extra schemes, hosts, or filters")
+        }
         assertEquals(
             listOf(".ui.share.SharedTextPreviewActivity"),
             listOf("activity", "service", "receiver", "provider")

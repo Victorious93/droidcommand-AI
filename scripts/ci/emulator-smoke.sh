@@ -30,6 +30,7 @@ STARTS="${MATRIX_COLD_STARTS:-2}"
 REQUIRED=(
   "ai.droidcommand.app.MainActivityLaunchTest#launchesToResumedWithoutCrashing"
   "ai.droidcommand.app.ui.share.SharedImageDecoderTest#decodesOnlyMatchingBytesAndRefusesCancelledPreview"
+  "ai.droidcommand.app.ui.share.SharedImageIntentTest#recognizesOnlyMatchingTemporaryContentUriOffer"
   "ai.droidcommand.app.ui.share.SharedTextIntentTest#acceptsOnlyMatchingFrameworkTextClip"
   "ai.droidcommand.app.ui.share.SharedTextIntentTest#rejectsAttachmentsAndNestedIntentsWithoutOpeningThem"
   "ai.droidcommand.app.ui.share.SharedTextIntentTest#manifestKeepsThePreviewInItsOwnProcess"
