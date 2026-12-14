@@ -65,8 +65,16 @@ class InMemoryDraftStore : DraftStore {
 class JsonFileDraftStore(private val file: File) : DraftStore {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** An unreadable file is moved aside, not overwritten by the next save. Drafting then reads as off everywhere. */
     @Synchronized override fun load(): DraftState =
-        if (!file.exists()) DraftState() else runCatching { json.decodeFromString<DraftState>(file.readText()) }.getOrElse { DraftState() }
+        if (!file.exists()) {
+            DraftState()
+        } else {
+            runCatching { json.decodeFromString<DraftState>(file.readText()) }.getOrElse {
+                JsonFiles.quarantine(file.toPath())
+                DraftState()
+            }
+        }
 
     @Synchronized override fun save(state: DraftState) {
         val tmp = File(file.parentFile, file.name + ".tmp")
