@@ -55,6 +55,8 @@ class AssistantCapabilitySettingsTest {
         assertFalse(loaded.smsAccessEnabled)
         assertFalse(loaded.cloudTransferEnabled)
         assertFalse(loaded.quickOfflineCommandsEnabled)
+        assertFalse(loaded.supervisedPhoneControlEnabled)
+        assertFalse(loaded.fasterEngineEnabled)
         assertEquals(
             listOf(AssistantCapability.MCP_CLIENT, AssistantCapability.LINUX_ENVIRONMENT),
             loaded.enabledCapabilities(),
