@@ -29,6 +29,9 @@ STARTS="${MATRIX_COLD_STARTS:-2}"
 # One entry per mandatory test. Adding a test to the gate means adding it here; the count check then follows.
 REQUIRED=(
   "ai.droidcommand.app.MainActivityLaunchTest#launchesToResumedWithoutCrashing"
+  "ai.droidcommand.app.ui.share.SharedTextIntentTest#acceptsOnlyMatchingFrameworkTextClip"
+  "ai.droidcommand.app.ui.share.SharedTextIntentTest#rejectsAttachmentsAndNestedIntentsWithoutOpeningThem"
+  "ai.droidcommand.app.ui.share.SharedTextIntentTest#manifestKeepsThePreviewInItsOwnProcess"
   "ai.droidcommand.app.StartupResilienceTest#survivesCorruptPersistedState"
   "ai.droidcommand.app.StartupResilienceTest#survivesRecreationAndBackgroundResume"
   "ai.droidcommand.app.StartupResilienceTest#everyPrimaryTabOpensAndStaysUsable"
