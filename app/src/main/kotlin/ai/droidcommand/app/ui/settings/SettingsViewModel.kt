@@ -115,7 +115,6 @@ class SettingsViewModel @Inject constructor(
         mutableLiteRtBackend.value = kind
     }
 
-
     fun setScheduledCheckInsEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(scheduledCheckInsEnabled = enabled))
         checkIns.applyMaster(enabled)
