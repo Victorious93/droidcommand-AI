@@ -24,6 +24,7 @@ enum class AssistantCapability(val wireName: String) {
     GENERATED_UI("generatedUiEnabled"),
     SCHEDULED_CHECKINS("scheduledCheckInsEnabled"),
     SKILL_SCRIPTS("skillScriptsEnabled"),
+    SKILL_FILE_IMPORT("skillFileImportEnabled"),
     KAI_BUILD("kaiBuildEnabled"),
     BRAIN("brainEnabled"),
     BOT_MAKER("botMakerEnabled"),
@@ -39,6 +40,7 @@ data class AssistantCapabilitySettings(
     val generatedUiEnabled: Boolean = false,
     val scheduledCheckInsEnabled: Boolean = false,
     val skillScriptsEnabled: Boolean = false,
+    val skillFileImportEnabled: Boolean = false,
     val kaiBuildEnabled: Boolean = false,
     val brainEnabled: Boolean = false,
     val botMakerEnabled: Boolean = false,
@@ -53,6 +55,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.GENERATED_UI -> generatedUiEnabled
         AssistantCapability.SCHEDULED_CHECKINS -> scheduledCheckInsEnabled
         AssistantCapability.SKILL_SCRIPTS -> skillScriptsEnabled
+        AssistantCapability.SKILL_FILE_IMPORT -> skillFileImportEnabled
         AssistantCapability.KAI_BUILD -> kaiBuildEnabled
         AssistantCapability.BRAIN -> brainEnabled
         AssistantCapability.BOT_MAKER -> botMakerEnabled
@@ -79,6 +82,7 @@ data class AssistantCapabilitySettings(
                 generatedUiEnabled = reader.optionalBoolean(ConfigKeys.GENERATED_UI_ENABLED),
                 scheduledCheckInsEnabled = reader.optionalBoolean(ConfigKeys.SCHEDULED_CHECKINS_ENABLED),
                 skillScriptsEnabled = reader.optionalBoolean(ConfigKeys.SKILL_SCRIPTS_ENABLED),
+                skillFileImportEnabled = reader.optionalBoolean(ConfigKeys.SKILL_FILE_IMPORT_ENABLED),
                 kaiBuildEnabled = reader.optionalBoolean(ConfigKeys.KAI_BUILD_ENABLED),
                 brainEnabled = reader.optionalBoolean(ConfigKeys.BRAIN_ENABLED),
                 botMakerEnabled = reader.optionalBoolean(ConfigKeys.BOT_MAKER_ENABLED),
