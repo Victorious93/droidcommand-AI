@@ -56,4 +56,26 @@ class ChatRouteTest {
     fun `a provider slash command still goes to the cloud while a PC server is selected`() {
         assertEquals(ChatRoute.Cloud, ChatRoute.decide(null, installed, slashCommandNamesCloud = true, pcHost = PcHostKind.OLLAMA, pcHostEndpoint = pc))
     }
+
+    private val litert = setOf("litert-0123456789abcdef")
+
+    @Test
+    fun `a LiteRT model answers on the faster engine only when that switch is on`() {
+        assertEquals(
+            ChatRoute.LiteRt("litert-0123456789abcdef"),
+            ChatRoute.decide("litert-0123456789abcdef", installed, false, liteRtIds = litert, fasterEngineEnabled = true),
+        )
+    }
+
+    @Test
+    fun `a LiteRT model with the switch off is never replaced by GGUF or the cloud provider`() {
+        val route = ChatRoute.decide(
+            "litert-0123456789abcdef",
+            installed,
+            slashCommandNamesCloud = false,
+            liteRtIds = litert,
+            fasterEngineEnabled = false,
+        )
+        assertEquals(ChatRoute.LiteRtOff(ai.droidcommand.llm.litert.OnDeviceEngineSelection.GATE_OFF_MESSAGE), route)
+    }
 }

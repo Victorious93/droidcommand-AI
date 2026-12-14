@@ -134,11 +134,87 @@ class AssistantCapabilitySettingsStoreTest {
         assertFalse(restored.modelShelfEnabled)
         assertTrue(restored.brainEnabled)
         assertFalse(restored.generatedUiEnabled)
+        assertFalse(restored.supervisedPhoneControlEnabled)
+        assertFalse(restored.fasterEngineEnabled)
+        assertFalse(restored.quickOfflineCommandsEnabled)
         assertFalse(encoded.contains("huggingface.hub.token"))
         assertFalse(encoded.contains("hf_"))
         assertFalse(encoded.contains("externalControlEnabled"))
         assertFalse(encoded.contains("password"))
         assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
+    fun `restoring a settings backup cannot silently turn supervised phone control on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(supervisedPhoneControlEnabled = true, brainEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.supervisedPhoneControlEnabled)
+        assertTrue(live.brainEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.supervisedPhoneControlEnabled)
+        assertTrue(restored.brainEnabled)
+        assertFalse(restored.generatedUiEnabled)
+        assertFalse(restored.modelShelfEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("allowUiActions"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
+    fun `restoring a settings backup cannot silently turn the faster engine on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(fasterEngineEnabled = true, brainEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.fasterEngineEnabled)
+        assertTrue(live.brainEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.fasterEngineEnabled)
+        assertTrue(restored.brainEnabled)
+        assertFalse(restored.generatedUiEnabled)
+        assertFalse(restored.supervisedPhoneControlEnabled)
+        assertFalse(restored.modelShelfEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("allowUiActions"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
+    fun `the faster engine stays off unless the owner enables it`() {
+        val store = InMemoryAssistantCapabilitySettingsStore()
+        assertFalse(store.load().fasterEngineEnabled)
+        assertFalse(AssistantCapabilitySettings().fasterEngineEnabled)
+        store.save(AssistantCapabilitySettings(fasterEngineEnabled = true))
+        assertTrue(store.load().fasterEngineEnabled)
+        assertEquals(listOf(AssistantCapability.FASTER_ENGINE), store.load().enabledCapabilities())
+    }
+
+    @Test
+    fun `supervised phone control stays off unless the owner enables it`() {
+        val store = InMemoryAssistantCapabilitySettingsStore()
+        assertFalse(store.load().supervisedPhoneControlEnabled)
+        assertFalse(AssistantCapabilitySettings().supervisedPhoneControlEnabled)
+        store.save(AssistantCapabilitySettings(supervisedPhoneControlEnabled = true))
+        assertTrue(store.load().supervisedPhoneControlEnabled)
+        assertEquals(listOf(AssistantCapability.SUPERVISED_PHONE_CONTROL), store.load().enabledCapabilities())
+    }
+
+    @Test
+    fun `the Model shelf stays off unless the owner enables it`() {
+        val store = InMemoryAssistantCapabilitySettingsStore()
+        assertFalse(store.load().modelShelfEnabled)
+        assertFalse(AssistantCapabilitySettings().modelShelfEnabled)
+        store.save(AssistantCapabilitySettings(modelShelfEnabled = true))
+        assertTrue(store.load().modelShelfEnabled)
+        assertEquals(listOf(AssistantCapability.MODEL_SHELF), store.load().enabledCapabilities())
     }
 
     @Test
@@ -152,5 +228,37 @@ class AssistantCapabilitySettingsStoreTest {
         assertFalse(loaded.mcpClientEnabled)
         assertFalse(loaded.mailboxAccessEnabled)
         assertFalse(Files.readString(file).contains("externalControlEnabled"))
+    }
+
+    @Test
+    fun `restoring a settings backup cannot silently turn quick offline commands on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(quickOfflineCommandsEnabled = true, brainEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.quickOfflineCommandsEnabled)
+        assertTrue(live.brainEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.quickOfflineCommandsEnabled)
+        assertTrue(restored.brainEnabled)
+        assertFalse(restored.generatedUiEnabled)
+        assertFalse(restored.supervisedPhoneControlEnabled)
+        assertFalse(restored.fasterEngineEnabled)
+        assertFalse(restored.modelShelfEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
+    fun `quick offline commands stay off unless the owner enables them`() {
+        val store = InMemoryAssistantCapabilitySettingsStore()
+        assertFalse(store.load().quickOfflineCommandsEnabled)
+        assertFalse(AssistantCapabilitySettings().quickOfflineCommandsEnabled)
+        store.save(AssistantCapabilitySettings(quickOfflineCommandsEnabled = true))
+        assertTrue(store.load().quickOfflineCommandsEnabled)
+        assertEquals(listOf(AssistantCapability.QUICK_OFFLINE_COMMANDS), store.load().enabledCapabilities())
     }
 }
