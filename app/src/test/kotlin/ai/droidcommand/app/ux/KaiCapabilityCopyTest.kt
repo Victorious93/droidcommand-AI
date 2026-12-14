@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 class KaiCapabilityCopyTest {
     @Test
-        fun `lists all thirteen gates and they default off`() {
+    fun `lists all thirteen gates and they default off`() {
         val rows = KaiCapabilityCopy.rows()
         assertEquals(AssistantCapability.entries.toList(), rows.map { it.capability })
         assertEquals(13, rows.size)
