@@ -258,6 +258,11 @@ class LocalLlmProvider(
      */
     fun requestStop() = backend.requestStop()
 
+    /** Measures only a context already loaded through ordinary admission. Never loads or switches a model. */
+    @Synchronized
+    internal fun benchmarkWarm(cancelled: () -> Boolean, nanoTime: () -> Long): WarmBenchmarkSample? =
+        if (loaded) measureWarmBenchmark(backend, cancelled, nanoTime) else null
+
     /** Releases the native context; the next call reloads (and re-verifies) the model. */
     @Synchronized
     fun close() {
@@ -334,6 +339,14 @@ class LocalProviderPool(
         providers.filterKeys { it != modelId }.values.forEach { it.close() }
         return providers.getOrPut(modelId) { LocalLlmProvider(modelId, repository, backendFactory(), memory = memory, admission = admission, peakProbe = peakProbe) }
     }
+
+    /** Call off the UI thread. Serialized with model switches and with chat on the resident provider. */
+    @Synchronized
+    fun benchmarkWarm(
+        modelId: String,
+        cancelled: () -> Boolean = { false },
+        nanoTime: () -> Long = System::nanoTime,
+    ): WarmBenchmarkSample? = providers[modelId]?.benchmarkWarm(cancelled, nanoTime)
 
     /** Unloads [modelId] if it is loaded, e.g. before its file is deleted. */
     @Synchronized
