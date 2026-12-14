@@ -20,9 +20,9 @@ import ai.droidcommand.coding.CodingSession
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -190,11 +190,17 @@ private fun SessionCard(session: CodingSession, paired: Boolean, onAdvance: () -
             val continueLabel = CodingPresentation.continueLabel(session.phase)
             if (open && !paired && continueLabel != null) {
                 DroidPrimaryButton(
-                    onClick = { selected = null; onAdvance() },
+                    onClick = {
+                        selected = null
+                        onAdvance()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(continueLabel) }
                 DroidTextButton(
-                    onClick = { selected = null; onCancel() },
+                    onClick = {
+                        selected = null
+                        onCancel()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Cancel this session") }
             }
