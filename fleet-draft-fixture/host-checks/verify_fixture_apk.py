@@ -74,9 +74,16 @@ def check_classes(classes, class_names):
 def check_archive(archive):
     files = archive.infolist()
     names = {entry.filename for entry in files}
-    if (not REQUIRED <= names <= ALLOWED or len(files) != len(names)
-            or sum(entry.file_size for entry in files) > MAX_SIZE):
-        raise ValueError("unexpected APK archive contents")
+    extras = sorted(names - ALLOWED)
+    if extras:
+        shown = ", ".join(ascii(name[:120]) for name in extras[:12])
+        raise ValueError(f"unexpected APK entry ({len(extras)} total): {shown}")
+    if not REQUIRED <= names:
+        raise ValueError("missing required manifest or DEX")
+    if len(files) != len(names):
+        raise ValueError("duplicate APK entries")
+    if sum(entry.file_size for entry in files) > MAX_SIZE:
+        raise ValueError("APK uncompressed contents exceed the limit")
 
 
 def verify(apk, apkanalyzer, dexdump):
