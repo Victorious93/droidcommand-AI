@@ -348,3 +348,14 @@ check-ins, and agent runtime. The manifest inventory pins the exact exported
 Activity, filter, no-history settings, and absence of other components in that
 process. New formats or local inference need their own explicit review step
 and must not use this share intent as authorization to perform work.
+
+The same isolated review Activity accepts one explicitly shared PNG or JPEG.
+It rejects broad MIME types, mismatched ClipData/EXTRA_STREAM, embedded intents,
+and write, prefix, or persistable grant flags. The sender's temporary read grant
+is checked again after the owner taps **Reveal image on this phone**. The app
+does not retain the URI grant or forward/save the image. It asks for the exact
+MIME, accepts a regular file descriptor only, and checks both the byte and
+decoded bitmap limits on the same private snapshot. Close, replacement, leaving
+the screen, or the five-second deadline discards results; no provider call runs
+on the UI thread. A stalled provider can occupy the single worker until it
+returns. The preview neither captures a screen nor starts a model.
