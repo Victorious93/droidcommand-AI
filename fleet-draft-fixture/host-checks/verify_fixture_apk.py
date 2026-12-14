@@ -65,12 +65,12 @@ def reject_descriptor(reason, descriptor):
     raise ValueError(f"{reason}: {ascii(descriptor[:160])}")
 
 
-def check_classes(classes, class_names, *, empty_markers=frozenset(), empty_resource_class=False):
+def check_classes(classes, class_names, *, empty_markers=frozenset(), inert_resource_class=False):
     roots = set()
     if len(classes) > 2048:
         raise ValueError("too many packaged classes")
     for descriptor in sorted(classes):
-        if descriptor == RESOURCE_CLASS and empty_resource_class:
+        if descriptor == RESOURCE_CLASS and inert_resource_class:
             continue
         if BACKPORT.fullmatch(descriptor):
             continue
@@ -105,8 +105,65 @@ def check_archive(archive):
         raise ValueError("APK uncompressed contents exceed the limit")
 
 
+def read_uleb(data, offset):
+    value = 0
+    for i in range(5):
+        if not 0 <= offset < len(data):
+            raise ValueError("invalid DEX member data")
+        byte = data[offset]
+        value |= (byte & 127) << (7 * i)
+        offset += 1
+        if byte < 128 and value <= 0xffffffff:
+            return value, offset
+    raise ValueError("invalid DEX member data")
+
+
+def verify_resource_constructor(data, members, owner, superclass):
+    """Permit only AGP's ordinary no-arg Object constructor on the exact R."""
+    def table(header, index, layout):
+        count, start = struct.unpack_from("<II", data, header)
+        stride = struct.calcsize(layout)
+        if not 0 <= index < count or start < 112 or start + count * stride > len(data):
+            raise ValueError("invalid DEX constructor reference")
+        return struct.unpack_from(layout, data, start + index * stride)
+
+    def string(index, expected):
+        (start,) = table(56, index, "<I")
+        n, start = read_uleb(data, start)
+        return n == len(expected) and data[start:start + n + 1] == expected + b"\0"
+
+    def type_is(index, descriptor):
+        (name,) = table(64, index, "<I")
+        return string(name, descriptor)
+
+    def method_is(index, holder):
+        actual, proto, name = table(88, index, "<HHI")
+        _, result, params = table(72, proto, "<III")
+        return actual == holder and not params and type_is(result, b"V") and string(name, b"<init>")
+
+    values = []
+    cursor = members
+    for _ in range(7):
+        value, cursor = read_uleb(data, cursor)
+        values.append(value)
+    static, instance, direct, virtual, method, flags, code = values
+    if ((static, instance, direct, virtual) != (0, 0, 1, 0)
+            or flags not in (0x10000, 0x10001, 0x10002, 0x10004)
+            or code < 112 or code % 4 or code + 24 > len(data)
+            or not method_is(method, owner)
+            or not type_is(superclass, b"Ljava/lang/Object;")):
+        raise ValueError("unexpected generated resource constructor")
+    registers, inputs, outgoing, tries, _, size = struct.unpack_from("<4HII", data, code)
+    invoke, target, args, ret = struct.unpack_from("<4H", data, code + 16)
+    # invoke-direct {v0}, Object.<init>(); return-void. No other code or handlers.
+    if ((registers, inputs, outgoing, tries, size) != (1, 1, 1, 0, 4)
+            or (invoke, args, ret) != (0x1070, 0, 0x000e)
+            or not method_is(target, superclass)):
+        raise ValueError("unexpected generated resource constructor code")
+
+
 def empty_generated_classes(data, classes):
-    """Recognize inert D8 constructor markers and the exact empty AGP R class.
+    """Recognize inert D8 constructor markers and the exact inert AGP R class.
 
     A DEX class_def has eight uint32 fields. Inspect flags and offsets by the
     same definition index dexdump uses, not by trusting the name suffix alone.
@@ -124,11 +181,13 @@ def empty_generated_classes(data, classes):
     verified = set()
     resource_verified = False
     for i, name in candidates:
-        _, flags, _, interfaces, _, _, members, static_values = struct.unpack_from(
+        owner, flags, superclass, interfaces, _, _, members, static_values = struct.unpack_from(
             "<8I", data, offset + i * 32)
         if name == RESOURCE_CLASS:
-            if interfaces or members or static_values:
+            if interfaces or static_values:
                 reject_descriptor("nonempty generated resource class", name)
+            if members:
+                verify_resource_constructor(data, members, owner, superclass)
             resource_verified = True
         else:
             if not flags & 0x1000 or interfaces or members or static_values:
@@ -160,10 +219,10 @@ def verify(apk, apkanalyzer, dexdump):
         manifest = subprocess.check_output([apkanalyzer, "manifest", "print", str(apk)], timeout=30)
         check_manifest(ET.fromstring(manifest))
         primary_inventory = read_dex_classes(archive, tmp, dexdump, "classes.dex")
-        markers, empty_resource_class = empty_generated_classes(archive.read("classes.dex"), primary_inventory)
+        markers, inert_resource_class = empty_generated_classes(archive.read("classes.dex"), primary_inventory)
         primary = set(primary_inventory)
         check_classes(primary, set(FIXTURE_CLASSES) | set(CORE_CLASSES), empty_markers=markers,
-                      empty_resource_class=empty_resource_class)
+                      inert_resource_class=inert_resource_class)
         classes_by_dex = {"classes.dex": sorted(primary)}
         classes = primary
         if SECONDARY_DEX in archive.namelist():
@@ -185,7 +244,7 @@ def verify(apk, apkanalyzer, dexdump):
         "sha256": digest,
         "classes": sorted(classes), "classes_by_dex": classes_by_dex,
         "synthetic_constructor_markers": sorted(markers),
-        "empty_generated_resource_class": empty_resource_class, "native_libraries": False,
+        "verified_generated_resource_class": inert_resource_class, "native_libraries": False,
         "signer_verified": False, "device_tested": False,
     }
 
