@@ -303,11 +303,16 @@ private fun AssistantCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(18.dp).clip(CircleShape).background(assistant.accent.composeColor()))
                 Text(assistant.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (active) Text("In Chat", style = MaterialTheme.typography.labelMedium, color = AccentCyan)
+                if (active) {
+                    Text("In Chat", style = MaterialTheme.typography.labelMedium, color = AccentCyan)
+                }
             }
             Text(
-                if (assistant.builtIn) "Built-in. Same as Chat today: the model you already picked, no extra instructions, no extra tool list."
-                else assistant.instructions.ifBlank { "(no extra instructions)" },
+                if (assistant.builtIn) {
+                    "Built-in. Same as Chat today: the model you already picked, no extra instructions, no extra tool list."
+                } else {
+                    assistant.instructions.ifBlank { "(no extra instructions)" }
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
