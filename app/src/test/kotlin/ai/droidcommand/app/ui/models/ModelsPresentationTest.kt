@@ -1,6 +1,8 @@
 package ai.droidcommand.app.ui.models
 
+import ai.droidcommand.llm.local.BackendKind
 import ai.droidcommand.llm.local.RamFitVerdict
+import ai.droidcommand.llm.local.WarmBenchmarkSample
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -101,5 +103,22 @@ class ModelsPresentationTest {
         assertNull(ModelsPresentation.searchable(""))
         assertNull(ModelsPresentation.searchable("   "))
         assertEquals("qwen 0.5b", ModelsPresentation.searchable("  qwen 0.5b "))
+    }
+
+    @Test
+    fun `warm benchmark names the measured backend and does not call stream fragments tokens`() {
+        val sample = WarmBenchmarkSample(BackendKind.VULKAN, 25.25, 1_250.0, 20)
+        assertEquals(
+            listOf("Backend used: Vulkan", "First text: 25.3 ms", "Generation: 1250.0 ms", "Output: 20 text fragments (16.0/s)"),
+            ModelsPresentation.warmBenchmarkLines("model", "model", sample),
+        )
+    }
+
+    @Test
+    fun `warm benchmark results do not carry over to another model`() {
+        val sample = WarmBenchmarkSample(BackendKind.CPU, 5.0, 100.0, 8)
+        assertTrue(ModelsPresentation.warmBenchmarkLines("other", "model", sample).isEmpty())
+        assertTrue(ModelsPresentation.warmBenchmarkLines(null, "model", sample).isEmpty())
+        assertTrue(ModelsPresentation.warmBenchmarkLines("model", "model", null).isEmpty())
     }
 }

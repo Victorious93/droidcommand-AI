@@ -18,11 +18,13 @@ import ai.droidcommand.llm.local.HuggingFaceGgufClient
 import ai.droidcommand.llm.local.HuggingFaceGgufFile
 import ai.droidcommand.llm.local.HuggingFaceRepoHit
 import ai.droidcommand.llm.local.HuggingFaceSearchResult
+import ai.droidcommand.llm.local.InferenceException
 import ai.droidcommand.llm.local.ModelMetadata
 import ai.droidcommand.llm.local.RamFit
 import ai.droidcommand.llm.local.RamFitAssessment
 import ai.droidcommand.llm.local.RamFitVerdict
 import ai.droidcommand.llm.local.ScannedGguf
+import ai.droidcommand.llm.local.WarmBenchmarkSample
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -42,7 +44,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -61,6 +65,14 @@ data class HubFileRow(
     val installed: Boolean,
     val installedId: String? = null,
     val download: ModelDownloadState = ModelDownloadState.Idle,
+)
+
+data class ModelBenchmarkUi(
+    val modelId: String? = null,
+    val running: Boolean = false,
+    val stopping: Boolean = false,
+    val sample: WarmBenchmarkSample? = null,
+    val notice: String? = null,
 )
 
 data class ModelsUiState(
@@ -86,6 +98,7 @@ data class ModelsUiState(
     val allFilesAccess: Boolean = false,
     val explainAllFiles: Boolean = false,
     val confirmDeleteId: String? = null,
+    val benchmark: ModelBenchmarkUi = ModelBenchmarkUi(),
 )
 
 @HiltViewModel
@@ -102,6 +115,7 @@ class ModelsViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(ModelsUiState())
     val state: StateFlow<ModelsUiState> = mutableState.asStateFlow()
     private val downloadJobs = mutableMapOf<String, Job>()
+    private var benchmarkJob: Job? = null
 
     /** The Hugging Face files shown so far, by their download id, so Stop and Cancel can find the model they belong to. */
     private val hubMeta = ConcurrentHashMap<String, ModelMetadata>()
@@ -284,8 +298,45 @@ class ModelsViewModel @Inject constructor(
     }
 
     fun select(id: String) {
+        if (mutableState.value.activeId != id) stopBenchmark()
         selectForChat(id)
-        mutableState.update { it.copy(activeId = id, status = "Selected. Chat will run this model on the device.") }
+        mutableState.update {
+            val benchmark = it.benchmark.takeIf { test -> test.running || test.modelId == id } ?: ModelBenchmarkUi()
+            it.copy(activeId = id, status = "Selected. Chat will run this model on the device.", benchmark = benchmark)
+        }
+    }
+
+    fun benchmarkSelected() {
+        val current = mutableState.value
+        val id = current.activeId ?: return
+        if (current.benchmark.running || current.nativeProblem != null || current.installed.none { it.id == id }) return
+        mutableState.update { it.copy(benchmark = ModelBenchmarkUi(modelId = id, running = true)) }
+        benchmarkJob = viewModelScope.launch {
+            var result = ModelBenchmarkUi()
+            try {
+                val sample = withContext(Dispatchers.IO) {
+                    // Never create a provider or load a model for this test.
+                    runtime.resources.pool?.benchmarkWarm(id, cancelled = { !isActive })
+                }
+                result = ModelBenchmarkUi(
+                    modelId = id,
+                    sample = sample,
+                    notice = if (sample == null) "No sample. Get a reply from this model in on-device Chat, then try again." else null,
+                )
+            } catch (_: InferenceException) {
+                result = ModelBenchmarkUi(modelId = id, notice = "This test couldn't finish on the loaded model.")
+            } finally {
+                val finished = result
+                val show = isActive
+                mutableState.update { it.copy(benchmark = if (show && it.activeId == id) finished else ModelBenchmarkUi()) }
+            }
+        }
+    }
+
+    fun stopBenchmark() {
+        if (!mutableState.value.benchmark.running) return
+        mutableState.update { it.copy(benchmark = it.benchmark.copy(stopping = true)) }
+        benchmarkJob?.cancel()
     }
 
     fun askDelete(id: String) = mutableState.update { it.copy(confirmDeleteId = id) }
@@ -294,6 +345,7 @@ class ModelsViewModel @Inject constructor(
 
     fun confirmDelete() {
         val id = mutableState.value.confirmDeleteId ?: return
+        if (mutableState.value.benchmark.modelId == id) stopBenchmark()
         mutableState.update { it.copy(confirmDeleteId = null, status = "Deleting…") }
         viewModelScope.launch(Dispatchers.IO) {
             runtime.remove(id)

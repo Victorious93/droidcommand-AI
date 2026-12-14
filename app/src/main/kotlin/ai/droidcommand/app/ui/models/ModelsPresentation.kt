@@ -1,7 +1,9 @@
 package ai.droidcommand.app.ui.models
 
 import ai.droidcommand.app.ui.components.PillTone
+import ai.droidcommand.llm.local.BackendKind
 import ai.droidcommand.llm.local.RamFitVerdict
+import ai.droidcommand.llm.local.WarmBenchmarkSample
 import java.util.Locale
 
 /** The three places a model can come from. One tab each, so the screen is no longer one long scroll. */
@@ -80,6 +82,24 @@ internal object ModelsPresentation {
      * It is a hint for someone who does not know what the quant names mean, not a measurement made by this app.
      */
     fun isCommonPick(quant: String?): Boolean = quant.equals("Q4_K_M", ignoreCase = true)
+
+    fun warmBenchmarkLines(currentId: String?, testedId: String?, sample: WarmBenchmarkSample?): List<String> {
+        if (sample == null || currentId == null || currentId != testedId) return emptyList()
+        val backend = when (sample.backend) {
+            BackendKind.CPU -> "CPU"
+            BackendKind.OPENCL -> "OpenCL"
+            BackendKind.VULKAN -> "Vulkan"
+        }
+        val first = String.format(Locale.ROOT, "%.1f ms", sample.firstDeltaMillis)
+        val elapsed = String.format(Locale.ROOT, "%.1f ms", sample.elapsedMillis)
+        val rate = String.format(Locale.ROOT, "%.1f/s", sample.outputDeltas * 1_000.0 / sample.elapsedMillis)
+        return listOf(
+            "Backend used: $backend",
+            "First text: $first",
+            "Generation: $elapsed",
+            "Output: ${sample.outputDeltas} text fragments ($rate)",
+        )
+    }
 
     /** What the search tab shows for a trimmed query; blank means nothing to search yet. */
     fun searchable(query: String): String? = query.trim().takeIf { it.isNotEmpty() }
