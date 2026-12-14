@@ -142,7 +142,7 @@ fun SettingsScreen(
                 status = hfStatus,
                 onSave = viewModel::saveHuggingFaceToken,
                 onClear = viewModel::clearHuggingFaceToken,
-                note = "Not required: public GGUF search and download work without it. The token is only sent to huggingface.co.",
+                note = "Optional, for gated Hugging Face models. Stored encrypted on this phone, never in logs or settings backups. Used only for huggingface.co. Public GGUF search still works without it.",
             )
         }
 

@@ -121,6 +121,27 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn the Model shelf on or restore a token`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(modelShelfEnabled = true, brainEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.modelShelfEnabled)
+        assertTrue(live.brainEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\nhuggingface.hub.token=hf_notreal\n",
+        )
+        assertFalse(restored.modelShelfEnabled)
+        assertTrue(restored.brainEnabled)
+        assertFalse(restored.generatedUiEnabled)
+        assertFalse(encoded.contains("huggingface.hub.token"))
+        assertFalse(encoded.contains("hf_"))
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
     fun `brain stays off unless the owner enables it and that does not enable other gates`() {
         val file = Files.createTempDirectory("kai-settings").resolve("assistant.settings")
         val store = FileAssistantCapabilitySettingsStore(file)

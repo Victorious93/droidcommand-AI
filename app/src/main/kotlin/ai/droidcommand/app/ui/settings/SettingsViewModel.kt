@@ -92,6 +92,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setModelShelfEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(modelShelfEnabled = enabled))
+        refreshCapabilities()
+    }
+
     fun setScheduledCheckInsEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(scheduledCheckInsEnabled = enabled))
         checkIns.applyMaster(enabled)

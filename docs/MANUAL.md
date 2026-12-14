@@ -47,9 +47,9 @@ The bar at the bottom has five tabs.
 |---|---|
 | **Fleet** | Your other Victorious apps: which are installed, paired, and reachable. |
 | **AI Chat** | Where you ask questions and run helper bots. |
-| **Models** | Pick a `.gguf` from storage or download one from the free catalog, to run on this phone. (A model on your PC is set under Settings → PC-hosted models.) |
+| **Models** | Pick a `.gguf` from storage or download one from the free catalog, to run on this phone. With **Model shelf** on you can also search Hugging Face. (A model on your PC is set under Settings → PC-hosted models.) |
 | **Settings** | Cloud keys, voice, look, and Remote Control switches. |
-| **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, the Activity log, extra tools, MCP servers, and the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards). |
+| **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, the Activity log, extra tools, MCP servers, and the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards, scheduled check-ins, Model shelf). |
 
 ![Fleet tab](images/manual/fleet.png)
 *Fleet: status, Refresh, "Connect a computer or another phone", and My PC. Empty until you pair something.*
@@ -98,6 +98,13 @@ Pair confirmation opens; installing never makes an app trusted. **Auto-update** 
 
 - **On this phone.** A `.gguf` file lets Chat work without a cloud key. Pick a file you already have or download one
   from the catalog (checked against a published SHA-256 before it loads). Some models are large; use Wi-Fi.
+- **Model shelf (off by default).** Advanced → Built-in features → Model shelf. Then on Models → Search you can look
+  up GGUF files on Hugging Face. Each file shows size and a **Will it run on my phone?** badge (Good / Tight / Too big).
+  That badge is an estimate from file size, this phone's RAM and free storage, whether the chip is arm64, and the
+  Android version. A download asks you first and names the size. It uses the same resumable downloader as the catalog.
+  After a download you can run a speed test on this phone (load time and tokens per second). Nothing is uploaded.
+  Restoring a settings backup turns the shelf **off** and never restores a Hugging Face token. An optional token in
+  Settings is stored encrypted and is only sent to huggingface.co.
 - **On your PC.** Settings → PC-hosted models lets Chat talk to Ollama or an OpenAI-compatible server on your PC over your LAN or VPN. This is
   different from importing a `.gguf` onto the phone. See `docs/PC_HOSTED_MODELS.md`.
 - **Cloud keys.** Settings holds API keys for Anthropic, OpenAI, Google (Gemini) and Groq. Keys are stored encrypted

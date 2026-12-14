@@ -8,9 +8,11 @@ import ai.droidcommand.app.localmodels.download.EnqueueResult
 import ai.droidcommand.app.localmodels.download.ModelDownloadScheduler
 import ai.droidcommand.app.localmodels.download.ModelDownloadState
 import ai.droidcommand.app.ui.pchost.PcHostChoice
+import ai.droidcommand.config.AssistantCapabilitySettingsStore
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.llm.local.ChatModelCatalog
 import ai.droidcommand.llm.local.ChatModelCatalogEntry
+import ai.droidcommand.llm.local.FileSpeedTestStore
 import ai.droidcommand.llm.local.GgufFileName
 import ai.droidcommand.llm.local.HttpsHuggingFaceHttp
 import ai.droidcommand.llm.local.HuggingFaceFilesResult
@@ -20,11 +22,14 @@ import ai.droidcommand.llm.local.HuggingFaceRepoHit
 import ai.droidcommand.llm.local.HuggingFaceSearchResult
 import ai.droidcommand.llm.local.InferenceException
 import ai.droidcommand.llm.local.ModelMetadata
-import ai.droidcommand.llm.local.RamFit
-import ai.droidcommand.llm.local.RamFitAssessment
-import ai.droidcommand.llm.local.RamFitVerdict
+import ai.droidcommand.llm.local.PhoneProfile
+import ai.droidcommand.llm.local.SavedSpeedTest
 import ai.droidcommand.llm.local.ScannedGguf
+import ai.droidcommand.llm.local.SpeedTestStore
 import ai.droidcommand.llm.local.WarmBenchmarkSample
+import ai.droidcommand.llm.local.WillItRun
+import ai.droidcommand.llm.local.WillItRunAssessment
+import ai.droidcommand.llm.local.WillItRunVerdict
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -40,6 +45,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,17 +60,23 @@ import javax.inject.Inject
 
 data class CatalogRow(
     val entry: ChatModelCatalogEntry,
-    val fit: RamFitAssessment,
+    val fit: WillItRunAssessment,
     val installed: Boolean,
     val download: ModelDownloadState,
 )
 
 data class HubFileRow(
     val file: HuggingFaceGgufFile,
-    val fit: RamFitAssessment,
+    val fit: WillItRunAssessment,
     val installed: Boolean,
     val installedId: String? = null,
     val download: ModelDownloadState = ModelDownloadState.Idle,
+)
+
+data class PendingModelDownload(
+    val metadata: ModelMetadata,
+    val sizeBytes: Long,
+    val label: String,
 )
 
 data class ModelBenchmarkUi(
@@ -99,6 +111,10 @@ data class ModelsUiState(
     val explainAllFiles: Boolean = false,
     val confirmDeleteId: String? = null,
     val benchmark: ModelBenchmarkUi = ModelBenchmarkUi(),
+    val shelfEnabled: Boolean = false,
+    val pendingDownload: PendingModelDownload? = null,
+    val offerSpeedTestId: String? = null,
+    val savedSpeedTests: Map<String, SavedSpeedTest> = emptyMap(),
 )
 
 @HiltViewModel
@@ -107,8 +123,10 @@ class ModelsViewModel @Inject constructor(
     private val runtime: LocalModelRuntime,
     private val downloads: ModelDownloadScheduler,
     private val vault: EncryptedSecretsVault,
+    private val capabilities: AssistantCapabilitySettingsStore,
 ) : ViewModel() {
     private val prefs = context.getSharedPreferences("chat_prefs", Context.MODE_PRIVATE)
+    private val speedTests: SpeedTestStore = FileSpeedTestStore(context.filesDir.toPath().resolve("local-speed-tests.txt"))
     private val hub = HuggingFaceGgufClient(HttpsHuggingFaceHttp()) {
         vault.getSecret(HuggingFaceGgufClient.SECRET_ID)?.takeIf { it.isNotBlank() }
     }
@@ -133,11 +151,12 @@ class ModelsViewModel @Inject constructor(
             val active = prefs.getString(KEY_LOCAL_MODEL, null)?.takeIf { id -> installed.any { it.id == id } }
             val snap = runtime.resources.memory?.snapshot()
             val previousDownloads = mutableState.value.catalog.associate { it.entry.metadata.id to it.download }
+            val phone = phone(snap)
             val catalog = ChatModelCatalog.all.map { entry ->
                 val size = entry.metadata.sizeBytes ?: 0L
                 CatalogRow(
                     entry = entry,
-                    fit = ram(size, entry.metadata.contextTokens, snap),
+                    fit = willItRun(size, entry.metadata.contextTokens, phone),
                     installed = installed.any { it.id == entry.metadata.id },
                     download = previousDownloads[entry.metadata.id] ?: ModelDownloadState.Idle,
                 )
@@ -145,6 +164,7 @@ class ModelsViewModel @Inject constructor(
             val native = runtime.nativeLibraryProblem()
             val allFiles = hasAllFilesAccess()
             val scanned = if (scan && allFiles) runtime.scanStorage() else emptyList()
+            val saved = speedTests.load().associateBy { it.modelId }
             mutableState.update {
                 it.copy(
                     installed = installed,
@@ -156,10 +176,17 @@ class ModelsViewModel @Inject constructor(
                     allFilesAccess = allFiles,
                     ramTotalBytes = snap?.totalBytes ?: deviceTotal(),
                     ramFreeBytes = snap?.availableBytes ?: deviceAvailable(),
+                    shelfEnabled = capabilities.load().modelShelfEnabled,
+                    savedSpeedTests = saved,
                 )
             }
             catalog.forEach { watchDownload(it.entry.metadata) }
         }
+    }
+
+    /** Re-reads the Model-shelf switch when the screen is shown, so turning it on in Advanced is picked up. */
+    fun onShown() {
+        mutableState.update { it.copy(shelfEnabled = capabilities.load().modelShelfEnabled) }
     }
 
     fun setSearchQuery(query: String) = mutableState.update { it.copy(searchQuery = query) }
@@ -168,6 +195,10 @@ class ModelsViewModel @Inject constructor(
     @Volatile private var searchSeq = 0
 
     fun search() {
+        if (!shelfOn()) {
+            mutableState.update { it.copy(searching = false, searchError = SHELF_OFF) }
+            return
+        }
         val q = ModelsPresentation.searchable(mutableState.value.searchQuery) ?: return
         val seq = ++searchSeq
         mutableState.update { it.copy(searching = true, searchError = null, hubFiles = emptyList(), hubRepo = null) }
@@ -209,9 +240,13 @@ class ModelsViewModel @Inject constructor(
     fun dismissStatus() = mutableState.update { it.copy(status = null) }
 
     fun openRepo(repoId: String) {
+        if (!shelfOn()) {
+            mutableState.update { it.copy(searching = false, searchError = SHELF_OFF) }
+            return
+        }
         mutableState.update { it.copy(searching = true, searchError = null, hubRepo = repoId, hubFiles = emptyList()) }
         viewModelScope.launch(Dispatchers.IO) {
-            val snap = runtime.resources.memory?.snapshot()
+            val phone = phone(runtime.resources.memory?.snapshot())
             val installed = runtime.list()
             val result = hub.listGgufFiles(repoId)
             mutableState.update { ui ->
@@ -226,7 +261,7 @@ class ModelsViewModel @Inject constructor(
                             val kept = if (match == null) hubMetadata(file)?.let(runtime::partialBytes) ?: 0L else 0L
                             HubFileRow(
                                 file = file,
-                                fit = ram(file.sizeBytes, DEFAULT_CONTEXT, snap),
+                                fit = willItRun(file.sizeBytes, DEFAULT_CONTEXT, phone),
                                 installed = match != null,
                                 installedId = match?.id,
                                 download = if (kept > 0L) ModelDownloadState.Stopped(kept) else ModelDownloadState.Idle,
@@ -240,7 +275,7 @@ class ModelsViewModel @Inject constructor(
     }
 
     fun downloadCatalog(id: String) {
-        enqueue(ChatModelCatalog.find(id) ?: return)
+        askDownload(ChatModelCatalog.find(id) ?: return)
     }
 
     fun downloadHub(file: HuggingFaceGgufFile) {
@@ -249,7 +284,15 @@ class ModelsViewModel @Inject constructor(
             mutableState.update { it.copy(status = "Hugging Face did not publish a SHA-256 for this file, so it cannot be downloaded here. Import it from storage instead.") }
             return
         }
-        enqueue(meta)
+        askDownload(meta)
+    }
+
+    fun dismissDownload() = mutableState.update { it.copy(pendingDownload = null) }
+
+    fun confirmDownload() {
+        val pending = mutableState.value.pendingDownload ?: return
+        mutableState.update { it.copy(pendingDownload = null) }
+        enqueue(pending.metadata)
     }
 
     /** Stop: ends the transfer and keeps what is downloaded; Download / Resume continues from it. */
@@ -307,28 +350,58 @@ class ModelsViewModel @Inject constructor(
     }
 
     fun benchmarkSelected() {
+        val id = mutableState.value.activeId ?: return
+        runSpeedTest(id, requireActive = true)
+    }
+
+    fun runOfferedSpeedTest() {
+        val id = mutableState.value.offerSpeedTestId ?: return
+        runSpeedTest(id, requireActive = false)
+    }
+
+    fun dismissSpeedTestOffer() = mutableState.update { it.copy(offerSpeedTestId = null) }
+
+    /**
+     * One-tap speed test using the existing warm benchmark. Does not change Chat's selected model.
+     * Results stay on this phone; nothing is uploaded.
+     */
+    private fun runSpeedTest(id: String, requireActive: Boolean) {
         val current = mutableState.value
-        val id = current.activeId ?: return
         if (current.benchmark.running || current.nativeProblem != null || current.installed.none { it.id == id }) return
-        mutableState.update { it.copy(benchmark = ModelBenchmarkUi(modelId = id, running = true)) }
+        if (requireActive && current.activeId != id) return
+        mutableState.update { it.copy(benchmark = ModelBenchmarkUi(modelId = id, running = true), offerSpeedTestId = null) }
         benchmarkJob = viewModelScope.launch {
             var result = ModelBenchmarkUi()
             try {
                 val sample = withContext(Dispatchers.IO) {
                     // Never create a provider or load a model for this test.
-                    runtime.resources.pool?.benchmarkWarm(id, cancelled = { !isActive })
+                    val measured = runtime.resources.pool?.benchmarkWarm(id, cancelled = { !isActive })
+                    if (measured != null) persistSpeedTest(id, measured)
+                    measured
                 }
                 result = ModelBenchmarkUi(
                     modelId = id,
                     sample = sample,
-                    notice = if (sample == null) "No sample. Get a reply from this model in on-device Chat, then try again." else null,
+                    notice = if (sample == null) {
+                        "No sample. Get a reply from this model in on-device Chat, then try again. Chat's selected model was not changed."
+                    } else {
+                        null
+                    },
                 )
             } catch (_: InferenceException) {
                 result = ModelBenchmarkUi(modelId = id, notice = "This test couldn't finish on the loaded model.")
             } finally {
                 val finished = result
                 val show = isActive
-                mutableState.update { it.copy(benchmark = if (show && it.activeId == id) finished else ModelBenchmarkUi()) }
+                val saved = withContext(Dispatchers.IO + NonCancellable) {
+                    if (finished.sample != null) speedTests.load().associateBy { it.modelId } else null
+                }
+                mutableState.update { ui ->
+                    ui.copy(
+                        benchmark = if (show) finished else ModelBenchmarkUi(),
+                        savedSpeedTests = saved ?: ui.savedSpeedTests,
+                    )
+                }
             }
         }
     }
@@ -372,12 +445,29 @@ class ModelsViewModel @Inject constructor(
 
     fun onReturnedFromSettings() = refresh(scan = true)
 
-    private fun enqueue(metadata: ai.droidcommand.llm.local.ModelMetadata) {
-        val snap = runtime.resources.memory?.snapshot()
+    private fun askDownload(metadata: ModelMetadata) {
+        val size = metadata.sizeBytes ?: 0L
+        val fit = willItRun(size, metadata.contextTokens, phone(runtime.resources.memory?.snapshot()))
+        if (fit.verdict == WillItRunVerdict.TOO_BIG) {
+            mutableState.update { it.copy(status = fit.reason) }
+            return
+        }
+        mutableState.update {
+            it.copy(
+                pendingDownload = PendingModelDownload(
+                    metadata = metadata,
+                    sizeBytes = size,
+                    label = metadata.displayName,
+                ),
+            )
+        }
+    }
+
+    private fun enqueue(metadata: ModelMetadata) {
         val size = metadata.sizeBytes
-        if (size != null && snap != null) {
-            val fit = RamFit.assess(size, metadata.contextTokens, snap.totalBytes, snap.availableBytes)
-            if (fit.verdict == RamFitVerdict.TOO_BIG) {
+        if (size != null) {
+            val fit = willItRun(size, metadata.contextTokens, phone(runtime.resources.memory?.snapshot()))
+            if (fit.verdict == WillItRunVerdict.TOO_BIG) {
                 mutableState.update { it.copy(status = fit.reason) }
                 return
             }
@@ -414,10 +504,12 @@ class ModelsViewModel @Inject constructor(
                             }
                         },
                         status = when (state) {
-                            ModelDownloadState.Installed -> "Downloaded and verified."
+                            ModelDownloadState.Installed ->
+                                "Downloaded and verified. You can run a speed test without switching Chat's model."
                             is ModelDownloadState.Failed -> state.reason
                             else -> ui.status
                         },
+                        offerSpeedTestId = if (finished) id else ui.offerSpeedTestId,
                     )
                 }
                 if (finished) refresh(scan = false)
@@ -497,15 +589,36 @@ class ModelsViewModel @Inject constructor(
 
     private fun ramSuffix(sizeBytes: Long?, contextTokens: Int): String {
         val size = sizeBytes ?: return ""
-        val snap = runtime.resources.memory?.snapshot() ?: return ""
-        val fit = RamFit.assess(size, contextTokens, snap.totalBytes, snap.availableBytes)
-        return if (fit.verdict == RamFitVerdict.TOO_BIG || fit.verdict == RamFitVerdict.TIGHT) " ${fit.reason}" else ""
+        val fit = willItRun(size, contextTokens, phone(runtime.resources.memory?.snapshot()))
+        return if (fit.verdict == WillItRunVerdict.TOO_BIG || fit.verdict == WillItRunVerdict.TIGHT) " ${fit.reason}" else ""
     }
 
-    private fun ram(size: Long, contextTokens: Int, snap: ai.droidcommand.llm.local.MemorySnapshot?): RamFitAssessment {
-        val total = snap?.totalBytes ?: deviceTotal()
-        val available = snap?.availableBytes ?: deviceAvailable()
-        return RamFit.assess(size, contextTokens, total, available)
+    private fun willItRun(size: Long, contextTokens: Int, phone: PhoneProfile): WillItRunAssessment =
+        WillItRun.assess(size, contextTokens, phone)
+
+    private fun phone(snap: ai.droidcommand.llm.local.MemorySnapshot?): PhoneProfile =
+        PhoneProfile(
+            totalRamBytes = snap?.totalBytes ?: deviceTotal(),
+            availableRamBytes = snap?.availableBytes ?: deviceAvailable(),
+            freeStorageBytes = context.filesDir.usableSpace,
+            abis = Build.SUPPORTED_ABIS.toList(),
+            androidSdk = Build.VERSION.SDK_INT,
+        )
+
+    private fun shelfOn(): Boolean = capabilities.load().modelShelfEnabled
+
+    private fun persistSpeedTest(id: String, sample: WarmBenchmarkSample) {
+        val elapsed = sample.elapsedMillis.takeIf { it > 0.0 } ?: return
+        val tokens = (sample.generatedTokens ?: sample.outputDeltas).coerceAtLeast(0)
+        val saved = SavedSpeedTest(
+            modelId = id,
+            tokensPerSecond = tokens * 1_000.0 / elapsed,
+            backend = sample.backend.name,
+            savedAtMs = System.currentTimeMillis(),
+            firstTextMillis = sample.firstDeltaMillis,
+            generatedTokens = sample.generatedTokens,
+        )
+        speedTests.save(saved)
     }
 
     private fun deviceTotal(): Long {
@@ -546,6 +659,8 @@ class ModelsViewModel @Inject constructor(
         const val DEFAULT_CONTEXT = 2048
         const val MEGABYTE = 1024L * 1024L
         const val PROGRESS_STEP_BYTES = 64L * MEGABYTE
+        const val SHELF_OFF =
+            "Turn on Model shelf under Advanced → Built-in features to search Hugging Face from this phone."
 
         fun hubId(file: HuggingFaceGgufFile): String = "hf-" + (file.sha256 ?: file.fileName).take(16)
     }

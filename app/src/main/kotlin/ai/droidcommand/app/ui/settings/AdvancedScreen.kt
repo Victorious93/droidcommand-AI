@@ -354,6 +354,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.SKILL_FILE_IMPORT to "Skill file import",
         AssistantCapability.GENERATED_UI to "Answer cards",
         AssistantCapability.SCHEDULED_CHECKINS to "Scheduled check-ins",
+        AssistantCapability.MODEL_SHELF to "Model shelf",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -392,6 +393,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.SKILL_FILE_IMPORT -> viewModel.setSkillFileImportEnabled(on)
                                 AssistantCapability.GENERATED_UI -> viewModel.setGeneratedUiEnabled(on)
                                 AssistantCapability.SCHEDULED_CHECKINS -> viewModel.setScheduledCheckInsEnabled(on)
+                                AssistantCapability.MODEL_SHELF -> viewModel.setModelShelfEnabled(on)
                                 else -> Unit
                             }
                         },
