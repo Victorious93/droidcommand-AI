@@ -86,7 +86,9 @@ class QuickCommandViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.Default) {
             mutable.update { it.copy(busy = true) }
             val decision = runtime.engine.approve(match, skipThisHarmless = skip)
-            if (decision is QuickDecision.ReadyToRun) finishRun(decision) else {
+            if (decision is QuickDecision.ReadyToRun) {
+                finishRun(decision)
+            } else {
                 mutable.update { it.copy(busy = false, pending = null, notice = "That command was not run.") }
             }
         }
