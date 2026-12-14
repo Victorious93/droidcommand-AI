@@ -29,6 +29,7 @@ enum class AssistantCapability(val wireName: String) {
     KAI_BUILD("kaiBuildEnabled"),
     BRAIN("brainEnabled"),
     BOT_MAKER("botMakerEnabled"),
+    QUICK_OFFLINE_COMMANDS("quickOfflineCommandsEnabled"),
     FASTER_ENGINE("fasterEngineEnabled"),
 }
 
@@ -47,6 +48,7 @@ data class AssistantCapabilitySettings(
     val kaiBuildEnabled: Boolean = false,
     val brainEnabled: Boolean = false,
     val botMakerEnabled: Boolean = false,
+    val quickOfflineCommandsEnabled: Boolean = false,
     val fasterEngineEnabled: Boolean = false,
 ) {
     fun isEnabled(capability: AssistantCapability): Boolean = when (capability) {
@@ -64,6 +66,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.KAI_BUILD -> kaiBuildEnabled
         AssistantCapability.BRAIN -> brainEnabled
         AssistantCapability.BOT_MAKER -> botMakerEnabled
+        AssistantCapability.QUICK_OFFLINE_COMMANDS -> quickOfflineCommandsEnabled
         AssistantCapability.FASTER_ENGINE -> fasterEngineEnabled
     }
 
@@ -93,6 +96,7 @@ data class AssistantCapabilitySettings(
                 kaiBuildEnabled = reader.optionalBoolean(ConfigKeys.KAI_BUILD_ENABLED),
                 brainEnabled = reader.optionalBoolean(ConfigKeys.BRAIN_ENABLED),
                 botMakerEnabled = reader.optionalBoolean(ConfigKeys.BOT_MAKER_ENABLED),
+                quickOfflineCommandsEnabled = reader.optionalBoolean(ConfigKeys.QUICK_OFFLINE_COMMANDS_ENABLED),
                 fasterEngineEnabled = reader.optionalBoolean(ConfigKeys.FASTER_ENGINE_ENABLED),
             )
         }
