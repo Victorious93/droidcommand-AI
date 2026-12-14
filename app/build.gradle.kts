@@ -128,6 +128,7 @@ dependencies {
     implementation(project(":core-config"))
     implementation(project(":core-generated-ui"))
     implementation(project(":core-checkins"))
+    implementation(project(":core-quick-commands"))
     implementation(project(":core-conversations"))
     implementation(project(":core-rag-android"))
     implementation(project(":core-llm-local-android"))

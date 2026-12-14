@@ -10,6 +10,7 @@ import ai.droidcommand.app.fleetworker.ComposeBatchOfferPrompt
 import ai.droidcommand.app.fleetworker.FleetWorkerController
 import ai.droidcommand.app.fleetworker.FleetWorkerSettings
 import ai.droidcommand.app.navigation.DroidCommandNavHost
+import ai.droidcommand.app.quickcommands.QuickCommandInbox
 import ai.droidcommand.app.shortcuts.QuickAction
 import ai.droidcommand.app.shortcuts.QuickActionInbox
 import ai.droidcommand.app.theme.AppThemeSettings
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity() {
 
     private fun offerQuickAction(intent: Intent?) {
         QuickActionInbox.offer(QuickAction.fromIntentAction(intent?.action))
+        QuickCommandInbox.offer(intent?.getBooleanExtra(QuickCommandInbox.EXTRA, false) == true)
     }
 
     private fun offerCheckIn(intent: Intent?) {
