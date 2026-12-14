@@ -56,6 +56,8 @@ class SharedTextPreviewActivity : ComponentActivity() {
                         } else {
                             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                                 Text(offered, style = MaterialTheme.typography.bodyLarge)
+                                val actions = SharedTextAction.entries.joinToString { it.label }
+                                Text("Not available in this preview: $actions. No model is connected.")
                             }
                         }
                     }
