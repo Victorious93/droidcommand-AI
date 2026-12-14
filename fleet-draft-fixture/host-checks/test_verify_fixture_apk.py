@@ -58,8 +58,9 @@ class ApkEvidenceChecks(unittest.TestCase):
                     z.writestr(unexpected, b"unexpected")
             with ZipFile(output) as z:
                 if unexpected:
-                    with self.assertRaises(ValueError):
+                    with self.assertRaisesRegex(ValueError, "unexpected APK entry") as error:
                         check_archive(z)
+                    self.assertIn(unexpected, str(error.exception))
                 else:
                     check_archive(z)
 
