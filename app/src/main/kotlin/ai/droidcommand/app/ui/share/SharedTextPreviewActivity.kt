@@ -24,13 +24,13 @@ import androidx.compose.ui.unit.dp
 
 /** Preview-only Android share target. No chat, model, agent, provider, clipboard or persistence. */
 class SharedTextPreviewActivity : ComponentActivity() {
-    private val text = mutableStateOf<String?>(null)
+    private val review = mutableStateOf(SharedTextReview(null))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) text.value = readSharedPlainText(intent)
+        if (savedInstanceState == null) review.value = SharedTextReview(readSharedPlainText(intent))
         setIntent(Intent())
         setContent {
             DroidCommandTheme {
@@ -40,14 +40,19 @@ class SharedTextPreviewActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text("Shared text preview", style = MaterialTheme.typography.headlineSmall)
-                        Text("Preview only on this phone. Nothing is saved or sent to a model.")
+                        Text("Reveal only text you meant to share. Nothing is saved or sent to a model.")
                         Button(onClick = {
-                            text.value = null
+                            review.value = SharedTextReview(null)
                             finish()
                         }) { Text("Close") }
-                        val offered = text.value
-                        if (offered == null) {
+                        val current = review.value
+                        val offered = current.visibleText
+                        if (!current.hasText) {
                             Text("No supported text. Share a short plain-text selection to try again.")
+                        } else if (offered == null) {
+                            Button(onClick = {
+                                if (review.value === current) review.value = current.reveal()
+                            }) { Text("Reveal text on this phone") }
                         } else {
                             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                                 Text(offered, style = MaterialTheme.typography.bodyLarge)
@@ -61,12 +66,12 @@ class SharedTextPreviewActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        text.value = readSharedPlainText(intent)
+        review.value = SharedTextReview(readSharedPlainText(intent))
         setIntent(Intent())
     }
 
     override fun onStop() {
-        text.value = null
+        review.value = SharedTextReview(null)
         super.onStop()
     }
 }

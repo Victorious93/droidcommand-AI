@@ -13,7 +13,12 @@ internal fun readSharedPlainText(intent: Intent): String? {
         }
         // Android can mirror EXTRA_TEXT into ClipData. Allow only the same single plain string.
         val copied = intent.clipData?.let { clip ->
-            if (clip.itemCount != 1) return null
+            val description = clip.description
+            if (clip.itemCount != 1 || description.mimeTypeCount != 1 ||
+                description.getMimeType(0) != "text/plain"
+            ) {
+                return null
+            }
             val item = clip.getItemAt(0)
             if (item.uri != null || item.intent != null || item.htmlText != null) return null
             item.text ?: return null
