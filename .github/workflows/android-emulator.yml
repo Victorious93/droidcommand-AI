@@ -37,6 +37,8 @@ on:
       - "app/**"
       - "signing/**"
       - ".github/workflows/android-emulator.yml"
+      - "scripts/ci/emulator-smoke.sh"
+      - "scripts/ci/image-share-fixture/**"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle.properties"
