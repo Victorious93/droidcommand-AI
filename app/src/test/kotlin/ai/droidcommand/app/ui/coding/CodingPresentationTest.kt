@@ -6,8 +6,8 @@ import ai.droidcommand.coding.CodingSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class CodingPresentationTest {
     private fun session(phase: CodingPhase, edit: String = "", report: String = "") =
@@ -86,8 +86,10 @@ class CodingPresentationTest {
     @Test
     fun `cancellation shows its result but does not expose a missing review`() {
         val cancelled = session(CodingPhase.CANCELLED, report = "Cancelled without edits")
-        assertEquals(listOf(CodingSection.PLAN, CodingSection.RESULT),
-            CodingPresentation.sections(cancelled).map { it.section })
+        assertEquals(
+            listOf(CodingSection.PLAN, CodingSection.RESULT),
+            CodingPresentation.sections(cancelled).map { it.section },
+        )
         assertEquals("Cancelled without edits", CodingPresentation.visibleSection(cancelled, null)?.body)
         assertEquals("Cancelled", CodingPresentation.phaseLabel(cancelled.phase).first)
     }
