@@ -272,7 +272,7 @@ Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeLoad(
     return reinterpret_cast<jlong>(dca);
 }
 
-// May be called from any thread while nativeGenerate runs on another. The Kotlin side guarantees
+// May be called from any thread while nativeGenerateCounted runs on another. The Kotlin side guarantees
 // the handle is not freed during this call (LlamaCppBackend.requestStop/unload share a lock).
 JNIEXPORT void JNICALL
 Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeRequestStop(JNIEnv* /*env*/, jobject /*thiz*/, jlong handle) {
@@ -280,21 +280,21 @@ Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeRequestStop(JNIEnv*
     if (dca != nullptr) dca->stop.store(true, std::memory_order_relaxed);
 }
 
-JNIEXPORT void JNICALL
-Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeGenerate(
+JNIEXPORT jint JNICALL
+Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeGenerateCounted(
     JNIEnv* env, jobject /*thiz*/, jlong handle, jstring jSystemPrompt, jobjectArray jRoles,
     jobjectArray jContents, jint maxTokens, jdouble temperature, jstring jGrammar, jobject sink) {
     auto* dca = reinterpret_cast<DcaContext*>(handle);
     if (dca == nullptr) {
         throwInferenceException(env, "generate() called with no loaded model");
-        return;
+        return -1;
     }
 
     dca->stop.store(false, std::memory_order_relaxed);
 
     jclass sinkClass = env->GetObjectClass(sink);
     jmethodID onTokenMethod = env->GetMethodID(sinkClass, "onToken", "([B)Z");
-    if (onTokenMethod == nullptr) return; // GetMethodID already threw.
+    if (onTokenMethod == nullptr) return -1; // GetMethodID already threw.
 
     // Build the llama_chat_message list: an optional system prompt first, then the turns.
     std::vector<llama_chat_message> messages;
@@ -332,17 +332,17 @@ Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeGenerate(
     std::string prompt;
     if (!renderChatPrompt(dca, messages, &prompt)) {
         throwInferenceException(env, "llama.cpp could not apply a chat template to this conversation");
-        return;
+        return -1;
     }
 
     std::vector<llama_token> promptTokens = tokenize(dca->vocab, prompt, /*addSpecial=*/true);
     if (promptTokens.empty()) {
         throwInferenceException(env, "tokenization produced no tokens");
-        return;
+        return -1;
     }
     if (promptTokens.size() >= llama_n_ctx(dca->ctx)) {
         throwInferenceException(env, "prompt is longer than the model's context window");
-        return;
+        return -1;
     }
 
     llama_memory_seq_rm(llama_get_memory(dca->ctx), /*seq_id=*/0, -1, -1);
@@ -353,13 +353,13 @@ Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeGenerate(
     const int32_t nBatch = static_cast<int32_t>(llama_n_batch(dca->ctx));
     const int32_t nPrompt = static_cast<int32_t>(promptTokens.size());
     for (int32_t done = 0; done < nPrompt;) {
-        if (dca->stop.load(std::memory_order_relaxed)) return; // stopped before the first token: no text, no error
+        if (dca->stop.load(std::memory_order_relaxed)) return -1; // stopped before the first token: no text, no error
         const int32_t n = std::min(nBatch, nPrompt - done);
         llama_batch batch = llama_batch_get_one(promptTokens.data() + done, n);
         if (llama_decode(dca->ctx, batch) != 0) {
-            if (dca->stop.load(std::memory_order_relaxed)) return; // aborted by the stop request
+            if (dca->stop.load(std::memory_order_relaxed)) return -1; // aborted by the stop request
             throwInferenceException(env, "llama_decode failed on the prompt" + lastErrorSuffix());
-            return;
+            return -1;
         }
         done += n;
     }
@@ -377,7 +377,7 @@ Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeGenerate(
         if (grammarSampler == nullptr) {
             llama_sampler_free(sampler);
             throwInferenceException(env, "llama.cpp rejected the output grammar");
-            return;
+            return -1;
         }
         llama_sampler_chain_add(sampler, grammarSampler);
     }
@@ -403,7 +403,7 @@ Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeGenerate(
         } catch (const std::exception& e) {
             llama_sampler_free(sampler);
             throwInferenceException(env, std::string("sampling failed: ") + e.what());
-            return;
+            return -1;
         }
         if (llama_vocab_is_eog(dca->vocab, nextToken)) break;
 
@@ -423,13 +423,16 @@ Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeGenerate(
         llama_batch nextBatch = llama_batch_get_one(&nextToken, 1);
         if (llama_decode(dca->ctx, nextBatch) != 0) {
             llama_sampler_free(sampler);
-            if (dca->stop.load(std::memory_order_relaxed)) return; // aborted by the stop request
+            if (dca->stop.load(std::memory_order_relaxed)) return -1; // aborted by the stop request
             throwInferenceException(env, "llama_decode failed during generation" + lastErrorSuffix());
-            return;
+            return -1;
         }
     }
 
     llama_sampler_free(sampler);
+    if (env->ExceptionCheck() || keepGoing == JNI_FALSE || dca->stop.load(std::memory_order_relaxed)) return -1;
+    // Includes tokens that produce no bytes or split a UTF-8 character across pieces.
+    return generated;
 }
 
 JNIEXPORT void JNICALL
