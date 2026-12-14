@@ -1,6 +1,8 @@
 package ai.droidcommand.app.ui.models
 
+import ai.droidcommand.llm.local.BackendKind
 import ai.droidcommand.llm.local.RamFitVerdict
+import ai.droidcommand.llm.local.WarmBenchmarkSample
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -101,5 +103,40 @@ class ModelsPresentationTest {
         assertNull(ModelsPresentation.searchable(""))
         assertNull(ModelsPresentation.searchable("   "))
         assertEquals("qwen 0.5b", ModelsPresentation.searchable("  qwen 0.5b "))
+    }
+
+    @Test
+    fun `warm benchmark names the measured backend and does not call stream fragments tokens`() {
+        val sample = WarmBenchmarkSample(BackendKind.VULKAN, 25.25, 1_250.0, 20, 5_767_168L)
+        assertEquals(
+            listOf(
+                "Backend used: Vulkan",
+                "First text: 25.3 ms",
+                "Generation: 1250.0 ms",
+                "Output: 20 text fragments (16.0/s)",
+                "Sampled app memory peak: 5.5 MiB (not GPU memory)",
+            ),
+            ModelsPresentation.warmBenchmarkLines("model", "model", sample),
+        )
+    }
+
+    @Test
+    fun `warm benchmark displays true token throughput without relabeling first text`() {
+        val sample = WarmBenchmarkSample(BackendKind.CPU, 10.0, 500.0, 2, generatedTokens = 3)
+        val lines = ModelsPresentation.warmBenchmarkLines("model", "model", sample)
+        assertEquals("First text: 10.0 ms", lines[1])
+        assertEquals("Output: 3 generated tokens (6.0/s including prompt processing)", lines[3])
+    }
+
+    @Test
+    fun `warm benchmark results do not carry over to another model`() {
+        val sample = WarmBenchmarkSample(BackendKind.CPU, 5.0, 100.0, 8)
+        assertEquals(
+            "Sampled app memory peak: unavailable",
+            ModelsPresentation.warmBenchmarkLines("model", "model", sample).last(),
+        )
+        assertTrue(ModelsPresentation.warmBenchmarkLines("other", "model", sample).isEmpty())
+        assertTrue(ModelsPresentation.warmBenchmarkLines(null, "model", sample).isEmpty())
+        assertTrue(ModelsPresentation.warmBenchmarkLines("model", "model", null).isEmpty())
     }
 }

@@ -92,6 +92,42 @@ class RagTest {
     }
 
     @Test
+    fun `retrieval binds exact ranked passages to the existing prompt with one query`() {
+        val embedder = KeywordEmbedder(listOf("alpha", "beta"))
+        val r = DocumentRetriever(embedder, topK = 2)
+        r.index("exact.txt", "alpha alpha complete")
+        r.index("related.txt", "alpha beta related")
+        r.index("unrelated.txt", "beta only")
+        val before = embedder.calls
+
+        val result = assertNotNull(r.retrieveWithPassages("alpha"))
+        assertEquals(before + 1, embedder.calls)
+        assertEquals(
+            listOf(Chunk("exact.txt", 0, "alpha alpha complete"), Chunk("related.txt", 0, "alpha beta related")),
+            result.passages,
+        )
+        assertEquals(
+            DocumentRetriever.HEADING +
+                "\n\n[1] (exact.txt, part 1)\nalpha alpha complete" +
+                "\n\n[2] (related.txt, part 1)\nalpha beta related",
+            result.promptContext,
+        )
+        assertEquals(result.promptContext, r.retrieveContext("alpha"))
+        assertFalse(result.toString().contains("alpha alpha complete"))
+    }
+
+    @Test
+    fun `source passages disappear for future retrieval once their document is removed`() {
+        val r = DocumentRetriever(KeywordEmbedder(listOf("alpha", "beta")))
+        assertNull(r.retrieveWithPassages("alpha"))
+        r.index("private.txt", "alpha")
+        assertNull(r.retrieveWithPassages("beta"))
+        assertEquals("private.txt", assertNotNull(r.retrieveWithPassages("alpha")).passages.single().docId)
+        r.remove("private.txt")
+        assertNull(r.retrieveWithPassages("alpha"))
+    }
+
+    @Test
     fun `reindexing replaces and remove clears`() {
         val r = DocumentRetriever(KeywordEmbedder(listOf("alpha", "beta")))
         r.index("d", "alpha alpha")

@@ -31,6 +31,9 @@ import ai.droidcommand.llm.ModelRouter
 import ai.droidcommand.llm.ProviderType
 import ai.droidcommand.llm.StreamingLlmProvider
 import ai.droidcommand.llm.completeStreaming
+import ai.droidcommand.llm.litert.LiteRtLlmProvider
+import ai.droidcommand.llm.litert.LiteRtProviderResources
+import ai.droidcommand.llm.litert.OnDeviceEngineSelection
 import ai.droidcommand.llm.local.LocalLlmProvider
 import ai.droidcommand.llm.local.LocalToolSupport
 import ai.droidcommand.llm.pchost.PcHostChatProvider
@@ -50,6 +53,7 @@ import ai.droidcommand.llm.routing.RouteEndpoint
 import ai.droidcommand.llm.routing.RouteNeed
 import ai.droidcommand.llm.routing.RouteReport
 import ai.droidcommand.llm.routing.RouteResolver
+import ai.droidcommand.rag.Chunk
 import ai.droidcommand.rag.DocumentRetriever
 import ai.droidcommand.remote.HttpTransport
 import ai.droidcommand.remote.RequestCancellation
@@ -63,8 +67,14 @@ sealed class ChatResult {
     /**
      * [notice] is a non-fatal heads-up (e.g. web search was requested but failed, so the reply is not grounded in it).
      * [route] says where a routed turn's reply came from and why (null for a turn that was not routed by a policy).
+     * [documentPassages] are the actual input excerpts for a successful on-device reply, not model citations.
      */
-    data class Reply(val text: String, val notice: String? = null, val route: RouteReport? = null) : ChatResult()
+    data class Reply(
+        val text: String,
+        val notice: String? = null,
+        val route: RouteReport? = null,
+        val documentPassages: List<Chunk> = emptyList(),
+    ) : ChatResult()
 
     /** [route] lists the places a routed turn considered and why none answered (null when the turn was not routed). */
     data class Failure(val message: String, val route: RouteReport? = null) : ChatResult()
@@ -191,6 +201,8 @@ class ChatSession(
     private val inspectPc: (PcHostTarget, String?) -> PcModelFacts = { target, key ->
         PcHostClient(transport, connectTimeoutMillis = INSPECT_CONNECT_MILLIS, requestTimeoutMillis = INSPECT_REQUEST_MILLIS).inspect(target, key)
     },
+    /** Optional LiteRT-LM engine. Off when null. GGUF [local] is unchanged. */
+    private val liteRt: LiteRtProviderResources? = null,
 ) {
     /**
      * Tool calls that already ran in a turn that then failed or was stopped, kept so that sending the same message
@@ -218,6 +230,7 @@ class ChatSession(
         val windowTokens: Int?,
         val notice: String?,
         val onSuccess: () -> Unit,
+        val onDevice: Boolean = false,
     )
 
     // Successful cloud turns since the conversation was opened or last auto-remembered.
@@ -258,6 +271,9 @@ class ChatSession(
     // The on-device provider a reply is being generated on right now, for requestStopLocal (another thread).
     @Volatile
     private var generatingLocal: LocalLlmProvider? = null
+
+    @Volatile
+    private var generatingLiteRt: LiteRtLlmProvider? = null
     private val context: ConversationContext
         get() = loaded ?: (store.load(activeConversationId) ?: ConversationContext(systemPrompt)).also { loaded = it }
 
@@ -407,6 +423,7 @@ class ChatSession(
                 offerTools = support?.supported == true,
                 cancelled = cancelled,
                 presetNotice = notices.joinToString(" ").ifBlank { null },
+                onDevice = true,
             ) {
                 lastSpec = null
                 lastModel = null
@@ -418,6 +435,73 @@ class ChatSession(
             generatingLocal = null
         }
     }
+
+    /**
+     * One turn against a `.litertlm` file. Same history and no-network rule as [sendLocal]. Helper-bot tools are
+     * not offered. The Faster engine switch must be on; otherwise nothing is sent and GGUF is not used instead.
+     */
+    @Synchronized
+    fun sendLiteRt(
+        modelId: String,
+        userText: String,
+        useWebSearch: Boolean = false,
+        cancelled: () -> Boolean = { false },
+        onDelta: (String) -> Unit = {},
+    ): ChatResult {
+        if (userText.isBlank()) return ChatResult.Failure("Message is empty.")
+        router?.refusalFor(ProviderType.LOCAL, "Answering on this device")?.let { return ChatResult.Failure(it) }
+        val resources = liteRt ?: return ChatResult.Failure("The faster engine is not available on this device.")
+        if (!resources.enabled()) return ChatResult.Failure(OnDeviceEngineSelection.GATE_OFF_MESSAGE)
+        val provider = resources.providerOrNull(modelId)
+            ?: return ChatResult.Failure(OnDeviceEngineSelection.MISSING_MESSAGE)
+        if (cancelled()) return ChatResult.Failure(STOPPED_MESSAGE)
+        val notices = listOfNotNull(
+            LOCAL_WEB_SEARCH_NOTICE.takeIf { useWebSearch },
+            LiteRtLlmProvider.TOOLS_NOTICE.takeIf { toolRunner != null && offeredTools.isNotEmpty() },
+        )
+        return try {
+            generatingLiteRt = provider
+            val result = turn(
+                { StoppableLiteRt(provider, cancelled) },
+                key = null,
+                userText.trim(),
+                useWebSearch = false,
+                onDelta = { delta -> if (!cancelled()) onDelta(delta) },
+                offerTools = false,
+                cancelled = cancelled,
+                presetNotice = notices.joinToString(" ").ifBlank { null },
+                onDevice = true,
+            ) {
+                lastSpec = null
+                lastModel = null
+                usedLocal = true
+                usedPcHost = false
+                usedRouted = false
+            }
+            val extra = provider.fallbackNotice
+            if (result is ChatResult.Reply && !extra.isNullOrBlank()) {
+                result.copy(notice = listOfNotNull(result.notice, extra).joinToString(" "))
+            } else {
+                result
+            }
+        } finally {
+            generatingLiteRt = null
+        }
+    }
+
+    /** GGUF or LiteRT-LM, whichever [modelId] belongs to. Never switches the other way on its own. */
+    fun sendOnDevice(
+        modelId: String,
+        userText: String,
+        useWebSearch: Boolean = false,
+        cancelled: () -> Boolean = { false },
+        onDelta: (String) -> Unit = {},
+    ): ChatResult =
+        if (liteRt?.known(modelId) == true) {
+            sendLiteRt(modelId, userText, useWebSearch, cancelled, onDelta)
+        } else {
+            sendLocal(modelId, userText, useWebSearch, cancelled, onDelta)
+        }
 
     /**
      * Whether a helper bot's tools would be offered to the on-device model [modelId], with the sentence to show when
@@ -447,6 +531,7 @@ class ChatSession(
      */
     fun requestStopLocal() {
         generatingLocal?.requestStop()
+        generatingLiteRt?.requestStop()
     }
 
     /**
@@ -627,6 +712,7 @@ class ChatSession(
         } finally {
             pcHostRequest = null
             generatingLocal = null
+            generatingLiteRt = null
         }
     }
 
@@ -640,23 +726,45 @@ class ChatSession(
         }
         return when (candidate) {
             is RouteCandidate.Device -> {
-                // The same rule as sendLocal: tools are offered when this model and runtime can call them
-                // (LocalLlmProvider.toolSupport); otherwise the reply carries the model's own reason.
-                val support = if (wantsTools) localToolSupport(candidate.modelId) else null
-                Attempt(
-                    endpoint = candidate.endpoint,
-                    provider = {
-                        val provider = localProvider(candidate.modelId)
-                        generatingLocal = provider
-                        Stoppable(provider, stopped)
-                    },
-                    key = null,
-                    offerTools = support?.supported == true,
-                    structuredTools = false,
-                    windowTokens = candidate.contextTokens,
-                    notice = if (wantsTools && support?.supported != true) support?.reason ?: LOCAL_TOOLS_NOTICE else null,
-                    onSuccess = routedSuccess,
-                )
+                if (liteRt?.known(candidate.modelId) == true) {
+                    Attempt(
+                        endpoint = candidate.endpoint,
+                        provider = {
+                            val provider = liteRt.providerOrNull(candidate.modelId)
+                                ?: throw IllegalStateException(OnDeviceEngineSelection.GATE_OFF_MESSAGE)
+                            generatingLiteRt = provider
+                            StoppableLiteRt(provider, stopped)
+                        },
+                        key = null,
+                        offerTools = false,
+                        structuredTools = false,
+                        windowTokens = candidate.contextTokens,
+                        notice = listOfNotNull(
+                            LiteRtLlmProvider.TOOLS_NOTICE.takeIf { wantsTools },
+                        ).joinToString(" ").ifBlank { null },
+                        onSuccess = routedSuccess,
+                        onDevice = true,
+                    )
+                } else {
+                    // The same rule as sendLocal: tools are offered when this model and runtime can call them
+                    // (LocalLlmProvider.toolSupport); otherwise the reply carries the model's own reason.
+                    val support = if (wantsTools) localToolSupport(candidate.modelId) else null
+                    Attempt(
+                        endpoint = candidate.endpoint,
+                        provider = {
+                            val provider = localProvider(candidate.modelId)
+                            generatingLocal = provider
+                            Stoppable(provider, stopped)
+                        },
+                        key = null,
+                        offerTools = support?.supported == true,
+                        structuredTools = false,
+                        windowTokens = candidate.contextTokens,
+                        notice = if (wantsTools && support?.supported != true) support?.reason ?: LOCAL_TOOLS_NOTICE else null,
+                        onSuccess = routedSuccess,
+                        onDevice = true,
+                    )
+                }
             }
             is RouteCandidate.Pc -> {
                 val key = vault.getSecret(candidate.target.kind.secretId)?.takeIf { it.isNotBlank() }
@@ -711,10 +819,20 @@ class ChatSession(
     fun close() {
         localProviders.values.forEach { it.close() }
         localProviders.clear()
+        liteRt?.close()
+        generatingLiteRt = null
     }
 
     /** Routes streaming through [LocalLlmProvider.stream]'s cancellable form. */
     private class Stoppable(private val delegate: LocalLlmProvider, private val cancelled: () -> Boolean) : StreamingLlmProvider {
+        override val config get() = delegate.config
+
+        override fun complete(request: LlmRequest): LlmResponse = stream(request) {}
+
+        override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse = delegate.stream(request, cancelled, onTextDelta)
+    }
+
+    private class StoppableLiteRt(private val delegate: LiteRtLlmProvider, private val cancelled: () -> Boolean) : StreamingLlmProvider {
         override val config get() = delegate.config
 
         override fun complete(request: LlmRequest): LlmResponse = stream(request) {}
@@ -732,16 +850,28 @@ class ChatSession(
         offerTools: Boolean = true,
         cancelled: () -> Boolean = { false },
         presetNotice: String? = null,
+        onDevice: Boolean = false,
         onSuccess: () -> Unit,
     ): ChatResult = converse(
         prepare(text, useWebSearch, key, presetNotice),
-        listOf(Attempt(null, provider, key, offerTools, structuredTools = true, windowTokens = null, notice = null, onSuccess = onSuccess)),
+        listOf(
+            Attempt(
+                null, provider, key, offerTools, structuredTools = true, windowTokens = null, notice = null,
+                onSuccess = onSuccess, onDevice = onDevice,
+            ),
+        ),
         onDelta,
         cancelled,
     )
 
     /** What a turn sends besides history. Gathered once, whichever place ends up answering. */
-    private class Prepared(val text: String, val outgoing: String, val system: String?, val notice: String?)
+    private class Prepared(
+        val text: String,
+        val outgoing: String,
+        val system: String?,
+        val notice: String?,
+        val documentPassages: List<Chunk>,
+    )
 
     private fun prepare(text: String, useWebSearch: Boolean, searchKey: String?, presetNotice: String?): Prepared {
         // Exception, not Throwable: an Error (e.g. OutOfMemoryError) should not be silently swallowed.
@@ -756,7 +886,7 @@ class ChatSession(
             null
         }
         val excerpts = try {
-            documents?.retrieveContext(text)
+            documents?.retrieveWithPassages(text)
         } catch (e: Exception) {
             null
         }
@@ -780,9 +910,9 @@ class ChatSession(
         } else {
             null
         }
-        val outgoing = listOfNotNull(web, excerpts, memories, notes, brainNotes, text).joinToString("\n\n")
+        val outgoing = listOfNotNull(web, excerpts?.promptContext, memories, notes, brainNotes, text).joinToString("\n\n")
         val system = listOfNotNull(requestPrompt, context.systemPrompt).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { null }
-        return Prepared(text, outgoing, system, notice)
+        return Prepared(text, outgoing, system, notice, excerpts?.passages.orEmpty())
     }
 
     /**
@@ -924,7 +1054,14 @@ class ChatSession(
                         attempt.onSuccess()
                         attempt.endpoint?.let { tried += RouteAttempt(it, RouteAttempt.Outcome.ANSWERED, null) }
                         val notice = listOfNotNull(prepared.notice, attempt.notice).joinToString(" ").ifBlank { null }
-                        return ChatResult.Reply(response.content, notice, report(attempt.endpoint, window, dropped))
+                        return ChatResult.Reply(
+                            response.content,
+                            notice,
+                            report(attempt.endpoint, window, dropped),
+                            // Local context fitting preserves the newest whole user message or refuses the turn.
+                            // After a tool exchange, that message is older and can be dropped, so do not attribute it.
+                            documentPassages = if (attempt.onDevice && rounds.isEmpty()) prepared.documentPassages else emptyList(),
+                        )
                     }
                 }
             }
@@ -994,7 +1131,13 @@ class ChatSession(
         val providers = try {
             allowed.map { candidate ->
                 when (candidate) {
-                    is RouteCandidate.Device -> localProvider(candidate.modelId)
+                    is RouteCandidate.Device ->
+                        if (liteRt?.known(candidate.modelId) == true) {
+                            liteRt.providerOrNull(candidate.modelId)
+                                ?: throw IllegalStateException(OnDeviceEngineSelection.GATE_OFF_MESSAGE)
+                        } else {
+                            localProvider(candidate.modelId)
+                        }
                     is RouteCandidate.Pc -> {
                         val key = vault.getSecret(candidate.target.kind.secretId)?.takeIf { it.isNotBlank() }?.also { keys += it }
                         PcHostChatProvider(candidate.target, key, transport, pcHostTimeouts, RequestCancellation())
