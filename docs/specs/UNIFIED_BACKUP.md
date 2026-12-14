@@ -201,12 +201,17 @@ Order:
    forces `generatedUiEnabled=false`, `scheduledCheckInsEnabled=false`,
    `skillFileImportEnabled=false`, `supervisedPhoneControlEnabled=false`,
    `recordAndReplayEnabled=false`, `fasterEngineEnabled=false`,
-   `quickOfflineCommandsEnabled=false`, and `modelShelfEnabled=false`
-   so a restore cannot silently turn answer cards, scheduled check-ins,
-   skill file import, supervised phone control, record-and-replay, the
-   faster engine, quick offline commands, or the Model shelf on. A
-   Hugging Face token is never in that file (`token` is already a
-   forbidden backup fragment).
+   `quickOfflineCommandsEnabled=false`, `modelShelfEnabled=false`, and
+   `customAssistantsEnabled=false` so a restore cannot silently turn
+   answer cards, scheduled check-ins, skill file import, supervised
+   phone control, record-and-replay, the faster engine, quick offline
+   commands, the Model shelf, or custom assistants on. A Hugging Face
+   token is never in that file (`token` is already a forbidden backup
+   fragment). On-phone model share (`local-share.settings`) is also
+   **not** in this bundle. If that file is restored separately, import
+   must use `FileLocalShareSettingsStore.decodeForRestore`, which forces
+   sharing off. Per-app keys live in the encrypted vault and are never
+   in this file.
 8. On-device confirm is still required when `requiresConfirm=true`
    (always for `config.import` except dry-run).
 

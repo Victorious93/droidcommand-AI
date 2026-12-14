@@ -418,6 +418,15 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a long-lived HTTPS connection to the owner's own fleet job coordinator on their local network or VPN, only while the owner has switched Fleet worker mode on." />
         </service>
+        <!-- On-phone model share: only the owner's Advanced switch starts it. Loopback HTTP for other apps on this phone. Never exported, never started at boot. -->
+        <service
+            android:name=".localshare.LocalShareService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a loopback-only HTTP server on 127.0.0.1 so other apps on this phone can send text to the loaded on-phone GGUF, only while the owner has switched Share on-phone model on." />
+        </service>
         <service
             android:name=".phonemic.PhoneMicService"
             android:exported="false"
