@@ -88,7 +88,7 @@ internal object ModelsPresentation {
     fun savedSpeedTestLines(sample: SavedSpeedTest?): List<String> {
         if (sample == null) return emptyList()
         val rate = String.format(Locale.ROOT, "%.1f tokens/s", sample.tokensPerSecond)
-        val load = sample.loadMillis?.let { "Load: ${it} ms" }
+        val load = sample.loadMillis?.let { "Load: $it ms" }
         val first = sample.firstTextMillis?.let { String.format(Locale.ROOT, "First text: %.1f ms", it) }
         return listOfNotNull(
             "Saved on this phone · $rate · ${sample.backend}",
