@@ -114,6 +114,21 @@ class ChatSessionLocalTest {
     }
 
     @Test
+    fun `an oversized source block fails rather than fitting a truncated document prompt`() {
+        val documents = DocumentRetriever(
+            embedder = object : Embedder {
+                override fun embed(texts: List<String>) = texts.map { floatArrayOf(1f) }
+            },
+            chunker = ai.droidcommand.rag.TextChunker(size = 8_000),
+        )
+        documents.index("oversized.txt", "evidence ".repeat(800))
+        val chat = session(documents = documents)
+        assertIs<ChatResult.Failure>(chat.sendLocal("tiny", "Find evidence"))
+        assertTrue(backend.seen.isEmpty())
+        assertNull(store.load("default"))
+    }
+
+    @Test
     fun `a local turn streams, persists, needs no key, and keeps the model loaded between turns`() {
         val chat = session()
         val deltas = mutableListOf<String>()

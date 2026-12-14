@@ -950,7 +950,9 @@ class ChatSession(
                             response.content,
                             notice,
                             report(attempt.endpoint, window, dropped),
-                            documentPassages = if (attempt.onDevice) prepared.documentPassages else emptyList(),
+                            // Local context fitting preserves the newest whole user message or refuses the turn.
+                            // After a tool exchange, that message is older and can be dropped, so do not attribute it.
+                            documentPassages = if (attempt.onDevice && rounds.isEmpty()) prepared.documentPassages else emptyList(),
                         )
                     }
                 }
