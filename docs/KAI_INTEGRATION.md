@@ -167,15 +167,31 @@ endpoint is used; unsupported modalities are unavailable, not faked.
 ## KAI-005 — Local inference (LiteRT vs GGUF)
 
 **Kai:** LiteRT on-device models, pinned downloads, idle release.
-**DCA:** `core-llm-local` + `core-llm-local-android` (llama.cpp / GGUF),
-`ModelRepository` SHA-256, `ChatSession.sendLocal`. Different backend
-and format from LiteRT. No LiteRT module exists.
+**DCA:** GGUF stays the default on-phone engine (`core-llm-local` +
+`core-llm-local-android`, llama.cpp, `ChatSession.sendLocal`). A second,
+optional engine now exists beside it: `core-llm-litert` (JVM seam) +
+`core-llm-litert-android` (Google's published LiteRT-LM Android artifact
+`com.google.ai.edge.litertlm:litertlm-android:0.20.1`, Apache-2.0).
 
-**Decision:** *optional later phase* for a parallel `core-llm-litert`
-adapter; **do not replace** GGUF. Share download/digest/lifecycle.
+**How to turn it on:** Advanced → Built-in features → Faster engine
+(LiteRT-LM). It is **off by default**. Restoring a settings backup
+forces it off. Then pick a `.litertlm` file already on the phone
+(Models or Chat → import). Nothing here downloads a LiteRT model.
+CPU / GPU / NPU can be chosen; if GPU or NPU cannot start, the reply
+uses CPU and says so. Chat names the engine in use. Switching is
+always the owner's choice — turning the switch off does not silently
+fall back to GGUF or the cloud.
+
+**Decision:** parallel adapter; **do not replace** GGUF. This slice
+does **not** add a LiteRT download source (Kai's pinned-download /
+idle-release pieces stay later).
 
 **Implementation status:** GGUF path IMPLEMENTED (fake-backend JVM
-tests; device inference UNVERIFIED). LiteRT NOT STARTED.
+tests; device inference UNVERIFIED). LiteRT-LM first slice ON DISK /
+JVM-tested (engine pick, backend fallback, default-off, restore-forces-off,
+Chat labels). The native SDK is packaged for **arm64-v8a only**. Not
+run on a real phone. An x86 emulator cannot load the native library
+and falls back with a plain message; the app still builds and launches.
 
 ---
 
@@ -489,7 +505,7 @@ feature.
 | KAI-002 | Persistent memory | extend existing | PARTIAL (graph + Brain notes app; no Kai categories yet) |
 | KAI-003 | Personality | extend existing (UI) | NOT STARTED (model exists) |
 | KAI-004 | Providers / fallback | extend existing | PARTIAL |
-| KAI-005 | Local inference (LiteRT) | optional later; keep GGUF | GGUF PARTIAL; LiteRT NOT STARTED |
+| KAI-005 | Local inference (LiteRT) | optional later; keep GGUF | GGUF PARTIAL; LiteRT-LM first slice ON DISK (toggle off by default; pick `.litertlm` on the phone; no new download; never run on a device) |
 | KAI-006 | MCP client | new adapter | server done; client wired into core-skills (`McpToolCatalog`) and the phone app (Advanced → Extra AI tools, helper-bot Chat path); off by default; device UNVERIFIED |
 | KAI-007 | SKILL.md | adapt source | loader + local SAF import IMPLEMENTED (off by default; device UNVERIFIED); Chat prompt-skills stay a separate concept |
 | KAI-008 | Tasks / heartbeat | extend existing + later | macros done; notify-only check-ins FIRST SLICE (off by default; device UNVERIFIED); Kai-style heartbeat/daemon NOT STARTED |
