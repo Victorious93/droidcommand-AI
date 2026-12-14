@@ -87,8 +87,8 @@ public final class ShareImageSmoke extends Instrumentation {
         FixtureImages.expectedUri = uri;
         Intent send = new Intent(Intent.ACTION_SEND).setClassName(RECEIVER, PREVIEW)
                 .setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
-                .setClipData(new ClipData("Synthetic image", new String[]{"image/png"}, new ClipData.Item(uri)))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | READ);
+        send.setClipData(new ClipData("Synthetic image", new String[]{"image/png"}, new ClipData.Item(uri)));
         app.startActivity(send);
         await(REVEAL, true);
     }
