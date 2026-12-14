@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from check_source_manifest import ANDROID, MANIFEST, android
-from verify_fixture_apk import check_archive, check_classes, check_manifest, empty_generated_classes, verify
+from verify_fixture_apk import check_archive, check_classes, check_manifest, empty_generated_classes, verify, verify_resource_constructor
 
 NAMES = {
     "DraftOnlyBotsPairingActivity", "DraftOnlyFixtureLauncherActivity",
@@ -98,14 +98,34 @@ class ApkEvidenceChecks(unittest.TestCase):
         markers, has_resources = empty_generated_classes(data, classes)
         self.assertTrue(has_resources)
         self.assertFalse(markers)
-        check_classes(set(classes), NAMES, empty_resource_class=has_resources)
+        check_classes(set(classes), NAMES, inert_resource_class=has_resources)
         with self.assertRaisesRegex(ValueError, "unreviewed"):
-            check_classes(set(classes) | {PREFIX + "R$string;"}, NAMES, empty_resource_class=has_resources)
-        for field in (12, 24, 28):
+            check_classes(set(classes) | {PREFIX + "R$string;"}, NAMES, inert_resource_class=has_resources)
+        for field in (12, 28):
             bad = data[:]
             struct.pack_into("<I", bad, offset + classes.index(resource) * 32 + field, 1)
             with self.assertRaisesRegex(ValueError, "nonempty generated resource class"):
                 empty_generated_classes(bad, classes)
+
+    def test_generated_resource_constructor_can_only_call_no_arg_object_init(self):
+        data = bytearray(384)
+        for header, count, start in ((56, 3, 112), (64, 3, 124), (72, 1, 136), (88, 2, 148)):
+            struct.pack_into("<II", data, header, count, start)
+        for index, label in enumerate((b"Ljava/lang/Object;", b"V", b"<init>")):
+            start = 184 + 25 * index
+            struct.pack_into("<I", data, 112 + index * 4, start)
+            data[start:start + len(label) + 2] = bytes([len(label)]) + label + b"\0"
+        struct.pack_into("<3I", data, 124, 0, 1, 0)
+        struct.pack_into("<3I", data, 136, 0, 1, 0)
+        struct.pack_into("<HHIHHI", data, 148, 0, 0, 2, 2, 0, 2)
+        data[272:282] = bytes([0, 0, 1, 0, 1, 0x82, 0x80, 0x04, 0xc0, 0x02])
+        struct.pack_into("<4HII4H", data, 320, 1, 1, 1, 0, 0, 4, 0x1070, 0, 0, 0x0e)
+        verify_resource_constructor(data, 272, 2, 0)
+        for offset, value in ((272, 1), (336, 0x71), (338, 1), (342, 0x12)):
+            bad = data[:]
+            bad[offset] = value
+            with self.subTest(offset=offset), self.assertRaisesRegex(ValueError, "constructor"):
+                verify_resource_constructor(bad, 272, 2, 0)
 
     def test_archive_only_accepts_the_reviewed_payload(self):
         for unexpected in (None, "lib/arm64-v8a/native.so", "assets/worker", "classes3.dex", "META-INF/CERT.RSA"):
