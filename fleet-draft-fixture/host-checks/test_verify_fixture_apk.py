@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from check_source_manifest import ANDROID, MANIFEST, android
-from verify_fixture_apk import check_archive, check_classes, check_manifest, empty_constructor_markers, verify
+from verify_fixture_apk import check_archive, check_classes, check_manifest, empty_generated_classes, verify
 
 NAMES = {
     "DraftOnlyBotsPairingActivity", "DraftOnlyFixtureLauncherActivity",
@@ -74,7 +74,8 @@ class ApkEvidenceChecks(unittest.TestCase):
         struct.pack_into("<II", data, 96, len(classes), offset)
         record = offset + classes.index(marker) * 32
         struct.pack_into("<I", data, record + 4, 0x1000)
-        verified = empty_constructor_markers(data, classes)
+        verified, has_resources = empty_generated_classes(data, classes)
+        self.assertFalse(has_resources)
         self.assertEqual(verified, {marker})
         check_classes(set(classes), NAMES, empty_markers=verified)
         for invalid in (marker[:-1] + "2;", PREFIX + "Unknown-IA;"):
@@ -84,7 +85,27 @@ class ApkEvidenceChecks(unittest.TestCase):
             bad = data[:]
             struct.pack_into("<I", bad, record + field, value)
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "constructor marker"):
-                empty_constructor_markers(bad, classes)
+                empty_generated_classes(bad, classes)
+
+    def test_empty_exact_agp_resource_class_and_no_resource_descendants(self):
+        resource = PREFIX + "R;"
+        classes = sorted({f"{PREFIX}{name};" for name in NAMES} | {resource})
+        offset = 112
+        data = bytearray(offset + len(classes) * 32)
+        data[:8] = b"dex\n039\x00"
+        struct.pack_into("<I", data, 40, 0x12345678)
+        struct.pack_into("<II", data, 96, len(classes), offset)
+        markers, has_resources = empty_generated_classes(data, classes)
+        self.assertTrue(has_resources)
+        self.assertFalse(markers)
+        check_classes(set(classes), NAMES, empty_resource_class=has_resources)
+        with self.assertRaisesRegex(ValueError, "unreviewed"):
+            check_classes(set(classes) | {PREFIX + "R$string;"}, NAMES, empty_resource_class=has_resources)
+        for field in (12, 24, 28):
+            bad = data[:]
+            struct.pack_into("<I", bad, offset + classes.index(resource) * 32 + field, 1)
+            with self.assertRaisesRegex(ValueError, "nonempty generated resource class"):
+                empty_generated_classes(bad, classes)
 
     def test_archive_only_accepts_the_reviewed_payload(self):
         for unexpected in (None, "lib/arm64-v8a/native.so", "assets/worker", "classes3.dex", "META-INF/CERT.RSA"):
