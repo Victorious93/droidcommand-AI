@@ -206,3 +206,40 @@ enforce that comparison instead of comparing digests by hand. Take the ZIP
 digest and exact head from the successful Actions run, not from the candidate
 or an unverified download. `ci_payload_match: true` does not change
 `signer_verified: false` or `device_tested: false`.
+
+### Signer handoff for an isolated test device
+
+The two peers have separate trust decisions. In VictorBots, **DroidCommand
+link → Trusted DroidCommand certificate SHA-256 → Save pin** sets the exact
+single certificate its communications transport will accept. In VictorSMS,
+the pairing registry uses the Android-reported package and certificate from
+the pending caller. Match both to independent signer evidence before approval
+and enable only **Drafts** and **Archive read**, never **Send**. The fixture
+also requires separate owner-approved VictorBots and VictorSMS pins. A
+matching package or a matching pin does not itself grant any permission.
+
+Use a dedicated, owner-controlled test certificate on a separate device
+profile that does not have the normal DroidCommand app or its data. Do not
+use a production signing key, the default VictorBots debug pin, or the
+installed app's **Show installed fingerprint** as the source of trust.
+Establish the expected public certificate digest from the owner-controlled
+signing source before receiving the candidate APK. Do not commit, upload,
+or send a keystore, its password, or private key. No test signer has been
+enrolled by this workflow.
+
+Rebuild the staged project at the exact successful commit in a trusted
+environment, without altering the manifest, ZIP entries, or verifier. Align
+the unsigned APK before signing, then validate the signed output against the
+pinned CI payload map. Use `apksigner verify --verbose --print-certs` with
+the target device API, require a verified v2 or newer signature and exactly
+one signer, and compare that signer's SHA-256 with the previously established
+digest. Keep the CI ZIP digest, signed APK digest, package, target ABI/API
+and trusted certificate fingerprint in the test record. If rebuilding or
+signing changes an allowed payload entry, or the signer or peers cannot be
+independently pinned, stop. Do not change the production app, its current
+pin, or any existing pairing to get past a mismatch.
+
+This path describes local preparation, not permission to use a device.
+Keep the hosted file picker closed. Do not install until the isolated
+device is authorized, all three artifacts meet the preflight checks, and
+the synthetic archive can be supplied without real messages or accounts.
