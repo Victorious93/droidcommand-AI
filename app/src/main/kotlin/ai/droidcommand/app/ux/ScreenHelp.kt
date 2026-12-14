@@ -88,6 +88,15 @@ object ScreenHelpCatalog {
             "use it unless you allow that in Access, and it still asks every time.",
     )
 
+    val SUPERVISED_PHONE = ScreenHelp(
+        title = "What is supervised phone control?",
+        body = "The AI looks at this phone's screen and proposes one step at a time (tap, type, scroll, Back, Home, or open an app). " +
+            "You tap Approve on a card before anything runs. A big Stop button ends the run. " +
+            "Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. " +
+            "Turn it on under Advanced → Built-in features. It needs Shizuku running. " +
+            "Remote control and Chat UI taps stay off.",
+    )
+
     val CHECK_INS = ScreenHelp(
         title = "What are scheduled check-ins?",
         body = "A check-in is a short prompt that runs on a schedule (daily, or every few hours). " +

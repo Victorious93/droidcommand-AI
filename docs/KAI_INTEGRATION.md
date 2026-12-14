@@ -433,6 +433,14 @@ owner asks by name. Never a core dependency.
 
 No 15th capability row is required.
 
+### Supervised phone control (not a Kai row)
+
+Owner-driven, one-step-at-a-time phone taps with an on-screen approval card
+(`core-screen-adapter` + Advanced). Default **off**; a settings restore
+forces it off. It is not a Kai capability, does not change
+`externalControlEnabled`, and does not turn on Chat `allowUiActions`.
+See `docs/SCREEN_CONTROL_RESEARCH.md`. Device UNVERIFIED.
+
 ---
 
 ## Foundation delivered this session (Phase 1)
