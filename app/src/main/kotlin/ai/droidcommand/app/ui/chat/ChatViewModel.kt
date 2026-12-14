@@ -27,6 +27,8 @@ import ai.droidcommand.app.mcp.McpToolsRuntime
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.prompts.PromptLibrary
 import ai.droidcommand.app.skills.SkillFilesPrompt
+import ai.droidcommand.app.ui.pchost.PcHostChoice
+import ai.droidcommand.app.voice.VoiceRuntime
 import ai.droidcommand.assistants.AssistantModelDecision
 import ai.droidcommand.assistants.AssistantModelInventory
 import ai.droidcommand.assistants.AssistantRuntime
@@ -35,8 +37,6 @@ import ai.droidcommand.assistants.AssistantToolPolicy
 import ai.droidcommand.assistants.CustomAssistant
 import ai.droidcommand.assistants.DefaultAssistants
 import ai.droidcommand.assistants.NarrowingToolRunner
-import ai.droidcommand.app.ui.pchost.PcHostChoice
-import ai.droidcommand.app.voice.VoiceRuntime
 import ai.droidcommand.bots.BotToolKit
 import ai.droidcommand.bots.BotToolNames
 import ai.droidcommand.config.AssistantCapability
