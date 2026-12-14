@@ -262,11 +262,17 @@ def verify(apk, apkanalyzer, dexdump):
             classes = primary | secondary
             if len(classes) > 2048:
                 raise ValueError("too many packaged classes")
+        # v2/v3 signing adds a block outside the ZIP entries. Compare contents
+        # independently of ZIP metadata and the whole-APK digest.
+        payload_digests = {}
+        for name in sorted(archive.namelist()):
+            with archive.open(name) as entry:
+                payload_digests[name] = hashlib.file_digest(entry, "sha256").hexdigest()
     with apk.open("rb") as src:
         digest = hashlib.file_digest(src, "sha256").hexdigest()
     return {
         "package": PACKAGE, "version_name": VERSION_NAME, "min_sdk": 28, "target_sdk": 36,
-        "sha256": digest,
+        "sha256": digest, "payload_sha256": payload_digests,
         "classes": sorted(classes), "classes_by_dex": classes_by_dex,
         "synthetic_constructor_markers": sorted(markers),
         "verified_generated_resource_class": inert_resource_class,

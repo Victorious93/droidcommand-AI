@@ -1,3 +1,4 @@
+from hashlib import sha256
 import io
 import struct
 from pathlib import Path
@@ -193,6 +194,11 @@ class ApkEvidenceChecks(unittest.TestCase):
                             evidence = verify(apk, "apkanalyzer", "dexdump")
                             self.assertEqual(evidence["classes_by_dex"], {
                                 "classes.dex": primary, "classes2.dex": [backport],
+                            })
+                            self.assertEqual(evidence["payload_sha256"], {
+                                "AndroidManifest.xml": sha256(b"manifest").hexdigest(),
+                                "classes.dex": sha256(b"primary").hexdigest(),
+                                "classes2.dex": sha256(b"secondary").hexdigest(),
                             })
                             self.assertFalse(evidence["signer_verified"])
                             self.assertFalse(evidence["device_tested"])
