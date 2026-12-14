@@ -1,4 +1,5 @@
 import io
+import struct
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -7,7 +8,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from check_source_manifest import ANDROID, MANIFEST, android
-from verify_fixture_apk import check_archive, check_classes, check_manifest, verify
+from verify_fixture_apk import check_archive, check_classes, check_manifest, empty_constructor_markers, verify
 
 NAMES = {
     "DraftOnlyBotsPairingActivity", "DraftOnlyFixtureLauncherActivity",
@@ -61,6 +62,29 @@ class ApkEvidenceChecks(unittest.TestCase):
         self.assertIn(r"\x1b", str(error.exception))
         self.assertNotIn(chr(27), str(error.exception))
         self.assertLess(len(str(error.exception)), 220)
+
+    def test_d8_constructor_marker_requires_a_reviewed_owner_and_no_members(self):
+        owner = PREFIX + "DraftOnlyAndroidSmsEntry;"
+        marker = owner[:-1] + "-IA;"
+        classes = sorted({f"{PREFIX}{name};" for name in NAMES} | {marker})
+        offset = 112
+        data = bytearray(offset + len(classes) * 32)
+        data[:8] = b"dex\n039\x00"
+        struct.pack_into("<I", data, 40, 0x12345678)
+        struct.pack_into("<II", data, 96, len(classes), offset)
+        record = offset + classes.index(marker) * 32
+        struct.pack_into("<I", data, record + 4, 0x1000)
+        verified = empty_constructor_markers(data, classes)
+        self.assertEqual(verified, {marker})
+        check_classes(set(classes), NAMES, empty_markers=verified)
+        for invalid in (marker[:-1] + "2;", PREFIX + "Unknown-IA;"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "unreviewed"):
+                check_classes(set(classes) | {invalid}, NAMES, empty_markers={marker, invalid})
+        for field, value in ((4, 0), (12, 1), (24, 1), (28, 1)):
+            bad = data[:]
+            struct.pack_into("<I", bad, record + field, value)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "constructor marker"):
+                empty_constructor_markers(bad, classes)
 
     def test_archive_only_accepts_the_reviewed_payload(self):
         for unexpected in (None, "lib/arm64-v8a/native.so", "assets/worker", "classes3.dex", "META-INF/CERT.RSA"):
