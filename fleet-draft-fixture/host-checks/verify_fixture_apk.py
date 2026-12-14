@@ -34,6 +34,7 @@ CLASS_PREFIX = "Lai/droidcommand/communications/"
 CLASS_LINE = re.compile(r"^\s*Class descriptor\s*:\s*'(L[^'\s]+;)'\s*$", re.MULTILINE)
 CLASS_HEADER = re.compile(r"^Class #(\d+)[ \t]+-[ \t]*$", re.MULTILINE)
 RESOURCE_CLASS = CLASS_PREFIX + "R;"
+RECORD_TAG = "Lcom/android/tools/r8/RecordTag;"
 BACKPORT = re.compile(r"Lj\$/[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*;")
 
 
@@ -118,8 +119,8 @@ def read_uleb(data, offset):
     raise ValueError("invalid DEX member data")
 
 
-def verify_resource_constructor(data, members, owner, superclass):
-    """Permit only AGP's ordinary no-arg Object constructor on the exact R."""
+def verify_resource_constructor(data, members, owner, superclass, *, record_tag=False):
+    """Allow only the ordinary no-arg Object constructor on a known generated class."""
     def table(header, index, layout):
         count, start = struct.unpack_from("<II", data, header)
         stride = struct.calcsize(layout)
@@ -147,8 +148,9 @@ def verify_resource_constructor(data, members, owner, superclass):
         value, cursor = read_uleb(data, cursor)
         values.append(value)
     static, instance, direct, virtual, method, flags, code = values
+    permitted_flags = (0x10004, 0x11004) if record_tag else (0x10000, 0x10001, 0x10002, 0x10004)
     if ((static, instance, direct, virtual) != (0, 0, 1, 0)
-            or flags not in (0x10000, 0x10001, 0x10002, 0x10004)
+            or flags not in permitted_flags
             or code < 112 or code % 4 or code + 24 > len(data)
             or not method_is(method, owner)
             or not type_is(superclass, b"Ljava/lang/Object;")):
@@ -196,6 +198,23 @@ def empty_generated_classes(data, classes):
     return frozenset(verified), resource_verified
 
 
+def check_record_tag(data, inventory):
+    if RECORD_TAG not in inventory:
+        return False
+    if (len(data) < 112 or not re.fullmatch(rb"dex\n0[3-4][0-9]\x00", data[:8])
+            or struct.unpack_from("<I", data, 40)[0] != 0x12345678):
+        raise ValueError("invalid DEX header for record tag")
+    count, offset = struct.unpack_from("<II", data, 96)
+    if count != len(inventory) or offset < 112 or offset + count * 32 > len(data):
+        raise ValueError("invalid DEX class table for record tag")
+    owner, flags, superclass, interfaces, _, _, members, static_values = struct.unpack_from(
+        "<8I", data, offset + inventory.index(RECORD_TAG) * 32)
+    if not flags & 0x400 or interfaces or not members or static_values:
+        raise ValueError("unexpected D8 record tag structure")
+    verify_resource_constructor(data, members, owner, superclass, record_tag=True)
+    return True
+
+
 def read_dex_classes(archive, tmp, dexdump, name):
     dex = Path(tmp) / name
     dex.write_bytes(archive.read(name))
@@ -225,11 +244,17 @@ def verify(apk, apkanalyzer, dexdump):
                       inert_resource_class=inert_resource_class)
         classes_by_dex = {"classes.dex": sorted(primary)}
         classes = primary
+        record_tag = False
         if SECONDARY_DEX in archive.namelist():
             # AGP's L8 desugaring emits this exact secondary member.
-            secondary = set(read_dex_classes(archive, tmp, dexdump, SECONDARY_DEX))
-            if not all(BACKPORT.fullmatch(descriptor) for descriptor in secondary):
-                unexpected = min(d for d in secondary if not BACKPORT.fullmatch(d))
+            inventory = read_dex_classes(archive, tmp, dexdump, SECONDARY_DEX)
+            record_tag = check_record_tag(archive.read(SECONDARY_DEX), inventory)
+            secondary = set(inventory)
+            outside_backports = {d for d in secondary if not BACKPORT.fullmatch(d)}
+            if record_tag:
+                outside_backports.remove(RECORD_TAG)
+            if outside_backports:
+                unexpected = min(outside_backports)
                 reject_descriptor("secondary DEX contains a non-backport class", unexpected)
             if primary & secondary:
                 raise ValueError("repeated class definitions across DEX files")
@@ -244,7 +269,8 @@ def verify(apk, apkanalyzer, dexdump):
         "sha256": digest,
         "classes": sorted(classes), "classes_by_dex": classes_by_dex,
         "synthetic_constructor_markers": sorted(markers),
-        "verified_generated_resource_class": inert_resource_class, "native_libraries": False,
+        "verified_generated_resource_class": inert_resource_class,
+        "verified_desugaring_record_tag": record_tag, "native_libraries": False,
         "signer_verified": False, "device_tested": False,
     }
 

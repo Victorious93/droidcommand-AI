@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from check_source_manifest import ANDROID, MANIFEST, android
-from verify_fixture_apk import check_archive, check_classes, check_manifest, empty_generated_classes, verify, verify_resource_constructor
+from verify_fixture_apk import check_archive, check_classes, check_manifest, empty_generated_classes, verify, verify_resource_constructor, check_record_tag, RECORD_TAG
 
 NAMES = {
     "DraftOnlyBotsPairingActivity", "DraftOnlyFixtureLauncherActivity",
@@ -121,6 +121,17 @@ class ApkEvidenceChecks(unittest.TestCase):
         data[272:282] = bytes([0, 0, 1, 0, 1, 0x82, 0x80, 0x04, 0xc0, 0x02])
         struct.pack_into("<4HII4H", data, 320, 1, 1, 1, 0, 0, 4, 0x1070, 0, 0, 0x0e)
         verify_resource_constructor(data, 272, 2, 0)
+        tag = data[:]
+        tag[:8] = b"dex\n039\x00"
+        struct.pack_into("<I", tag, 40, 0x12345678)
+        struct.pack_into("<II", tag, 96, 1, 352)
+        struct.pack_into("<8I", tag, 352, 2, 0x400, 0, 0, 0, 0, 272, 0)
+        tag[277:280] = bytes([0x84, 0xa0, 0x04])
+        self.assertTrue(check_record_tag(tag, [RECORD_TAG]))
+        self.assertFalse(check_record_tag(tag, ["Lcom/android/tools/r8/Other;"]))
+        struct.pack_into("<I", tag, 356, 0)
+        with self.assertRaisesRegex(ValueError, "record tag structure"):
+            check_record_tag(tag, [RECORD_TAG])
         for offset, value in ((272, 1), (336, 0x71), (338, 1), (342, 0x12)):
             bad = data[:]
             bad[offset] = value
