@@ -1,0 +1,28 @@
+LiteRT-LM
+Copyright 2025 The LiteRT-LM Authors
+
+This product uses Google's LiteRT-LM Android API
+(https://github.com/google-ai-edge/LiteRT-LM), licensed under the
+Apache License, Version 2.0.
+
+Pinned Maven artifact (Google Maven, not a mirror):
+  Group:    com.google.ai.edge.litertlm
+  Artifact: litertlm-android
+  Version:  0.20.1
+  URL:      https://maven.google.com/web/index.html#com.google.ai.edge.litertlm:litertlm-android:0.20.1
+  AAR SHA-256: 39aadcadd85b1e3b21059b283b91f27bd61e0c27554ef224f97378523f927c6d
+
+Transitive native runtimes pulled by that AAR (same Google Maven channel):
+  com.google.ai.edge.litert:litert:2.4.1
+    AAR SHA-256: 0d49ab9546289cba4fd3124fcb4fdec000b782735e666bed4941968e26e73373
+  com.google.ai.edge.litert:litert-gpu:2.4.1
+    AAR SHA-256: 6364a5376c5e5634730dd3b937fc15826e3942ef5ceb7587be2a8b4b06fe6481
+
+Native libraries are packaged for arm64-v8a only in this app, to keep the
+APK smaller. x86_64 and armeabi-v7a copies from those AARs are dropped at
+pack time. An emulator or phone without arm64 then cannot load this engine
+and the app falls back with a plain message instead of crashing.
+
+The published AAR also contains LICENSE and THIRD_PARTY_NOTICE.txt. This
+NOTICE and the Apache-2.0 LICENSE in this directory must stay with any
+distribution of the bundled engine.
