@@ -210,7 +210,8 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
             if (rows.isEmpty()) {
                 EmptyChat(
                     message = FriendlyErrors.emptyChat(state.activeLocalModelId != null || state.activePcHost != null || state.cloudKeyReady),
-                    onSuggestion = { input = it },
+                    draftIsBlank = input.isBlank(),
+                    onSuggestion = { input = fillBlankChatDraft(input, it) },
                     onOpenOptions = { optionsOpen = true },
                     modifier = Modifier.align(Alignment.Center),
                 )
@@ -425,17 +426,16 @@ private fun ChatSheet(title: String, onDismiss: () -> Unit, content: @Composable
 /** Far more than any one reply is tall; scrollBy clamps at the end of the content. */
 private const val CHAT_TAIL_SCROLL_PX = 100_000f
 
-private val SUGGESTIONS = listOf(
-    "Explain something simply",
-    "Help me write an email",
-    "Summarise this for me",
-    "Plan my day",
-)
-
 /** The empty conversation: say what to do next (and what is missing), and offer starters that only fill the input. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmptyChat(message: String, onSuggestion: (String) -> Unit, onOpenOptions: () -> Unit, modifier: Modifier = Modifier) {
+private fun EmptyChat(
+    message: String,
+    draftIsBlank: Boolean,
+    onSuggestion: (ChatTaskStarter) -> Unit,
+    onOpenOptions: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier.padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -443,9 +443,12 @@ private fun EmptyChat(message: String, onSuggestion: (String) -> Unit, onOpenOpt
     ) {
         Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SUGGESTIONS.forEach { text ->
-                SuggestionChip(onClick = { onSuggestion(text) }, label = { Text(text) })
+        if (draftIsBlank) {
+            Text("Pick a starter to fill your draft. Nothing is sent.", style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChatTaskStarter.entries.forEach { starter ->
+                    SuggestionChip(onClick = { onSuggestion(starter) }, label = { Text(starter.label) })
+                }
             }
         }
         DroidTextButton(onClick = onOpenOptions) { Text("Choose model or where replies come from") }
