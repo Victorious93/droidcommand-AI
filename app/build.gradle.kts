@@ -127,6 +127,7 @@ dependencies {
     implementation(project(":core-security"))
     implementation(project(":core-config"))
     implementation(project(":core-generated-ui"))
+    implementation(project(":core-assistants"))
     implementation(project(":core-checkins"))
     implementation(project(":core-conversations"))
     implementation(project(":core-rag-android"))

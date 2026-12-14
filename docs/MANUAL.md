@@ -49,7 +49,7 @@ The bar at the bottom has five tabs.
 | **AI Chat** | Where you ask questions and run helper bots. |
 | **Models** | Pick a `.gguf` from storage or download one from the free catalog, to run on this phone. (A model on your PC is set under Settings → PC-hosted models.) |
 | **Settings** | Cloud keys, voice, look, and Remote Control switches. |
-| **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, the Activity log, extra tools, MCP servers, and the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards). |
+| **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, custom assistants, the Activity log, extra tools, MCP servers, and the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards, custom assistants). |
 
 ![Fleet tab](images/manual/fleet.png)
 *Fleet: status, Refresh, "Connect a computer or another phone", and My PC. Empty until you pair something.*

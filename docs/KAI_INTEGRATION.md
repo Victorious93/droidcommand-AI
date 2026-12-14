@@ -130,9 +130,21 @@ stack.
 **Decision:** *extend existing* (UI + documented precedence). Do not
 add a parallel "soul" string.
 
-**Implementation status:** NOT STARTED (UI). Domain model exists.
-**Acceptance:** editing a persona changes the next turn's system
-prompt; policy denials still win over persona text.
+**Implementation status:** FIRST SLICE (Custom assistants, 2026-12-14).
+The owner-facing personality surface is **Custom assistants**, not a
+second soul string and not a rewrite of `Persona`. Each assistant has a
+name, a fleet-neon colour, instructions that become Chat system text,
+a chosen model already on this install, optional temperature/length,
+and an allowed list of skills and tools that can only *narrow* what
+the app already permits. Approvals, rate limits and safety gates are
+unchanged. The built-in Default assistant matches today's Chat. A
+Settings switch (Advanced → Built-in features → Custom assistants)
+defaults **off**; restoring a settings backup forces it off. Import is
+plain JSON/text only, starts disabled, and never carries tool
+permissions. `Persona` / `StyleProfile` stay the style layer; helper
+bots stay one-job bots. Never run on a device.
+**Acceptance:** editing a persona / assistant changes the next turn's
+system prompt; policy denials still win over that text.
 
 ---
 
@@ -479,7 +491,7 @@ feature.
 |---|---|---|---|
 | KAI-001 | Rich chat | extend existing + later attachments | PARTIAL (streaming exists) |
 | KAI-002 | Persistent memory | extend existing | PARTIAL (graph + Brain notes app; no Kai categories yet) |
-| KAI-003 | Personality | extend existing (UI) | NOT STARTED (model exists) |
+| KAI-003 | Personality | extend existing (UI) | FIRST SLICE — Custom assistants (off by default; device UNVERIFIED). `Persona` model unchanged. |
 | KAI-004 | Providers / fallback | extend existing | PARTIAL |
 | KAI-005 | Local inference (LiteRT) | optional later; keep GGUF | GGUF PARTIAL; LiteRT NOT STARTED |
 | KAI-006 | MCP client | new adapter | server done; client wired into core-skills (`McpToolCatalog`) and the phone app (Advanced → Extra AI tools, helper-bot Chat path); off by default; device UNVERIFIED |
