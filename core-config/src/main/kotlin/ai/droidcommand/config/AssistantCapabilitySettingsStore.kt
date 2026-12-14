@@ -69,10 +69,12 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.SCHEDULED_CHECKINS.wireName}=${settings.scheduledCheckInsEnabled}")
             appendLine("${AssistantCapability.SKILL_SCRIPTS.wireName}=${settings.skillScriptsEnabled}")
             appendLine("${AssistantCapability.SKILL_FILE_IMPORT.wireName}=${settings.skillFileImportEnabled}")
+            appendLine("${AssistantCapability.SUPERVISED_PHONE_CONTROL.wireName}=${settings.supervisedPhoneControlEnabled}")
             appendLine("${AssistantCapability.KAI_BUILD.wireName}=${settings.kaiBuildEnabled}")
             appendLine("${AssistantCapability.BRAIN.wireName}=${settings.brainEnabled}")
             appendLine("${AssistantCapability.BOT_MAKER.wireName}=${settings.botMakerEnabled}")
             appendLine("${AssistantCapability.QUICK_OFFLINE_COMMANDS.wireName}=${settings.quickOfflineCommandsEnabled}")
+            appendLine("${AssistantCapability.FASTER_ENGINE.wireName}=${settings.fasterEngineEnabled}")
         }
 
         /**
@@ -102,23 +104,28 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 scheduledCheckInsEnabled = flag(AssistantCapability.SCHEDULED_CHECKINS.wireName),
                 skillScriptsEnabled = flag(AssistantCapability.SKILL_SCRIPTS.wireName),
                 skillFileImportEnabled = flag(AssistantCapability.SKILL_FILE_IMPORT.wireName),
+                supervisedPhoneControlEnabled = flag(AssistantCapability.SUPERVISED_PHONE_CONTROL.wireName),
                 kaiBuildEnabled = flag(AssistantCapability.KAI_BUILD.wireName),
                 brainEnabled = flag(AssistantCapability.BRAIN.wireName),
                 botMakerEnabled = flag(AssistantCapability.BOT_MAKER.wireName),
                 quickOfflineCommandsEnabled = flag(AssistantCapability.QUICK_OFFLINE_COMMANDS.wireName),
+                fasterEngineEnabled = flag(AssistantCapability.FASTER_ENGINE.wireName),
             )
         }
 
         /**
          * Backup/restore decode. Always leaves answer cards, scheduled check-ins,
-         * skill file import, and quick offline commands off: restoring a file must not
-         * silently turn those switches on. The owner still has to flip them in Settings.
+         * skill file import, supervised phone control, the faster engine, and
+         * quick offline commands off: restoring a file must not silently turn
+         * those switches on. The owner still has to flip them in Settings.
          */
         fun decodeForRestore(text: String): AssistantCapabilitySettings =
             decode(text).copy(
                 generatedUiEnabled = false,
                 scheduledCheckInsEnabled = false,
                 skillFileImportEnabled = false,
+                supervisedPhoneControlEnabled = false,
+                fasterEngineEnabled = false,
                 quickOfflineCommandsEnabled = false,
             )
     }

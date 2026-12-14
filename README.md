@@ -135,13 +135,14 @@ here unless the audit says what was actually run.
 | Area | What exists in-repo |
 |---|---|
 | 🧠 **Agent core** | State machine, tool registry/executor, planner, Forge objective loop, Pilot/Forge session (`core-agent`) |
-| 🔌 **LLM providers** | Anthropic, OpenAI, Google Gemini, Groq, on-device (llama.cpp/GGUF), and **PC-hosted** models (Ollama / OpenAI-compatible) behind one factory; an owner **inference policy** decides where text may go ([`docs/INFERENCE_POLICY.md`](docs/INFERENCE_POLICY.md), [`docs/PC_HOSTED_MODELS.md`](docs/PC_HOSTED_MODELS.md)). Mock-server tests — **no live API calls in CI** |
+| 🔌 **LLM providers** | Anthropic, OpenAI, Google Gemini, Groq, on-device (llama.cpp/GGUF by default, optional LiteRT-LM for `.litertlm` files you already have), and **PC-hosted** models (Ollama / OpenAI-compatible) behind one factory; an owner **inference policy** decides where text may go ([`docs/INFERENCE_POLICY.md`](docs/INFERENCE_POLICY.md), [`docs/PC_HOSTED_MODELS.md`](docs/PC_HOSTED_MODELS.md)). Mock-server tests — **no live API calls in CI** |
 | 🛡️ **Security** | Fail-closed `SecurityPolicyEnforcer` / `SecureToolExecutor` (allow / require-approval / deny), grants, audit log, secrets vault ([`docs/SECURITY.md`](docs/SECURITY.md)) |
 | 🔨 **Build & deploy (Forge)** | Workspace/pipeline, local process executor (refuses Android project type), remote build delegation, APK lifecycle pipeline (real device executor PLANNED) |
 | 📱 **Execution targets** | Android device-control tools (ADB seam), shell allow-list, root-gated tools (`NullRootExecutor` default), Termux `RUN_COMMAND`, Shizuku |
 | 🧰 **Security-tooling clients** | HackerAI, Pentest-Swarm, Metasploit and SET modules — all routed through the secure executor |
 | 🤖 **Bots & skills** | Helper-bot maker, skills, templates, MCP client, n8n bridge. A `SKILL.md` (or a zip with plain-text notes) can be imported from phone storage after a preview and an explicit tap; the switch is **off by default**, scripts are never run, and listed tools never grant permissions |
 | 🕒 **Check-ins** | `core-checkins`: notify-only scheduled check-ins. Each runs a short prompt on a timer, saves a history note and may show a notification. **Off by default**; the model is offered no tools, cannot approve anything and cannot start another run |
+| 📱 **Supervised phone control** | The AI looks at this phone's screen (Shizuku or ADB dump + screenshot) and proposes **one** tap, type, scroll, Back, Home, or open-app step. You approve each step on a card. **Off by default**; restoring a settings backup forces it off. Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. Never run on a real phone in this repo |
 | 🃏 **Answer cards** | `core-generated-ui`: tappable answer cards in Chat |
 | ⚡ **Quick offline commands** | `core-quick-commands`: short phrases (flashlight, battery, volume, camera, alarm, Do Not Disturb) after a confirm tap. **Off by default**; never uses the internet. See [`docs/QUICK_OFFLINE_COMMANDS.md`](docs/QUICK_OFFLINE_COMMANDS.md) |
 | 📚 **Knowledge** | Conversations (Room), RAG, knowledge graph, on-device Markdown notes vault (`core-notes`), web search |
@@ -292,9 +293,9 @@ signing/             Committed DEBUG keystore only
 docs/                Architecture, audit, security, fleet, manual, integration plans
 ```
 
-`settings.gradle.kts` is the source of truth: **58** modules are always included. Android modules join with
+`settings.gradle.kts` is the source of truth: **59** modules are always included (including `core-llm-litert` and `core-quick-commands`). Android modules join with
 `-PincludeAndroid=true`: `:app`, `:core-conversations`, `:core-companion`, `:core-rag-android`,
-`:core-templates-android`, `:core-knowledge-android`, `:core-llm-local-android`, `:core-voice-android`,
+`:core-templates-android`, `:core-knowledge-android`, `:core-llm-local-android`, `:core-llm-litert-android`, `:core-voice-android`,
 `:core-voice-neural-android`. Re-check the file before trusting these counts as they age.
 
 ## 📖 Documentation map

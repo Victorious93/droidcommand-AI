@@ -155,6 +155,7 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
 @Composable
 private fun CurrentModelCard(state: ModelsUiState) {
     val current = state.installed.firstOrNull { it.id == state.activeId }
+    val currentLiteRt = state.liteRtInstalled.firstOrNull { it.id == state.activeId }
     DroidCard(
         modifier = Modifier.testTag("models_current"),
         borderColor = if (current != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else BorderDark,
@@ -162,9 +163,15 @@ private fun CurrentModelCard(state: ModelsUiState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Current model", style = MaterialTheme.typography.titleSmall)
-                Text(current?.label ?: "No model selected", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    current?.label ?: currentLiteRt?.label ?: "No model selected",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     when {
+                        currentLiteRt != null -> "Faster engine (LiteRT-LM)"
                         current == null -> "Chat can't answer on this phone until you add one, unless a cloud key is set in Settings."
                         current.externalPath != null -> "Opened from shared storage"
                         else -> "Stored in the app"
@@ -173,7 +180,7 @@ private fun CurrentModelCard(state: ModelsUiState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (current != null) StatusPill("Active", PillTone.Success) else StatusPill("None", PillTone.Warning)
+            if (current != null || currentLiteRt != null) StatusPill("Active", PillTone.Success) else StatusPill("None", PillTone.Warning)
         }
     }
 }
@@ -238,6 +245,31 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
             }
         }
     }
+    if (state.liteRtInstalled.isNotEmpty()) {
+        SectionLabel("Faster engine models")
+        DroidGroup {
+            state.liteRtInstalled.forEachIndexed { index, model ->
+                if (index > 0) DroidRowDivider()
+                val active = model.id == state.activeId
+                DroidListRow(
+                    title = model.label,
+                    subtitle = "LiteRT-LM · in app storage",
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (active) {
+                                StatusPill("Active", PillTone.Success)
+                            } else {
+                                DroidSecondaryButton(onClick = { viewModel.select(model.id) }) { Text("Use") }
+                            }
+                            DroidIconButton(onClick = { viewModel.askDelete(model.id) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Remove ${model.label}")
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
 
     SectionLabel(if (state.installed.isEmpty()) "Other ways to find one" else "Add a model")
     DroidGroup {
@@ -249,6 +281,16 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
                 icon = Icons.Filled.FileOpen,
                 onClick = if (state.importing) null else onPick,
                 modifier = Modifier.testTag("models_pick_gguf"),
+            )
+            DroidRowDivider()
+        }
+        if (state.fasterEngineEnabled) {
+            DroidListRow(
+                title = if (state.importing) "Copying…" else "Pick a .litertlm file",
+                subtitle = "Faster engine. Uses a file already on this phone. Nothing is downloaded.",
+                icon = Icons.Filled.FileOpen,
+                onClick = if (state.importing) null else onPick,
+                modifier = Modifier.testTag("models_pick_litertlm"),
             )
             DroidRowDivider()
         }

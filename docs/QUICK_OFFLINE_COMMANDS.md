@@ -64,5 +64,6 @@ Each run is written to the existing activity log.
 JVM tests cover the phrase matcher (including near-misses), the allow-list and
 risk levels, the confirm requirement, the default-off switch, and
 restore-forces-off. Nothing here was run on a device or emulator as part of
-writing this slice. LiteRT-LM (#445) is not required; a later on-phone engine
-can plug into the same `QuickCommandLocalAsk` seam.
+writing this slice. The Faster engine (LiteRT-LM) switch from #445 is on
+`main` and stays independent: this matcher does not call it yet. A later
+on-phone engine can plug into the same `QuickCommandLocalAsk` seam.

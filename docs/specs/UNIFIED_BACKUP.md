@@ -192,12 +192,17 @@ Order:
    after import. Never auto-enable `remote.command` / external control,
    even if the payload said `true` and the policy is `overwrite`.
    Assistant capability flags (including `generatedUiEnabled`,
-   `scheduledCheckInsEnabled`, `skillFileImportEnabled`, and
+   `scheduledCheckInsEnabled`, `skillFileImportEnabled`,
+   `supervisedPhoneControlEnabled`, `fasterEngineEnabled`, and
    `quickOfflineCommandsEnabled`) are **not** in this bundle. If they are
    added later, import must use
    `FileAssistantCapabilitySettingsStore.decodeForRestore`, which
-   forces those switches off so a restore cannot silently turn answer cards,
-   scheduled check-ins, skill file import, or quick offline commands on.
+   forces `generatedUiEnabled=false`, `scheduledCheckInsEnabled=false`,
+   `skillFileImportEnabled=false`, `supervisedPhoneControlEnabled=false`,
+   `fasterEngineEnabled=false`, and `quickOfflineCommandsEnabled=false`
+   so a restore cannot silently turn answer cards, scheduled check-ins,
+   skill file import, supervised phone control, the faster engine, or
+   quick offline commands on.
 8. On-device confirm is still required when `requiresConfirm=true`
    (always for `config.import` except dry-run).
 

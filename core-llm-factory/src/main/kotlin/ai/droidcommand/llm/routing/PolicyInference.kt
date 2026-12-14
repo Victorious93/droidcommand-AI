@@ -18,6 +18,8 @@ import ai.droidcommand.llm.factory.ChatResult
 import ai.droidcommand.llm.factory.CloudProviderSpec
 import ai.droidcommand.llm.factory.LlmProviderFactory
 import ai.droidcommand.llm.factory.LocalProviderResources
+import ai.droidcommand.llm.litert.LiteRtProviderResources
+import ai.droidcommand.llm.litert.OnDeviceEngineSelection
 import ai.droidcommand.llm.local.LocalLlmProvider
 import ai.droidcommand.llm.pchost.PcHostChatProvider
 import ai.droidcommand.llm.pchost.PcHostTimeouts
@@ -57,6 +59,7 @@ class PolicyInference(
     private val vault: SecretsVault,
     private val transport: HttpTransport,
     private val local: () -> LocalProviderResources?,
+    private val liteRt: () -> LiteRtProviderResources? = { null },
     private val pcHostTimeouts: PcHostTimeouts = PcHostTimeouts(),
     private val cloudProviderFor: (CloudProviderSpec, LlmConfig) -> LlmProvider = { spec, config ->
         LlmProviderFactory.build(
@@ -151,6 +154,11 @@ class PolicyInference(
     }
 
     private fun deviceProvider(modelId: String): LlmProvider {
+        val liteRtResources = liteRt()
+        if (liteRtResources?.known(modelId) == true) {
+            return liteRtResources.providerOrNull(modelId)
+                ?: throw IllegalStateException(OnDeviceEngineSelection.GATE_OFF_MESSAGE)
+        }
         val resources = local() ?: throw IllegalStateException("On-device models are not available on this device.")
         return resources.pool?.provider(modelId)
             ?: LocalLlmProvider(modelId, resources.repository, resources.backendFactory(), memory = resources.memory)

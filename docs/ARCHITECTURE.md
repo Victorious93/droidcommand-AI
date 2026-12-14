@@ -458,6 +458,18 @@ DroidCommand AI
 │                            request (200 = restart, 416 = discard). :app asks before
 │                            downloading on a metered network (ACCESS_NETWORK_STATE).
 │
+├── core-llm-litert          Optional second on-phone engine (KAI-005 first
+│                            slice, 2026-12-14). JVM seam only: engine pick
+│                            (GGUF default vs LiteRT-LM), CPU/GPU/NPU
+│                            fallback with a plain message, `.litertlm`
+│                            import (no download), Chat labels. GGUF is
+│                            unchanged. Native SDK lives in
+│                            core-llm-litert-android (opt-in,
+│                            `com.google.ai.edge.litertlm:litertlm-android:0.20.1`,
+│                            Apache-2.0, arm64-v8a only). Toggle
+│                            `fasterEngineEnabled` default OFF; restore
+│                            forces it off. Never run on a device.
+│
 ├── core-llm-openai          OpenAiLlmProvider — a second real LlmProvider,
 │                            speaking the OpenAI Chat Completions API
 │                            shape that OpenAI itself serves and that most
@@ -1781,7 +1793,8 @@ stays `confirmation_required`.
 | Component | Status | Notes |
 |---|---|---|
 | `docs/KAI_INTEGRATION.md` / `docs/KAI_INTEGRATION_PLAN.md` | IMPLEMENTED (docs) | Map re-read against DCA `c9d9116` and Kai `3818b2fccc`. Plan uses owner phases 1–6. Phase 2+ NOT STARTED. |
-| `core-config.AssistantCapabilitySettings` + file/in-memory stores | IMPLEMENTED — JVM-tested | Fourteen gates default false. Corrupt file → all-off. Ignores `externalControlEnabled` if present in a file. `:app` Advanced shows switches for Brain, Helper bots, Skill files, Skill file import, Answer cards (`generatedUiEnabled`), Scheduled check-ins (`scheduledCheckInsEnabled`), and Quick offline commands (`quickOfflineCommandsEnabled`); the rest stay hidden. Backup restore uses `decodeForRestore`, which forces answer cards, scheduled check-ins, skill file import, and quick offline commands off. |
+| `core-config.AssistantCapabilitySettings` + file/in-memory stores | IMPLEMENTED — JVM-tested | Sixteen gates default false. Corrupt file → all-off. Ignores `externalControlEnabled` if present in a file. `:app` Advanced shows switches for Brain, Helper bots, Skill files, Skill file import, Answer cards (`generatedUiEnabled`), Scheduled check-ins (`scheduledCheckInsEnabled`), Supervised phone control (`supervisedPhoneControlEnabled`), Quick offline commands (`quickOfflineCommandsEnabled`), and Faster engine (`fasterEngineEnabled`); the rest stay hidden. Backup restore uses `decodeForRestore`, which forces answer cards, scheduled check-ins, skill file import, supervised phone control, the faster engine, and quick offline commands off. |
+| `core-llm-litert` / `core-llm-litert-android` | IMPLEMENTED — JVM-tested; native ON DISK | KAI-005 first slice. Optional LiteRT-LM beside GGUF. Official artifact `com.google.ai.edge.litertlm:litertlm-android:0.20.1` (Apache-2.0). Owner picks a `.litertlm` already on the phone. CPU/GPU/NPU with CPU fallback and a message. Native libs arm64-v8a only. No new download. Never run on a device. |
 | `core-generated-ui` | IMPLEMENTED — JVM-tested | KAI-011 first slice (2026-12-13). Strict `answer-card` fence + JSON (choice / yes-no / tiny form). Unknown keys, oversize, URLs and slash-shaped labels are rejected. Off: fence stays plain text and the model is not told about cards. On: Chat shows tappable buttons/fields; a tap only calls `ChatViewModel.sendFromCard` (ordinary user message). Inspired by Kai (Apache-2.0) ideas only; no Kai source copied. Never run on a device. |
 | `core-checkins` | IMPLEMENTED — JVM-tested | KAI-008 first slice (2026-12-13). Notify-only scheduled check-ins: cap 10, daily or every N hours (min 1). Empty read-only tool allow-list (model-text only). Master switch default off; off cancels WorkManager jobs. Restore forces the switch off. Never run on a device. |
 | `core-quick-commands` | IMPLEMENTED — JVM-tested | Quick offline commands (2026-12-14). Phrase matcher + optional on-phone GGUF JSON pick from the same fixed list. Harmless actions confirm once (skip optional); alarms and Do Not Disturb always confirm. Messaging/calls/payments/Wi-Fi and the four excluded apps are refused. Gate default off; restore forces off. `:app` Chat bar + optional QS tile. Never run on a device. |
