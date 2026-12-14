@@ -261,7 +261,7 @@ class LocalLlmProvider(
     /** Measures only a context already loaded through ordinary admission. Never loads or switches a model. */
     @Synchronized
     internal fun benchmarkWarm(cancelled: () -> Boolean, nanoTime: () -> Long): WarmBenchmarkSample? =
-        if (loaded) measureWarmBenchmark(backend, cancelled, nanoTime) else null
+        if (loaded) measureWarmBenchmark(backend, cancelled, peakProbe, nanoTime) else null
 
     /** Releases the native context; the next call reloads (and re-verifies) the model. */
     @Synchronized

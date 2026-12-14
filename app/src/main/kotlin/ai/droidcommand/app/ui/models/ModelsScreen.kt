@@ -308,6 +308,12 @@ private fun LocalBenchmarkCard(state: ModelsUiState, onStart: () -> Unit, onStop
             } else {
                 if (test.modelId == state.activeId) test.notice?.let { DroidNote(it) }
                 ModelsPresentation.warmBenchmarkLines(state.activeId, test.modelId, test.sample).forEach { Text(it) }
+                if (test.modelId == state.activeId && test.sample?.observedPeakRssBytes != null) {
+                    Text(
+                        "Includes the loaded model and other app work. Short spikes may not be sampled.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 DroidSecondaryButton(
                     onClick = onStart,
                     enabled = state.activeId != null && state.nativeProblem == null,

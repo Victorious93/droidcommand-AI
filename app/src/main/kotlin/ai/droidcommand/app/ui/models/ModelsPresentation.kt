@@ -93,12 +93,18 @@ internal object ModelsPresentation {
         val first = String.format(Locale.ROOT, "%.1f ms", sample.firstDeltaMillis)
         val elapsed = String.format(Locale.ROOT, "%.1f ms", sample.elapsedMillis)
         val rate = String.format(Locale.ROOT, "%.1f/s", sample.outputDeltas * 1_000.0 / sample.elapsedMillis)
+        val peak = sample.observedPeakRssBytes
         return listOf(
             "Backend used: $backend",
             "First text: $first",
             "Generation: $elapsed",
             "Output: ${sample.outputDeltas} text fragments ($rate)",
-        )
+        ) + if (peak == null) {
+            "Sampled app memory peak: unavailable"
+        } else {
+            val rss = String.format(Locale.ROOT, "%.1f MiB", peak / 1_048_576.0)
+            "Sampled app memory peak: $rss (not GPU memory)"
+        }
     }
 
     /** What the search tab shows for a trimmed query; blank means nothing to search yet. */
