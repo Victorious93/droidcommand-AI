@@ -1,5 +1,6 @@
 from hashlib import sha256
 import io
+import json
 import struct
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +10,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from check_source_manifest import ANDROID, MANIFEST, android
-from verify_fixture_apk import check_archive, check_classes, check_manifest, empty_generated_classes, verify, verify_resource_constructor, check_record_tag, RECORD_TAG
+from verify_fixture_apk import match_ci_payload, check_archive, check_classes, check_manifest, empty_generated_classes, verify, verify_resource_constructor, check_record_tag, RECORD_TAG
 
 NAMES = {
     "DraftOnlyBotsPairingActivity", "DraftOnlyFixtureLauncherActivity",
@@ -138,6 +139,31 @@ class ApkEvidenceChecks(unittest.TestCase):
             bad[offset] = value
             with self.subTest(offset=offset), self.assertRaisesRegex(ValueError, "constructor"):
                 verify_resource_constructor(bad, 272, 2, 0)
+
+    def test_ci_comparison_requires_pinned_zip_commit_and_identical_entries(self):
+        commit = "a" * 40
+        payload = {"AndroidManifest.xml": "1" * 64, "classes.dex": "2" * 64}
+        package = {"package": "ai.droidcommand.app", "version_name": "0.0.0-fleet-draft-fixture",
+                   "signer_verified": False, "device_tested": False, "payload_sha256": payload}
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "evidence.zip"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("package.json", json.dumps(package))
+                archive.writestr("commit.txt", commit + "\n")
+            pin = sha256(path.read_bytes()).hexdigest()
+            match_ci_payload(path, pin, commit, payload)
+            for wrong_pin, wrong_commit, candidate in (
+                ("3" * 64, commit, payload),
+                (pin, "b" * 40, payload),
+                (pin, commit, {**payload, "classes.dex": "3" * 64}),
+                (pin, commit, {"classes.dex": payload["classes.dex"]}),
+            ):
+                with self.assertRaises(ValueError):
+                    match_ci_payload(path, wrong_pin, wrong_commit, candidate)
+            with ZipFile(path, "a") as archive:
+                archive.writestr("extra", "not evidence")
+            with self.assertRaisesRegex(ValueError, "unexpected evidence entries"):
+                match_ci_payload(path, sha256(path.read_bytes()).hexdigest(), commit, payload)
 
     def test_archive_only_accepts_the_reviewed_payload(self):
         for unexpected in (None, "lib/arm64-v8a/native.so", "assets/worker", "classes3.dex", "META-INF/CERT.RSA"):

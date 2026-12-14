@@ -2,14 +2,17 @@
 """Check a built Fleet APK's contents. This is not signing or device acceptance."""
 import argparse
 import hashlib
+import io
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import struct
 from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 from check_source_manifest import ANDROID, android, component, validate
 from stage_fixture_sources import CORE_CLASSES, FIXTURE_CLASSES
@@ -281,13 +284,54 @@ def verify(apk, apkanalyzer, dexdump):
     }
 
 
+def match_ci_payload(evidence_zip, archive_sha256, commit, candidate_payload):
+    """Compare to separately pinned Actions evidence, not to candidate metadata."""
+    if not re.fullmatch(r"[a-f0-9]{64}", archive_sha256) or not re.fullmatch(r"[a-f0-9]{40}", commit):
+        raise ValueError("invalid CI digest or revision pin")
+    limit = 2 * 1024 * 1024
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(evidence_zip, flags), "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("CI evidence must be a regular file")
+        data = stream.read(limit + 1)
+    if len(data) > limit or hashlib.sha256(data).hexdigest() != archive_sha256:
+        raise ValueError("CI evidence archive digest mismatch")
+    with ZipFile(io.BytesIO(data)) as archive:
+        entries = archive.infolist()
+        if (len(entries) != 2 or {x.filename for x in entries} != {"commit.txt", "package.json"}
+                or sum(x.file_size for x in entries) > limit):
+            raise ValueError("unexpected evidence entries")
+        if archive.read("commit.txt") != (commit + "\n").encode("ascii"):
+            raise ValueError("CI evidence revision mismatch")
+        report = json.loads(archive.read("package.json"))
+    if (not isinstance(report, dict) or report.get("package") != PACKAGE
+            or report.get("version_name") != VERSION_NAME or report.get("signer_verified") is not False
+            or report.get("device_tested") is not False or report.get("payload_sha256") != candidate_payload):
+        raise ValueError("candidate payload does not match CI evidence")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument("--apkanalyzer", required=True)
     parser.add_argument("--dexdump", required=True)
+    parser.add_argument("--ci-evidence", type=Path, help="Evidence ZIP from the exact green fixture run")
+    parser.add_argument("--ci-archive-sha256", help="Independently verified evidence ZIP SHA-256 (hex)")
+    parser.add_argument("--ci-commit", help="Independently verified run head (40 hex characters)")
     args = parser.parse_args()
-    print(json.dumps(verify(args.apk.resolve(), args.apkanalyzer, args.dexdump), indent=2))
+    pins = (args.ci_evidence, args.ci_archive_sha256, args.ci_commit)
+    if any(value is not None for value in pins) and any(value is None for value in pins):
+        parser.error("all three CI evidence options are required together")
+    result = verify(args.apk.resolve(), args.apkanalyzer, args.dexdump)
+    if args.ci_evidence is not None:
+        try:
+            match_ci_payload(*pins, result["payload_sha256"])
+        except (ValueError, OSError, BadZipFile, RuntimeError, RecursionError) as exc:
+            parser.exit(1, f"CI payload comparison refused: {exc}\n")
+        result["ci_payload_match"] = True
+        result["ci_commit"] = args.ci_commit
+        result["ci_archive_sha256"] = args.ci_archive_sha256
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":
