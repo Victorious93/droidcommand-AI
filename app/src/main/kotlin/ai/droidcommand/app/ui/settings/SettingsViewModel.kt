@@ -3,11 +3,11 @@ package ai.droidcommand.app.ui.settings
 import ai.droidcommand.agent.AgentMode
 import ai.droidcommand.app.brain.BrainRuntime
 import ai.droidcommand.app.checkins.CheckInRuntime
-import ai.droidcommand.app.quickcommands.QuickCommandRuntime
 import ai.droidcommand.app.mode.EngineModeState
 import ai.droidcommand.app.mode.EngineModes
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.prefs.CodingTunnelChoice
+import ai.droidcommand.app.quickcommands.QuickCommandRuntime
 import ai.droidcommand.app.ui.chat.ToolbarToggle
 import ai.droidcommand.checkins.CheckInCoordinator
 import ai.droidcommand.config.AssistantCapabilitySettings
