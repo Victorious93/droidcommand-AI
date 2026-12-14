@@ -59,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -93,6 +94,9 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
     }
     // Each tab starts at its top, instead of inheriting the scroll position of the one before it.
     LaunchedEffect(tab) { scroll.scrollTo(0) }
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.stopBenchmark() }
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 16.dp, bottom = 12.dp)) {
@@ -188,6 +192,9 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
             }
         }
     }
+    if (state.installed.any { it.id == state.activeId } || state.benchmark.running) {
+        LocalBenchmarkCard(state, viewModel::benchmarkSelected, viewModel::stopBenchmark)
+    }
     if (state.installed.isEmpty()) {
         DroidCard(modifier = Modifier.testTag("models_empty"), borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) {
             DroidEmptyState(
@@ -280,6 +287,42 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
 
 // ---------------------------------------------------------------------------------------------------------------
 // Catalog
+
+@Composable
+private fun LocalBenchmarkCard(state: ModelsUiState, onStart: () -> Unit, onStop: () -> Unit) {
+    val test = state.benchmark
+    val label = state.installed.firstOrNull { it.id == (if (test.running) test.modelId else state.activeId) }?.label
+    DroidCard(modifier = Modifier.testTag("models_local_benchmark")) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Test this model on my phone", style = MaterialTheme.typography.titleSmall)
+            label?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Text(
+                "Runs a short built-in prompt on the model already loaded by on-device Chat. No network or chat history.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (test.running) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                DroidSecondaryButton(onClick = onStop, enabled = !test.stopping) {
+                    Text(if (test.stopping) "Stopping…" else "Stop test")
+                }
+            } else {
+                if (test.modelId == state.activeId) test.notice?.let { DroidNote(it) }
+                ModelsPresentation.warmBenchmarkLines(state.activeId, test.modelId, test.sample).forEach { Text(it) }
+                if (test.modelId == state.activeId && test.sample?.observedPeakRssBytes != null) {
+                    Text(
+                        "Includes the loaded model and other app work. Short spikes may not be sampled.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                DroidSecondaryButton(
+                    onClick = onStart,
+                    enabled = state.activeId != null && state.nativeProblem == null,
+                    modifier = Modifier.testTag("models_start_benchmark"),
+                ) { Text("Run test") }
+            }
+        }
+    }
+}
 
 @Composable
 private fun CatalogTab(state: ModelsUiState, viewModel: ModelsViewModel, hideTooBig: Boolean, onHideTooBig: (Boolean) -> Unit) {

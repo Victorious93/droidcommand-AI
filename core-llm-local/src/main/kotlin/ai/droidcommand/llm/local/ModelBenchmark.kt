@@ -36,3 +36,64 @@ class ModelBenchmark(private val nanoTime: () -> Long = System::nanoTime) {
         return BenchmarkResult((t1 - t0) / 1_000_000, count, if (genSeconds > 0) count / genSeconds else 0.0)
     }
 }
+
+/** Warm-run measurements. A backend callback is not necessarily one tokenizer token. */
+data class WarmBenchmarkSample(
+    val backend: BackendKind,
+    val firstDeltaMillis: Double,
+    val elapsedMillis: Double,
+    val outputDeltas: Int,
+    /** Highest observed resident memory for the app process, including the already-loaded model. */
+    val observedPeakRssBytes: Long? = null,
+)
+
+internal fun measureWarmBenchmark(
+    backend: InferenceBackend,
+    cancelled: () -> Boolean,
+    memoryProbe: ProcessMemoryProbe? = null,
+    nanoTime: () -> Long,
+): WarmBenchmarkSample? {
+    if (cancelled()) return null
+    val memory = memoryProbe?.let(::BenchmarkRssSampler)
+    memory?.capture()
+    val start = nanoTime()
+    var lastMemoryCheck = start
+    var first: Long? = null
+    var deltas = 0
+    backend.generate(
+        GenerationRequest(null, listOf(Message(Role.USER, "Count from one to one hundred.")), 32, 0.0),
+    ) { delta ->
+        if (cancelled()) {
+            false
+        } else {
+            if (delta.isNotEmpty()) {
+                if (first == null) first = nanoTime()
+                deltas++
+            }
+            if (memory != null) {
+                val now = nanoTime()
+                if (now - lastMemoryCheck >= 100_000_000L) {
+                    memory.capture()
+                    lastMemoryCheck = now
+                }
+            }
+            true
+        }
+    }
+    val stop = nanoTime()
+    val firstDelta = first ?: return null
+    if (cancelled() || firstDelta - start < 0 || stop - firstDelta < 0 || stop - start <= 0) return null
+    memory?.capture()
+    val peak = memory?.peakBytes
+    return WarmBenchmarkSample(backend.kind, (firstDelta - start) / 1e6, (stop - start) / 1e6, deltas, peak)
+}
+
+private class BenchmarkRssSampler(private val probe: ProcessMemoryProbe) {
+    var peakBytes: Long? = null
+        private set
+
+    fun capture() {
+        val rss = runCatching { probe.read()?.rssBytes }.getOrNull()?.takeIf { it > 0L } ?: return
+        peakBytes = maxOf(peakBytes ?: rss, rss)
+    }
+}
