@@ -21,6 +21,13 @@ class SharedTextIntentTest {
         assertEquals("synthetic", readSharedPlainText(share()))
         assertEquals("synthetic", readSharedPlainText(share().apply { clipData = ClipData.newPlainText(null, "synthetic") }))
         assertNull(readSharedPlainText(share().apply { clipData = ClipData.newPlainText(null, "different") }))
+        val mixed = ClipData(ClipDescription(null, arrayOf("text/plain", "image/png")), ClipData.Item("synthetic"))
+        assertNull(readSharedPlainText(share().apply { clipData = mixed }))
+        val mirrored = share().apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = ClipData.newPlainText(null, "synthetic")
+        }
+        assertEquals("synthetic", readSharedPlainText(mirrored))
     }
 
     @Test
