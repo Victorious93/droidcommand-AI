@@ -310,6 +310,51 @@ def match_ci_payload(evidence_zip, archive_sha256, commit, candidate_payload):
         raise ValueError("candidate payload does not match CI evidence")
 
 
+def verify_signer(apk, apksigner, trusted_pin, device_api):
+    """Check a nonrotating test certificate at one specific Android API."""
+    if not re.fullmatch(r"[a-f0-9]{64}", trusted_pin) or not 28 <= device_api <= 2147483647:
+        raise ValueError("invalid independent signer pin or device API")
+    api = str(device_api)
+    output = subprocess.check_output([
+        apksigner, "verify", "-Werr", "--verbose", "--print-certs",
+        "--min-sdk-version", api, "--max-sdk-version", api, str(apk),
+    ], text=True, timeout=30)
+    counts = re.findall(r"^Number of signers: (.+)$", output, re.M)
+    certificates = re.findall(r"^(Signer .*?) certificate SHA-256 digest: (.+)$", output, re.M)
+    schemes = re.findall(r"^Verified using (v2|v3|v3\.1) scheme \([^\n]+\): (true|false)$", output, re.M)
+    if (output.splitlines().count("Verifies") != 1 or counts != ["1"]
+            or certificates != [("Signer #1", trusted_pin)]
+            or len({name for name, _ in schemes}) != len(schemes)
+            or ("v3.1", "true") in schemes
+            or not any((scheme, "true") in schemes for scheme in ("v2", "v3"))):
+        raise ValueError("candidate does not have one pinned nonrotating v2/v3 signer")
+    return trusted_pin
+
+
+def verify_candidate(apk, apkanalyzer, dexdump, pins, signing):
+    result = verify(apk, apkanalyzer, dexdump)
+    if pins[0] is not None:
+        match_ci_payload(*pins, result["payload_sha256"])
+        result.update(ci_payload_match=True, ci_commit=pins[2], ci_archive_sha256=pins[1])
+    if signing[0] is not None:
+        apksigner, trusted_pin, api = signing
+        cert = verify_signer(apk, apksigner, trusted_pin, api)
+        result.update(signer_verified=True, signer_sha256=cert, signature_device_api=api)
+    return result
+
+
+def snapshot_candidate(source, snapshot):
+    # All external tools and hashes must see the same private snapshot.
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(source, flags), "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("candidate must be a regular file")
+        contents = stream.read(MAX_SIZE)
+    if not 0 < len(contents) < MAX_SIZE:
+        raise ValueError("unexpected APK size")
+    snapshot.write_bytes(contents)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
@@ -318,19 +363,27 @@ def main():
     parser.add_argument("--ci-evidence", type=Path, help="Evidence ZIP from the exact green fixture run")
     parser.add_argument("--ci-archive-sha256", help="Independently verified evidence ZIP SHA-256 (hex)")
     parser.add_argument("--ci-commit", help="Independently verified run head (40 hex characters)")
+    parser.add_argument("--apksigner", help="Trusted Android SDK apksigner")
+    parser.add_argument("--trusted-signer-sha256", help="Independent test certificate SHA-256 (lowercase hex)")
+    parser.add_argument("--device-api", type=int, help="Exact Android API of the authorized test device")
     args = parser.parse_args()
     pins = (args.ci_evidence, args.ci_archive_sha256, args.ci_commit)
     if any(value is not None for value in pins) and any(value is None for value in pins):
         parser.error("all three CI evidence options are required together")
-    result = verify(args.apk.resolve(), args.apkanalyzer, args.dexdump)
-    if args.ci_evidence is not None:
-        try:
-            match_ci_payload(*pins, result["payload_sha256"])
-        except (ValueError, OSError, BadZipFile, RuntimeError, RecursionError) as exc:
-            parser.exit(1, f"CI payload comparison refused: {exc}\n")
-        result["ci_payload_match"] = True
-        result["ci_commit"] = args.ci_commit
-        result["ci_archive_sha256"] = args.ci_archive_sha256
+    signing = (args.apksigner, args.trusted_signer_sha256, args.device_api)
+    signed_mode = any(value is not None for value in signing)
+    if signed_mode and any(value is None for value in (*pins, *signing)):
+        parser.error("signed verification requires all CI and signer options")
+    try:
+        if signed_mode:
+            with TemporaryDirectory() as tmp:
+                snapshot = Path(tmp) / "fixture.apk"
+                snapshot_candidate(args.apk, snapshot)
+                result = verify_candidate(snapshot, args.apkanalyzer, args.dexdump, pins, signing)
+        else:
+            result = verify_candidate(args.apk.resolve(), args.apkanalyzer, args.dexdump, pins, signing)
+    except (ValueError, OSError, BadZipFile, RuntimeError, RecursionError, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"Fixture verification refused: {exc}\n")
     print(json.dumps(result, indent=2))
 
 

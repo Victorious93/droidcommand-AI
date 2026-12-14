@@ -230,5 +230,58 @@ class ApkEvidenceChecks(unittest.TestCase):
                             self.assertFalse(evidence["device_tested"])
 
 
+class SignedFixtureTests(unittest.TestCase):
+    PIN = "1a" * 32
+    VERIFIED = (
+        "Verifies\nVerified using v2 scheme (APK Signature Scheme v2): true\n"
+        "Verified using v3 scheme (APK Signature Scheme v3): false\n"
+        "Number of signers: 1\nSigner #1 certificate SHA-256 digest: " + PIN + "\n"
+    )
+
+    def test_single_pinned_v2_signer_on_exact_device_api(self):
+        from verify_fixture_apk import verify_signer
+        with patch("verify_fixture_apk.subprocess.check_output", return_value=self.VERIFIED) as run:
+            self.assertEqual(verify_signer(Path("/tmp/fixture.apk"), "apksigner", self.PIN, 28), self.PIN)
+            self.assertEqual(run.call_args.args[0], [
+                "apksigner", "verify", "-Werr", "--verbose", "--print-certs",
+                "--min-sdk-version", "28", "--max-sdk-version", "28", "/tmp/fixture.apk",
+            ])
+
+    def test_refuses_weak_ambiguous_or_untrusted_signer(self):
+        from verify_fixture_apk import verify_signer
+        bad = (
+            self.VERIFIED.replace(self.PIN, "2b" * 32),
+            self.VERIFIED.replace("signers: 1", "signers: 2"),
+            self.VERIFIED.replace("): true", "): false"),
+            self.VERIFIED + "Signer #2 certificate SHA-256 digest: " + self.PIN + "\n",
+            self.VERIFIED + "Number of signers: 1\n",
+            self.VERIFIED.replace("Signer #1", "Signer (minSdkVersion=28, maxSdkVersion=36)"),
+        )
+        for output in bad:
+            with self.subTest(output=output), patch(
+                "verify_fixture_apk.subprocess.check_output", return_value=output
+            ), self.assertRaises(ValueError):
+                verify_signer(Path("/tmp/fixture.apk"), "apksigner", self.PIN, 28)
+
+    def test_payload_mismatch_stops_before_signature(self):
+        from verify_fixture_apk import verify_candidate
+        with patch("verify_fixture_apk.verify", return_value={"payload_sha256": {}}), patch(
+            "verify_fixture_apk.match_ci_payload", side_effect=ValueError("payload mismatch")
+        ), patch("verify_fixture_apk.verify_signer") as signer:
+            with self.assertRaisesRegex(ValueError, "payload mismatch"):
+                verify_candidate(Path("/tmp/fixture.apk"), "apkanalyzer", "dexdump",
+                                 (Path("/tmp/report.zip"), self.PIN, "c" * 40),
+                                 ("apksigner", self.PIN, 28))
+            signer.assert_not_called()
+
+    def test_invalid_pin_and_api_do_not_invoke_tool(self):
+        from verify_fixture_apk import verify_signer
+        with patch("verify_fixture_apk.subprocess.check_output") as run:
+            for pin, api in [("not-a-pin", 28), (self.PIN, 27)]:
+                with self.assertRaises(ValueError):
+                    verify_signer(Path("/tmp/fixture.apk"), "apksigner", pin, api)
+            run.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

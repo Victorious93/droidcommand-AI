@@ -140,8 +140,8 @@ permissions, backups, providers, or receivers.
 The host checker fails closed on other declarations, component changes, and
 extra intent actions. This does not validate an Android merged manifest,
 the build's application ID, SDK compatibility, dependencies, bytecode, or
-signer. The fixture is not yet included in any build or workflow. Keep the
-production manifest and its build entry points unchanged; separately verify
+signer. The dedicated fixture workflow below does not build the normal app. Keep
+the production manifest and its build entry points unchanged; separately verify
 the exact package and assembled artifact before the three-app test.
 
 For source staging only, use a disposable directory outside the checkout:
@@ -230,11 +230,25 @@ enrolled by this workflow.
 Rebuild the staged project at the exact successful commit in a trusted
 environment, without altering the manifest, ZIP entries, or verifier. Align
 the unsigned APK before signing, then validate the signed output against the
-pinned CI payload map. Use `apksigner verify --verbose --print-certs` with
-the target device API, require a verified v2 or newer signature and exactly
-one signer, and compare that signer's SHA-256 with the previously established
-digest. Keep the CI ZIP digest, signed APK digest, package, target ABI/API
-and trusted certificate fingerprint in the test record. If rebuilding or
+pinned CI payload map. With the trusted Android SDK tools and an independently
+established test certificate, run both checks on the same private APK snapshot:
+
+```sh
+python3 fleet-draft-fixture/host-checks/verify_fixture_apk.py "$signed_apk" \
+  --apkanalyzer "$apkanalyzer" --dexdump "$dexdump" \
+  --ci-evidence "$evidence_zip" --ci-archive-sha256 "$evidence_sha256" \
+  --ci-commit "$evidence_commit" --apksigner "$apksigner" \
+  --trusted-signer-sha256 "$owner_test_cert_sha256" --device-api "$device_api"
+```
+
+Signed verification requires every CI pin and signer option. It accepts one
+independently pinned, nonrotating v2/v3 signer at the exact specified API.
+Apksigner warnings, absent or ambiguous signer evidence, and rotation are
+refusals for this fixture. The report contains the signed APK SHA-256,
+certificate SHA-256 and checked API; `device_tested` remains false. This
+does not enroll the signer, establish peer trust or check the device ABI.
+Record that ABI in the separate three-APK preflight and compare the APK bytes
+against the reported SHA-256 before using them. If rebuilding or
 signing changes an allowed payload entry, or the signer or peers cannot be
 independently pinned, stop. Do not change the production app, its current
 pin, or any existing pairing to get past a mismatch.
