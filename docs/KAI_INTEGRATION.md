@@ -242,18 +242,47 @@ Chat path (JVM unit tests with a fake MCP server; device UNVERIFIED).
 ## KAI-007 — SKILL.md skills
 
 **Kai:** SKILL.md parse/install, slash-command activation, bundled
-resources, per-turn injection. **DCA:** `core-templates.Skill` is a
-named system-prompt + optional provider hint, Room-backed on Android —
-**not** SKILL.md. `Persona` stays style identity; skills stay
-instruction bundles.
+resources, per-turn injection. **DCA:** two different "skill" ideas, kept
+apart on purpose:
 
-**Decision:** *adapt source* for SKILL.md lifecycle in a later phase;
-keep `core-templates.Skill` as the prompt-bundle UI. Skill install
-must not grant tool permissions. Script-bearing skills wait on
-`skillScriptsEnabled` (default off) and an explicit execution target.
+- Chat library "skills" (`core-templates.Skill`) are saved prompt bundles
+  (system text + optional provider hint). That older Chat concept is
+  unchanged.
+- **Skill files** are packaged `SKILL.md` instruction folders
+  (`core-skills`: parse, discover, registry, prompt assembly). They are
+  not Chat prompts. `Persona` stays style identity.
 
-**Implementation status:** prompt-bundle skills PARTIAL; SKILL.md
-NOT STARTED.
+**Local import (2026-12-14):** Don can pick a `SKILL.md` (frontmatter
+`name`/`description`) or a zip of one plus plain-text reference files
+from this phone via the system file picker (Storage Access Framework).
+A preview (name, description, full text, included files, warnings) is
+required; nothing is stored until **Add skill**. Duplicate names ask to
+replace or rename (never silent overwrite). Imported skills show up in
+the existing Skill files list, start **off**, can be turned off, and
+delete asks to confirm. Optional export writes the skill back out as
+markdown or a zip.
+
+**Safety:** imported files are never executed (no scripts, shell,
+Termux, or intents). Script/binary types are refused or stored as inert
+flagged text. Frontmatter `tools` / `allowed-tools` is shown as
+information only and does not grant tools or skip approval. No URL
+download and no skill store. Zip path traversal, symlinks, nested zips,
+oversize, and zip64 are refused. Gate:
+`AssistantCapability.SKILL_FILE_IMPORT` (`skillFileImportEnabled`),
+default **off**, under Advanced → Built-in features. Restoring a
+settings backup forces this switch off. Settings export still does not
+carry secrets.
+
+**Decision:** *adapt source* for SKILL.md lifecycle on top of the
+existing `core-skills` model (not a second skill type). Skill install
+must not grant tool permissions. Script-bearing skills are **not**
+executed; `skillScriptsEnabled` still only means "use instruction
+files", not "run scripts".
+
+**Implementation status:** prompt-bundle Chat skills PARTIAL; SKILL.md
+loader + local file import IMPLEMENTED (JVM-tested; phone UI ON DISK,
+never run on a device). Slash-command activation and Kai-style skill
+stores are NOT STARTED and not wanted for this slice.
 
 ---
 
@@ -454,7 +483,7 @@ feature.
 | KAI-004 | Providers / fallback | extend existing | PARTIAL |
 | KAI-005 | Local inference (LiteRT) | optional later; keep GGUF | GGUF PARTIAL; LiteRT NOT STARTED |
 | KAI-006 | MCP client | new adapter | server done; client wired into core-skills (`McpToolCatalog`) and the phone app (Advanced → Extra AI tools, helper-bot Chat path); off by default; device UNVERIFIED |
-| KAI-007 | SKILL.md | adapt source later | prompt-skills PARTIAL |
+| KAI-007 | SKILL.md | adapt source | loader + local SAF import IMPLEMENTED (off by default; device UNVERIFIED); Chat prompt-skills stay a separate concept |
 | KAI-008 | Tasks / heartbeat | extend existing + later | macros done; notify-only check-ins FIRST SLICE (off by default; device UNVERIFIED); Kai-style heartbeat/daemon NOT STARTED |
 | KAI-009 | Linux / PRoot | optional later | Termux PARTIAL |
 | KAI-010 | Kai Build | optional later | NOT STARTED |
