@@ -59,9 +59,15 @@ class JsonFileGrantStore(private val file: Path) : GrantStore {
     private fun save() = JsonFiles.writeAtomic(file, CommsContract.JSON.encodeToString(JsonArray.serializer(), JsonArray(cache.map(::toJson))))
 
     override fun add(grant: CommsGrant) = synchronized(lock) {
+        val before = cache.toMutableList()
         cache.removeAll { it.id == grant.id }
         cache.add(grant)
-        save()
+        try {
+            save()
+        } catch (e: Exception) {
+            cache = before // the owner is told it failed, so it must not authorise anything
+            throw e
+        }
     }
 
     override fun list(): List<CommsGrant> = synchronized(lock) { cache.toList() }
