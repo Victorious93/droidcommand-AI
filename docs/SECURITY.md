@@ -359,3 +359,34 @@ decoded bitmap limits on the same private snapshot. Close, replacement, leaving
 the screen, or the five-second deadline discards results; no provider call runs
 on the UI thread. A stalled provider can occupy the single worker until it
 returns. The preview neither captures a screen nor starts a model.
+
+### Android cross-app preview acceptance (not yet run)
+
+The Intent shape and bitmap decoder instrumentation checks do not prove the
+lifetime of a URI grant across apps. On a disposable emulator, add a CI-only
+sender and instrumentation driver installed independently of DroidCommand,
+with a different package and UID (assert both UIDs in the test). Its
+non-exported, grant-enabled provider serves only a tiny generated PNG via a
+regular file descriptor. Keep the driver and provider in the same test process
+with a per-case open counter and a bounded release gate. Do not add provider
+components, test hooks, broader permissions, or dependencies to the shipping app.
+
+Use the actual Android `ACTION_SEND` path with one matching stream and clip URI,
+an exact `image/png` type, and only the temporary read flag. Drive the foreground
+review screen with UI Automator, and assert outcomes using visible semantics and
+the sender's open counter. A metadata query, if any, is not a payload read.
+Use distinct URI paths across cases. Never seed permissions via shell or
+`grantUriPermission`, and use no real files, models, accounts, or network.
+
+| Case | Required observations |
+| --- | --- |
+| Valid grant | Review is visible, image is hidden, and typed/ordinary opens are zero before Reveal; after the tap the sender sees one typed open and the image appears. |
+| No read flag | Opening the preview must not dispatch a provider payload read or display the image, even if Reveal is offered. |
+| Grant revoked | Revoke the sender-owned URI after review is visible, before tapping Reveal, and keep the same Activity foreground. No new provider open; no image; unavailable state shown. Repeat with a revoke while the single provider open is held, then return the descriptor: no image from that worker. |
+| Close while reading | Hold the provider open, tap Close, wait for the Activity to leave, then release the descriptor and confirm the worker returns. Verify no late preview appears and reopen with a different URI: no bitmap or text from the first offer can populate it. |
+
+Assert timeout and case completion explicitly; release all waits in cleanup.
+Restore the emulator to a clean state after each run. Record exact app and
+fixture builds, API, instrumentation outcomes, and redacted counters. A passing
+same-UID test or a screenshot alone cannot substitute for this cross-UID test.
+
