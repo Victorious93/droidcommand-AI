@@ -153,6 +153,11 @@ class JsonFileApprovalStore(private val file: Path) : ApprovalStore {
     )
 }
 
+/**
+ * At [capacity] only old reads are forgotten: they changed nothing, so running one again is harmless, and without this
+ * ordinary reading would fill the store and stop the bridge for good. Everything else is kept, and when nothing can be
+ * forgotten new work is still refused.
+ */
 class JsonFileReceiptStore(private val file: Path, private val capacity: Int = 5_000) : ReceiptStore {
     private val lock = Any()
     private val cache = LinkedHashMap<String, Receipt>()
@@ -198,6 +203,7 @@ class JsonFileReceiptStore(private val file: Path, private val capacity: Int = 5
 
     override fun putIfAbsent(r: Receipt): Receipt = synchronized(lock) {
         cache["${r.caller}|${r.requestId}"]?.let { return it }
+        if (cache.size >= capacity) forgetOldReads(r.finishedAtMs)
         // Never drop evidence of what ran to make room: when full, stop accepting (the caller sees a refusal).
         if (cache.size >= capacity) return r.copy(state = CommsState.REFUSED, code = "receipt_store_full", detail = "Receipt store is full; nothing was recorded.")
         cache["${r.caller}|${r.requestId}"] = r
@@ -208,6 +214,13 @@ class JsonFileReceiptStore(private val file: Path, private val capacity: Int = 5
             throw e
         }
         r
+    }
+
+    /** Not persisted on its own: the write that follows saves it, and until then the disk still holds them. */
+    private fun forgetOldReads(nowMs: Long) {
+        cache.values.removeAll {
+            CommsCatalog.get(it.capability)?.risk == CommsRisk.READ && it.state != CommsState.RUNNING && nowMs - it.finishedAtMs > READ_RETAIN_MS
+        }
     }
 
     override fun complete(r: Receipt) = synchronized(lock) {
@@ -238,6 +251,11 @@ class JsonFileReceiptStore(private val file: Path, private val capacity: Int = 5
                 ),
             ),
         )
+    }
+
+    companion object {
+        /** Longer than a request stays valid (5 minutes) plus the allowed clock skew (2 minutes). */
+        const val READ_RETAIN_MS = 10 * 60_000L
     }
 }
 

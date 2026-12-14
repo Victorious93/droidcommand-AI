@@ -133,6 +133,9 @@ There is deliberately **no** capability that creates, widens or extends a grant 
 * **Uncertain outcomes** are `unknown`, stored, and never retried. A crash during a read is `failed`; during a send/call it is `unknown`.
   A send or call writes an `unknown` receipt **before** it starts and replaces it with the outcome, so a process death in between,
   or a resend while it is still running, never repeats it. If that receipt cannot be saved (or the store is full), nothing is sent.
+* **Receipt retention:** the store holds 5,000 receipts. Only when it is full are receipts of `read`-risk capabilities
+  older than 10 minutes forgotten; asking `receipt` for one then answers `known: false`, and resending it reads again.
+  Every other receipt is kept, so a store full of those still refuses new work (no screen resets it).
 * **Prompt injection**: conversation text reaches a model only as JSON-quoted data between `<<<DATA` and `DATA>>>`; look-alike
   delimiters in messages are defused. Model output is validated: no tool-call or code text, no leaked instructions, no link,
   email or phone number the **owner** did not supply (links appearing only in incoming messages are not trusted), bounded
