@@ -50,6 +50,7 @@ import ai.droidcommand.llm.routing.RouteEndpoint
 import ai.droidcommand.llm.routing.RouteNeed
 import ai.droidcommand.llm.routing.RouteReport
 import ai.droidcommand.llm.routing.RouteResolver
+import ai.droidcommand.rag.Chunk
 import ai.droidcommand.rag.DocumentRetriever
 import ai.droidcommand.remote.HttpTransport
 import ai.droidcommand.remote.RequestCancellation
@@ -63,8 +64,14 @@ sealed class ChatResult {
     /**
      * [notice] is a non-fatal heads-up (e.g. web search was requested but failed, so the reply is not grounded in it).
      * [route] says where a routed turn's reply came from and why (null for a turn that was not routed by a policy).
+     * [documentPassages] are the actual input excerpts for a successful on-device reply, not model citations.
      */
-    data class Reply(val text: String, val notice: String? = null, val route: RouteReport? = null) : ChatResult()
+    data class Reply(
+        val text: String,
+        val notice: String? = null,
+        val route: RouteReport? = null,
+        val documentPassages: List<Chunk> = emptyList(),
+    ) : ChatResult()
 
     /** [route] lists the places a routed turn considered and why none answered (null when the turn was not routed). */
     data class Failure(val message: String, val route: RouteReport? = null) : ChatResult()
@@ -218,6 +225,7 @@ class ChatSession(
         val windowTokens: Int?,
         val notice: String?,
         val onSuccess: () -> Unit,
+        val onDevice: Boolean = false,
     )
 
     // Successful cloud turns since the conversation was opened or last auto-remembered.
@@ -407,6 +415,7 @@ class ChatSession(
                 offerTools = support?.supported == true,
                 cancelled = cancelled,
                 presetNotice = notices.joinToString(" ").ifBlank { null },
+                onDevice = true,
             ) {
                 lastSpec = null
                 lastModel = null
@@ -656,6 +665,7 @@ class ChatSession(
                     windowTokens = candidate.contextTokens,
                     notice = if (wantsTools && support?.supported != true) support?.reason ?: LOCAL_TOOLS_NOTICE else null,
                     onSuccess = routedSuccess,
+                    onDevice = true,
                 )
             }
             is RouteCandidate.Pc -> {
@@ -732,16 +742,28 @@ class ChatSession(
         offerTools: Boolean = true,
         cancelled: () -> Boolean = { false },
         presetNotice: String? = null,
+        onDevice: Boolean = false,
         onSuccess: () -> Unit,
     ): ChatResult = converse(
         prepare(text, useWebSearch, key, presetNotice),
-        listOf(Attempt(null, provider, key, offerTools, structuredTools = true, windowTokens = null, notice = null, onSuccess = onSuccess)),
+        listOf(
+            Attempt(
+                null, provider, key, offerTools, structuredTools = true, windowTokens = null, notice = null,
+                onSuccess = onSuccess, onDevice = onDevice,
+            ),
+        ),
         onDelta,
         cancelled,
     )
 
     /** What a turn sends besides history. Gathered once, whichever place ends up answering. */
-    private class Prepared(val text: String, val outgoing: String, val system: String?, val notice: String?)
+    private class Prepared(
+        val text: String,
+        val outgoing: String,
+        val system: String?,
+        val notice: String?,
+        val documentPassages: List<Chunk>,
+    )
 
     private fun prepare(text: String, useWebSearch: Boolean, searchKey: String?, presetNotice: String?): Prepared {
         // Exception, not Throwable: an Error (e.g. OutOfMemoryError) should not be silently swallowed.
@@ -756,7 +778,7 @@ class ChatSession(
             null
         }
         val excerpts = try {
-            documents?.retrieveContext(text)
+            documents?.retrieveWithPassages(text)
         } catch (e: Exception) {
             null
         }
@@ -780,9 +802,9 @@ class ChatSession(
         } else {
             null
         }
-        val outgoing = listOfNotNull(web, excerpts, memories, notes, brainNotes, text).joinToString("\n\n")
+        val outgoing = listOfNotNull(web, excerpts?.promptContext, memories, notes, brainNotes, text).joinToString("\n\n")
         val system = listOfNotNull(requestPrompt, context.systemPrompt).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { null }
-        return Prepared(text, outgoing, system, notice)
+        return Prepared(text, outgoing, system, notice, excerpts?.passages.orEmpty())
     }
 
     /**
@@ -924,7 +946,12 @@ class ChatSession(
                         attempt.onSuccess()
                         attempt.endpoint?.let { tried += RouteAttempt(it, RouteAttempt.Outcome.ANSWERED, null) }
                         val notice = listOfNotNull(prepared.notice, attempt.notice).joinToString(" ").ifBlank { null }
-                        return ChatResult.Reply(response.content, notice, report(attempt.endpoint, window, dropped))
+                        return ChatResult.Reply(
+                            response.content,
+                            notice,
+                            report(attempt.endpoint, window, dropped),
+                            documentPassages = if (attempt.onDevice) prepared.documentPassages else emptyList(),
+                        )
                     }
                 }
             }

@@ -228,6 +228,7 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
                         cardsEnabled = state.generatedUiEnabled,
                         interactive = state.generatedUiEnabled && !line.fromUser && lastCompleted && !state.sending,
                         onCardReply = viewModel::sendFromCard,
+                        documentNames = state.documents.associate { it.docId to it.name },
                     )
                 }
             }
@@ -733,6 +734,7 @@ private fun MessageBubble(
     cardsEnabled: Boolean = false,
     interactive: Boolean = false,
     onCardReply: (String) -> Unit = {},
+    documentNames: Map<String, String> = emptyMap(),
 ) {
     val scheme = MaterialTheme.colorScheme
     if (line.fromUser) {
@@ -765,9 +767,43 @@ private fun MessageBubble(
                             SelectionContainer { Text(presentation.text, color = scheme.onSurface) }
                         }
                     }
+                    if (line.documentPassages.isNotEmpty()) {
+                        DocumentSources(line.documentPassages, documentNames)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DocumentSources(passages: List<ai.droidcommand.rag.Chunk>, documentNames: Map<String, String>) {
+    var expanded by remember(passages) { mutableStateOf(false) }
+    DroidSecondaryButton(onClick = { expanded = true }) {
+        Text("Sources used (${passages.size})")
+    }
+    if (expanded) {
+        AlertDialog(
+            onDismissRequest = { expanded = false },
+            title = { Text("Sources used") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Passages supplied to the on-device model. They aren’t model citations.")
+                    passages.forEachIndexed { rank, passage ->
+                        val name = documentNames[passage.docId] ?: "Attached document"
+                        Text(
+                            "${rank + 1}. $name · Part ${passage.index + 1}",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        SelectionContainer { Text(passage.text) }
+                    }
+                }
+            },
+            confirmButton = { DroidTextButton(onClick = { expanded = false }) { Text("Close") } },
+        )
     }
 }
 
