@@ -45,6 +45,7 @@ data class WarmBenchmarkSample(
     val outputDeltas: Int,
     /** Highest observed resident memory for the app process, including the already-loaded model. */
     val observedPeakRssBytes: Long? = null,
+    val generatedTokens: Int? = null,
 )
 
 internal fun measureWarmBenchmark(
@@ -60,8 +61,9 @@ internal fun measureWarmBenchmark(
     var lastMemoryCheck = start
     var first: Long? = null
     var deltas = 0
-    backend.generate(
-        GenerationRequest(null, listOf(Message(Role.USER, "Count from one to one hundred.")), 32, 0.0),
+    val maxTokens = 32
+    val generatedTokens = backend.generateWithTokenCount(
+        GenerationRequest(null, listOf(Message(Role.USER, "Count from one to one hundred.")), maxTokens, 0.0),
     ) { delta ->
         if (cancelled()) {
             false
@@ -85,7 +87,14 @@ internal fun measureWarmBenchmark(
     if (cancelled() || firstDelta - start < 0 || stop - firstDelta < 0 || stop - start <= 0) return null
     memory?.capture()
     val peak = memory?.peakBytes
-    return WarmBenchmarkSample(backend.kind, (firstDelta - start) / 1e6, (stop - start) / 1e6, deltas, peak)
+    return WarmBenchmarkSample(
+        backend.kind,
+        (firstDelta - start) / 1e6,
+        (stop - start) / 1e6,
+        deltas,
+        peak,
+        generatedTokens?.takeIf { it in 1..maxTokens },
+    )
 }
 
 private class BenchmarkRssSampler(private val probe: ProcessMemoryProbe) {

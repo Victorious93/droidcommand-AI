@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -83,6 +84,7 @@ fun AdvancedScreen(
     onOpenStudio: () -> Unit = {},
     onOpenBotMaker: () -> Unit = {},
     onOpenCheckIns: () -> Unit = {},
+    onOpenSupervised: () -> Unit = {},
     onOpenSkillFiles: () -> Unit = {},
     onOpenStatus: () -> Unit = {},
     onOpenFleet: () -> Unit = {},
@@ -104,6 +106,7 @@ fun AdvancedScreen(
         onOpenStudio = onOpenStudio,
         onOpenBotMaker = onOpenBotMaker,
         onOpenCheckIns = onOpenCheckIns,
+        onOpenSupervised = onOpenSupervised,
         onOpenSkillFiles = onOpenSkillFiles,
         onOpenStatus = onOpenStatus,
         onOpenFleet = onOpenFleet,
@@ -128,6 +131,7 @@ private fun AdvancedContent(
     onOpenStudio: () -> Unit,
     onOpenBotMaker: () -> Unit,
     onOpenCheckIns: () -> Unit,
+    onOpenSupervised: () -> Unit,
     onOpenSkillFiles: () -> Unit,
     onOpenStatus: () -> Unit,
     onOpenFleet: () -> Unit,
@@ -264,6 +268,20 @@ private fun AdvancedContent(
         SectionLabel("This phone")
         DroidGroup {
             DroidListRow(
+                title = "Supervised phone control",
+                subtitle = "The AI proposes one tap at a time. You approve each step. Off until you turn it on.",
+                icon = Icons.Filled.Smartphone,
+                onClick = onOpenSupervised,
+                modifier = Modifier.testTag("advanced_supervised"),
+                trailing = {
+                    StatusPillWithChevron(
+                        if (capabilities.isEnabled(AssistantCapability.SUPERVISED_PHONE_CONTROL)) "On" else "Off",
+                        if (capabilities.isEnabled(AssistantCapability.SUPERVISED_PHONE_CONTROL)) PillTone.Success else PillTone.Neutral,
+                    )
+                },
+            )
+            DroidRowDivider()
+            DroidListRow(
                 title = "System Toolbox (Shizuku / root)",
                 subtitle = "A shell, app manager, permissions and logcat through Shizuku or root.",
                 icon = Icons.Filled.Build,
@@ -357,6 +375,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.SKILL_FILE_IMPORT to "Skill file import",
         AssistantCapability.GENERATED_UI to "Answer cards",
         AssistantCapability.SCHEDULED_CHECKINS to "Scheduled check-ins",
+        AssistantCapability.SUPERVISED_PHONE_CONTROL to "Supervised phone control",
         AssistantCapability.FASTER_ENGINE to "Faster engine (LiteRT-LM)",
     )
     SectionLabel("Built-in features")
@@ -396,6 +415,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.SKILL_FILE_IMPORT -> viewModel.setSkillFileImportEnabled(on)
                                 AssistantCapability.GENERATED_UI -> viewModel.setGeneratedUiEnabled(on)
                                 AssistantCapability.SCHEDULED_CHECKINS -> viewModel.setScheduledCheckInsEnabled(on)
+                                AssistantCapability.SUPERVISED_PHONE_CONTROL -> viewModel.setSupervisedPhoneControlEnabled(on)
                                 AssistantCapability.FASTER_ENGINE -> viewModel.setFasterEngineEnabled(on)
                                 else -> Unit
                             }

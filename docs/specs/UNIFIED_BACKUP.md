@@ -196,9 +196,10 @@ Order:
    added later, import must use
    `FileAssistantCapabilitySettingsStore.decodeForRestore`, which
    forces `generatedUiEnabled=false`, `scheduledCheckInsEnabled=false`,
-   `skillFileImportEnabled=false`, and `fasterEngineEnabled=false`
+   `skillFileImportEnabled=false`, `supervisedPhoneControlEnabled=false`,
+   and `fasterEngineEnabled=false`
    so a restore cannot silently turn answer cards, scheduled check-ins,
-   skill file import, or the faster engine on.
+   skill file import, supervised phone control, or the faster engine on.
 8. On-device confirm is still required when `requiresConfirm=true`
    (always for `config.import` except dry-run).
 
