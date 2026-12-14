@@ -33,6 +33,7 @@ ENTRY_CLASSES = {
 CLASS_PREFIX = "Lai/droidcommand/communications/"
 CLASS_LINE = re.compile(r"^\s*Class descriptor\s*:\s*'(L[^'\s]+;)'\s*$", re.MULTILINE)
 CLASS_HEADER = re.compile(r"^Class #(\d+)[ \t]+-[ \t]*$", re.MULTILINE)
+RESOURCE_CLASS = CLASS_PREFIX + "R;"
 BACKPORT = re.compile(r"Lj\$/[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*;")
 
 
@@ -64,11 +65,13 @@ def reject_descriptor(reason, descriptor):
     raise ValueError(f"{reason}: {ascii(descriptor[:160])}")
 
 
-def check_classes(classes, class_names, *, empty_markers=frozenset()):
+def check_classes(classes, class_names, *, empty_markers=frozenset(), empty_resource_class=False):
     roots = set()
     if len(classes) > 2048:
         raise ValueError("too many packaged classes")
     for descriptor in sorted(classes):
+        if descriptor == RESOURCE_CLASS and empty_resource_class:
+            continue
         if BACKPORT.fullmatch(descriptor):
             continue
         if not descriptor.startswith(CLASS_PREFIX) or not descriptor.endswith(";"):
@@ -102,30 +105,36 @@ def check_archive(archive):
         raise ValueError("APK uncompressed contents exceed the limit")
 
 
-def empty_constructor_markers(data, classes):
-    """Recognize inert D8 INIT_TYPE_ARGUMENT classes, not executable helpers.
+def empty_generated_classes(data, classes):
+    """Recognize inert D8 constructor markers and the exact empty AGP R class.
 
     A DEX class_def has eight uint32 fields. Inspect flags and offsets by the
     same definition index dexdump uses, not by trusting the name suffix alone.
     """
     candidates = [(i, name) for i, name in enumerate(classes)
-                  if name.startswith(CLASS_PREFIX) and name.endswith("-IA;")]
+                  if name == RESOURCE_CLASS or (name.startswith(CLASS_PREFIX) and name.endswith("-IA;"))]
     if not candidates:
-        return frozenset()
+        return frozenset(), False
     if (len(data) < 112 or not re.fullmatch(rb"dex\n0[3-4][0-9]\x00", data[:8])
             or struct.unpack_from("<I", data, 40)[0] != 0x12345678):
-        raise ValueError("invalid DEX header for constructor markers")
+        raise ValueError("invalid DEX header for generated classes")
     count, offset = struct.unpack_from("<II", data, 96)
     if count != len(classes) or offset < 112 or offset + count * 32 > len(data):
-        raise ValueError("invalid DEX class table for constructor markers")
+        raise ValueError("invalid DEX class table for generated classes")
     verified = set()
+    resource_verified = False
     for i, name in candidates:
         _, flags, _, interfaces, _, _, members, static_values = struct.unpack_from(
             "<8I", data, offset + i * 32)
-        if not flags & 0x1000 or interfaces or members or static_values:
-            reject_descriptor("nonempty or nonsynthetic constructor marker", name)
-        verified.add(name)
-    return frozenset(verified)
+        if name == RESOURCE_CLASS:
+            if interfaces or members or static_values:
+                reject_descriptor("nonempty generated resource class", name)
+            resource_verified = True
+        else:
+            if not flags & 0x1000 or interfaces or members or static_values:
+                reject_descriptor("nonempty or nonsynthetic constructor marker", name)
+            verified.add(name)
+    return frozenset(verified), resource_verified
 
 
 def read_dex_classes(archive, tmp, dexdump, name):
@@ -151,9 +160,10 @@ def verify(apk, apkanalyzer, dexdump):
         manifest = subprocess.check_output([apkanalyzer, "manifest", "print", str(apk)], timeout=30)
         check_manifest(ET.fromstring(manifest))
         primary_inventory = read_dex_classes(archive, tmp, dexdump, "classes.dex")
-        markers = empty_constructor_markers(archive.read("classes.dex"), primary_inventory)
+        markers, empty_resource_class = empty_generated_classes(archive.read("classes.dex"), primary_inventory)
         primary = set(primary_inventory)
-        check_classes(primary, set(FIXTURE_CLASSES) | set(CORE_CLASSES), empty_markers=markers)
+        check_classes(primary, set(FIXTURE_CLASSES) | set(CORE_CLASSES), empty_markers=markers,
+                      empty_resource_class=empty_resource_class)
         classes_by_dex = {"classes.dex": sorted(primary)}
         classes = primary
         if SECONDARY_DEX in archive.namelist():
@@ -174,7 +184,8 @@ def verify(apk, apkanalyzer, dexdump):
         "package": PACKAGE, "version_name": VERSION_NAME, "min_sdk": 28, "target_sdk": 36,
         "sha256": digest,
         "classes": sorted(classes), "classes_by_dex": classes_by_dex,
-        "synthetic_constructor_markers": sorted(markers), "native_libraries": False,
+        "synthetic_constructor_markers": sorted(markers),
+        "empty_generated_resource_class": empty_resource_class, "native_libraries": False,
         "signer_verified": False, "device_tested": False,
     }
 
