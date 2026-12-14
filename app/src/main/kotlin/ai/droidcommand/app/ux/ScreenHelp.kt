@@ -94,6 +94,8 @@ object ScreenHelpCatalog {
             "You tap Approve on a card before anything runs. A big Stop button ends the run. " +
             "Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. " +
             "Turn it on under Advanced → Built-in features. It needs Shizuku running. " +
+            "After a run you can save the steps as a recording and play them back later with no AI, " +
+            "if Record and replay is also on. You still approve every step. " +
             "Remote control and Chat UI taps stay off.",
     )
 
