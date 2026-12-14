@@ -9,21 +9,24 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 
 /**
- * Victorious Framework: durable state for the communications broker. Writes are atomic (temp file then move), so a
- * crash leaves the old state or the new state, never half of each. A file that cannot be read is moved aside, not
+ * Victorious Framework: durable state for the communications broker. Writes are atomic (temp file, flushed to storage,
+ * then moved), so a crash leaves the old state or the new state, never half of each. A file that cannot be read is moved aside, not
  * deleted: grants and approvals then read as EMPTY (no authority), and receipts report unhealthy so sends stop.
  */
 internal object JsonFiles {
     fun writeAtomic(path: Path, text: String) {
         path.parent?.let { Files.createDirectories(it) }
         val tmp = path.resolveSibling(path.fileName.toString() + ".tmp")
-        Files.write(tmp, text.toByteArray(Charsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)
+        FileOutputStream(tmp.toFile()).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.fd.sync() // or a power cut could keep the rename and lose the contents, e.g. a send reservation
+        }
         Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
