@@ -192,6 +192,12 @@ DroidCommand AI
 │                            https://api.groq.com/openai base URL; no
 │                            duplicated wire logic. Mock-server tested only.
 │
+├── core-assistants          KAI-003 first slice (2026-12-14): named
+│                            Chat assistants (instructions, colour,
+│                            model, optional narrower skill/tool list).
+│                            Off by default. JVM-tested. Never run on
+│                            a device.
+│
 ├── core-generated-ui        KAI-011 first slice (2026-12-13): bounded
 │                            `answer-card` JSON parser (choice / yes-no /
 │                            tiny form). Off by default. A card can only
@@ -1777,7 +1783,8 @@ stays `confirmation_required`.
 | Component | Status | Notes |
 |---|---|---|
 | `docs/KAI_INTEGRATION.md` / `docs/KAI_INTEGRATION_PLAN.md` | IMPLEMENTED (docs) | Map re-read against DCA `c9d9116` and Kai `3818b2fccc`. Plan uses owner phases 1–6. Phase 2+ NOT STARTED. |
-| `core-config.AssistantCapabilitySettings` + file/in-memory stores | IMPLEMENTED — JVM-tested | Twelve gates default false. Corrupt file → all-off. Ignores `externalControlEnabled` if present in a file. `:app` Advanced shows switches for Brain, Helper bots, Skill files, Answer cards (`generatedUiEnabled`), and Scheduled check-ins (`scheduledCheckInsEnabled`); the rest stay hidden. Backup restore uses `decodeForRestore`, which forces answer cards and scheduled check-ins off. |
+| `core-config.AssistantCapabilitySettings` + file/in-memory stores | IMPLEMENTED — JVM-tested | Fourteen gates default false (was twelve; skill-file import and custom assistants added). Corrupt file → all-off. Ignores `externalControlEnabled` if present in a file. `:app` Advanced shows switches for Brain, Helper bots, Skill files, Skill file import, Answer cards, Scheduled check-ins, and Custom assistants; the rest stay hidden. Backup restore uses `decodeForRestore`, which forces answer cards, scheduled check-ins, skill file import, and custom assistants off. |
+| `core-assistants` | IMPLEMENTED — JVM-tested | KAI-003 first slice (2026-12-14). Named Chat assistants: name, fleet-neon colour, instructions, chosen model (no silent fallback), optional temperature/length, skill/tool allow-lists that only narrow. Built-in Default matches today's Chat. Import JSON/text starts disabled with permissions stripped. Off by default. Inspired by PocketPal Pals (MIT) and Jan assistants (Apache-2.0): ideas only; no source copied. Never run on a device. |
 | `core-generated-ui` | IMPLEMENTED — JVM-tested | KAI-011 first slice (2026-12-13). Strict `answer-card` fence + JSON (choice / yes-no / tiny form). Unknown keys, oversize, URLs and slash-shaped labels are rejected. Off: fence stays plain text and the model is not told about cards. On: Chat shows tappable buttons/fields; a tap only calls `ChatViewModel.sendFromCard` (ordinary user message). Inspired by Kai (Apache-2.0) ideas only; no Kai source copied. Never run on a device. |
 | `core-checkins` | IMPLEMENTED — JVM-tested | KAI-008 first slice (2026-12-13). Notify-only scheduled check-ins: cap 10, daily or every N hours (min 1). Empty read-only tool allow-list (model-text only). Master switch default off; off cancels WorkManager jobs. Restore forces the switch off. Never run on a device. |
 | `core-agent.ToolParameterSchema` / `ToolArgumentCodec` / `ToolCallEnvelope` | IMPLEMENTED — JVM-tested | Opt-in schema on `ToolSpec` (null = existing tools unchanged). JSON null omitted; arrays/objects kept as JSON text. New call id per MCP invocation. |

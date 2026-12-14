@@ -27,6 +27,14 @@ import ai.droidcommand.app.mcp.McpToolsRuntime
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.prompts.PromptLibrary
 import ai.droidcommand.app.skills.SkillFilesPrompt
+import ai.droidcommand.assistants.AssistantModelDecision
+import ai.droidcommand.assistants.AssistantModelInventory
+import ai.droidcommand.assistants.AssistantRuntime
+import ai.droidcommand.assistants.AssistantStore
+import ai.droidcommand.assistants.AssistantToolPolicy
+import ai.droidcommand.assistants.CustomAssistant
+import ai.droidcommand.assistants.DefaultAssistants
+import ai.droidcommand.assistants.NarrowingToolRunner
 import ai.droidcommand.app.ui.pchost.PcHostChoice
 import ai.droidcommand.app.voice.VoiceRuntime
 import ai.droidcommand.bots.BotToolKit
@@ -201,6 +209,11 @@ data class ChatUiState(
     /** Helper bot from the Bot maker whose instructions are used instead of the skill while it runs. */
     val activeBotName: String? = null,
     val activeBotPrompt: String? = null,
+    /** Custom assistants (off by default). Empty and Default when the switch is off so Chat looks like today. */
+    val assistantsEnabled: Boolean = false,
+    val assistants: List<CustomAssistant> = emptyList(),
+    val activeAssistantId: String = DefaultAssistants.ID,
+    val activeAssistantName: String = DefaultAssistants.NAME,
 )
 
 /**
@@ -228,6 +241,7 @@ class ChatViewModel @Inject constructor(
     private val deviceConnect: DeviceConnectService,
     private val brainRuntime: BrainRuntime,
     private val capabilities: AssistantCapabilitySettingsStore,
+    private val assistantStore: AssistantStore,
     private val toolRunner: ToolRunner,
     private val toolRegistry: ToolRegistry,
     private val mcpTools: McpToolsRuntime,
@@ -429,13 +443,84 @@ class ChatViewModel @Inject constructor(
                     generatedUiEnabled = capabilities.load().generatedUiEnabled,
                 )
             }
+            refreshAssistants()
         }
     }
 
     fun refreshGeneratedUi() {
         val on = capabilities.load().generatedUiEnabled
         mutableState.update { it.copy(generatedUiEnabled = on) }
+        refreshAssistants()
         applyChatSystemPrompt(mutableState.value)
+    }
+
+    fun refreshAssistants() {
+        val featureOn = capabilities.load().isEnabled(AssistantCapability.CUSTOM_ASSISTANTS)
+        val assistant = AssistantRuntime.active(assistantStore, featureOn)
+        mutableState.update {
+            it.copy(
+                assistantsEnabled = featureOn,
+                assistants = AssistantRuntime.selectable(assistantStore, featureOn),
+                activeAssistantId = assistant.id,
+                activeAssistantName = assistant.name,
+            )
+        }
+        applyAssistantToolsIfNoBot()
+        val decision = AssistantRuntime.modelDecision(assistant, modelInventory(), featureOn)
+        if (decision is AssistantModelDecision.Unavailable) {
+            mutableState.update { it.copy(error = decision.message) }
+        }
+    }
+
+    fun selectAssistant(id: String) {
+        val featureOn = capabilities.load().isEnabled(AssistantCapability.CUSTOM_ASSISTANTS)
+        if (!featureOn) return
+        val assistant = assistantStore.load(id) ?: return
+        if (!assistant.enabled && !assistant.builtIn) {
+            mutableState.update { it.copy(error = "Turn this assistant on after you have read it.") }
+            return
+        }
+        assistantStore.setActiveId(id)
+        when (val decision = AssistantRuntime.modelDecision(assistant, modelInventory(), featureOn)) {
+            is AssistantModelDecision.UseCloud -> {
+                CloudProviderCatalog.byId(decision.providerId)?.let { spec ->
+                    selectProvider(spec)
+                    setModel(decision.modelId)
+                }
+            }
+            is AssistantModelDecision.UseLocal -> selectLocalModel(decision.modelId)
+            is AssistantModelDecision.UsePc -> PcHostKind.byId(decision.hostId)?.let(::selectPcHost)
+            is AssistantModelDecision.Unavailable -> mutableState.update { it.copy(error = decision.message) }
+            AssistantModelDecision.UseCurrent -> Unit
+        }
+        refreshAssistants()
+        applyChatSystemPrompt(mutableState.value)
+    }
+
+    private fun modelInventory(): AssistantModelInventory {
+        val keys = CloudProviderCatalog.all.filter { keyReady(it) }.map { it.id }.toSet()
+        val pc = PcHostKind.entries.mapNotNull { kind ->
+            runCatching { pcHostStore.load(kind) }.getOrNull()?.let { kind.id }
+        }.toSet()
+        return AssistantModelInventory(
+            cloudProviderIds = CloudProviderCatalog.all.map { it.id }.toSet(),
+            cloudProvidersWithKeys = keys,
+            localModelIds = onDeviceModels.list().map { it.id }.toSet(),
+            pcHostIds = pc,
+        )
+    }
+
+    private fun applyAssistantToolsIfNoBot() {
+        if (activeBot != null) return
+        val featureOn = capabilities.load().isEnabled(AssistantCapability.CUSTOM_ASSISTANTS)
+        val assistant = AssistantRuntime.active(assistantStore, featureOn)
+        if (!featureOn || !AssistantToolPolicy.restricts(assistant)) {
+            session.setToolAccess(null)
+            return
+        }
+        val specs = toolRegistry.list()
+        val allowed = AssistantToolPolicy.narrow(assistant.allowedTools, specs.map { it.name }.toSet())
+        session.setToolAccess(NarrowingToolRunner(toolRunner, allowed), AssistantToolPolicy.offered(specs, allowed))
     }
 
     /**
@@ -625,20 +710,28 @@ class ChatViewModel @Inject constructor(
 
     /** Combines enabled Skill files (with saved parameter values) and the active bot or Chat prompt. */
     private fun applyChatSystemPrompt(state: ChatUiState) {
+        val featureOn = capabilities.load().isEnabled(AssistantCapability.CUSTOM_ASSISTANTS)
+        val assistant = AssistantRuntime.active(assistantStore, featureOn)
+        val allowedSkills = if (featureOn) assistant.allowedSkills else null
         val files = if (capabilities.load().isEnabled(AssistantCapability.SKILL_SCRIPTS)) {
-            runCatching { SkillFilesPrompt.assemble(context.filesDir.toPath()) }.getOrDefault(
+            runCatching { SkillFilesPrompt.assemble(context.filesDir.toPath(), allowedSkills) }.getOrDefault(
                 ai.droidcommand.skills.BoundSkillPrompt(null),
             )
         } else {
             ai.droidcommand.skills.BoundSkillPrompt(null)
         }
         val selected = state.activeBotPrompt ?: state.skills.firstOrNull { it.id == state.skillId }?.systemPrompt
+        val combined = listOfNotNull(files.prompt, selected).joinToString("\n\n").ifBlank { null }
+        val withAssistant = if (state.activeBotPrompt != null) {
+            combined
+        } else {
+            AssistantRuntime.systemPrompt(assistant, combined, featureOn)
+        }
         val cardsOn = capabilities.load().generatedUiEnabled
-        val prompt = AnswerCardPrompt.appendTo(
-            listOfNotNull(files.prompt, selected).joinToString("\n\n").ifBlank { null },
-            enabled = cardsOn,
-        )
+        val prompt = AnswerCardPrompt.appendTo(withAssistant, enabled = cardsOn)
         session.setRequestPrompt(prompt)
+        val generation = AssistantRuntime.generation(assistant, featureOn)
+        session.setGenerationOverrides(generation.temperature, generation.maxOutputTokens)
         if (state.generatedUiEnabled != cardsOn) {
             mutableState.update { it.copy(generatedUiEnabled = cardsOn) }
         }
@@ -677,6 +770,28 @@ class ChatViewModel @Inject constructor(
         inFlightText = text
         sendJob = viewModelScope.launch(Dispatchers.IO) {
             applyChatSystemPrompt(current)
+            applyAssistantToolsIfNoBot()
+            val featureOn = capabilities.load().isEnabled(AssistantCapability.CUSTOM_ASSISTANTS)
+            val assistant = AssistantRuntime.active(assistantStore, featureOn)
+            val decision = AssistantRuntime.modelDecision(assistant, modelInventory(), featureOn)
+            if (decision is AssistantModelDecision.Unavailable && slashProvider == null) {
+                mutableState.update { it.copy(sending = false, error = decision.message) }
+                if (stopRequested === stop) {
+                    sendJob = null
+                    inFlightText = null
+                }
+                return@launch
+            }
+            val named = decision !is AssistantModelDecision.UseCurrent && decision !is AssistantModelDecision.Unavailable
+            val turn = when (decision) {
+                is AssistantModelDecision.UseCloud -> {
+                    val spec = CloudProviderCatalog.byId(decision.providerId)
+                    current.copy(provider = spec ?: current.provider, model = decision.modelId, activeLocalModelId = null, activePcHost = null)
+                }
+                is AssistantModelDecision.UseLocal -> current.copy(activeLocalModelId = decision.modelId, activePcHost = null)
+                is AssistantModelDecision.UsePc -> current.copy(activePcHost = PcHostKind.byId(decision.hostId), activeLocalModelId = null)
+                else -> current
+            }
             // A helper bot's answer is one run on the Activity screen. The message text is not recorded, only that one arrived.
             val turnRun = activeBot?.let { bot ->
                 botRun?.cancel("Replaced by a newer message")
@@ -685,17 +800,17 @@ class ChatViewModel @Inject constructor(
             botRun = turnRun
             // list() also registers the models with the repository before the first on-device turn.
             val route = ChatRoute.decide(
-                selectedLocalId = current.activeLocalModelId,
+                selectedLocalId = turn.activeLocalModelId,
                 installedIds = onDeviceModels.list().map { it.id }.toSet(),
                 slashCommandNamesCloud = slashProvider != null,
-                pcHost = current.activePcHost,
+                pcHost = turn.activePcHost,
                 // Read fresh: the address or model may have been changed in Settings since this screen last refreshed.
-                pcHostEndpoint = current.activePcHost?.let { kind -> runCatching { pcHostStore.load(kind) }.getOrNull() },
+                pcHostEndpoint = turn.activePcHost?.let { kind -> runCatching { pcHostStore.load(kind) }.getOrNull() },
             )
             val outgoing = slash?.prompt ?: text
             // Read fresh: the policy may have been changed since this screen last refreshed.
             val policy = routeResolver.policy()
-            val result = if (policy.routed && slashProvider == null) {
+            val result = if (policy.routed && slashProvider == null && !named) {
                 // The owner's policy decides where this goes. A place that fails is followed by the next allowed one;
                 // text already shown from the failed place is cleared first.
                 runCatching {
@@ -708,18 +823,18 @@ class ChatViewModel @Inject constructor(
                         if (!stop.get()) mutableState.update { it.copy(streaming = it.streaming + delta) }
                     }
                 }.getOrElse { ChatResult.Failure(it.message ?: "The message could not be sent.") }
-            } else if (route is ChatRoute.OnDeviceMissing && !policy.routed) {
+            } else if (route is ChatRoute.OnDeviceMissing && (!policy.routed || named)) {
                 ChatResult.Failure(route.message)
-            } else if (route is ChatRoute.PcHostNotReady && !policy.routed) {
+            } else if (route is ChatRoute.PcHostNotReady && (!policy.routed || named)) {
                 ChatResult.Failure(route.message)
-            } else if (route is ChatRoute.PcHosted && !policy.routed) {
+            } else if (route is ChatRoute.PcHosted && (!policy.routed || named)) {
                 // The message goes to the PC. Stop closes the connection, so the PC stops generating too.
                 runCatching {
                     session.sendPcHost(route.target, outgoing, useWebSearch = current.webSearchEnabled, cancelled = stop::get) { delta ->
                         if (!stop.get()) mutableState.update { it.copy(streaming = it.streaming + delta) }
                     }
                 }.getOrElse { ChatResult.Failure("PC-hosted model: the request could not be made (${it.message ?: it.javaClass.simpleName}).") }
-            } else if (route is ChatRoute.OnDevice && !policy.routed) {
+            } else if (route is ChatRoute.OnDevice && (!policy.routed || named)) {
                 // An on-device turn makes no network request: ChatSession skips web search and tools for it and says so.
                 runCatching {
                     session.sendLocal(route.modelId, outgoing, useWebSearch = current.webSearchEnabled, cancelled = stop::get) { delta ->
@@ -727,9 +842,9 @@ class ChatViewModel @Inject constructor(
                     }
                 }.getOrElse { ChatResult.Failure(it.message ?: "The on-device model could not run this message.") }
             } else {
-                val provider = slashProvider ?: current.provider
+                val provider = slashProvider ?: turn.provider
                 val model = if (slashProvider == null) {
-                    current.model
+                    turn.model
                 } else {
                     prefs.getString(modelKey(slashProvider), null) ?: slashProvider.defaultModel
                 }
@@ -1279,6 +1394,7 @@ class ChatViewModel @Inject constructor(
         botRunner = null
         session.setToolAccess(null)
         mutableState.update { it.copy(activeBotName = null, activeBotPrompt = null, notice = null, botToolStatus = null) }
+        applyAssistantToolsIfNoBot()
         applyChatSystemPrompt(mutableState.value)
     }
 

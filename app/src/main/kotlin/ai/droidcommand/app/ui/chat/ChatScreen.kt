@@ -116,6 +116,7 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
     LaunchedEffect(Unit) {
         viewModel.pickUpBot()
         viewModel.refreshGeneratedUi()
+        viewModel.refreshAssistants()
     }
     DisposableEffect(Unit) {
         viewModel.startWakeWordIfEnabled()
@@ -192,6 +193,21 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
             libraryOpen = libraryOpen,
             onToggleLibrary = { libraryOpen = !libraryOpen },
         )
+        if (state.assistantsEnabled && state.assistants.isNotEmpty()) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).testTag("chat_assistant_picker"),
+            ) {
+                items(state.assistants, key = { it.id }) { assistant ->
+                    FilterChip(
+                        selected = assistant.id == state.activeAssistantId,
+                        onClick = { viewModel.selectAssistant(assistant.id) },
+                        label = { Text(assistant.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.testTag("chat_assistant_${assistant.id}"),
+                    )
+                }
+            }
+        }
 
         // Options and Library open in bottom sheets that scroll on their own. Inline they sat above the message list
         // with no scrolling, so on a phone the lower half (policy, memory, brain notes) ran under the navigation bar.
@@ -336,6 +352,11 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
 
 /** Header line: the policy when one is set; otherwise the on-device model while one is active, or the cloud provider and its model. */
 private fun subtitleFor(state: ChatUiState): String {
+    val modelLine = modelLineFor(state)
+    return if (state.assistantsEnabled) "${state.activeAssistantName} · $modelLine" else modelLine
+}
+
+private fun modelLineFor(state: ChatUiState): String {
     if (state.inferencePolicy.routed) {
         val unconfirmed = state.inferencePolicy == InferencePolicy.CLOUD_FALLBACK && !state.cloudFallbackConfirmed
         return "Policy · " + (if (unconfirmed) InferencePolicy.PC_THEN_DEVICE.label else state.inferencePolicy.label)
