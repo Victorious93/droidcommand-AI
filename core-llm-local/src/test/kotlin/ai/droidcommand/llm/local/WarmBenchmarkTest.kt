@@ -51,6 +51,35 @@ class WarmBenchmarkTest {
         assertEquals(WarmBenchmarkSample(BackendKind.VULKAN, 1.0, 2.0, 1), sample)
     }
 
+    @Test fun usesOnlyExactBackendTokenCountIndependentlyOfTextFragments() {
+        for ((count, expected) in listOf(3 to 3, 33 to null)) {
+            val fake = Fake(listOf("one fragment"))
+            val counted = object : InferenceBackend by fake {
+                override fun generateWithTokenCount(request: GenerationRequest, onToken: (String) -> Boolean): Int {
+                    fake.generate(request, onToken)
+                    return count
+                }
+            }
+            val ticks = listOf(0L, 1L, 2L).iterator()
+            val sample = measureWarmBenchmark(counted, { false }) { ticks.next() * 1_000_000 }
+            assertEquals(WarmBenchmarkSample(BackendKind.VULKAN, 1.0, 2.0, 1, generatedTokens = expected), sample)
+        }
+    }
+
+    @Test fun discardsPartialCountWhenCancelledDuringGeneration() {
+        val fake = Fake(listOf("first text"))
+        var cancelled = false
+        val counted = object : InferenceBackend by fake {
+            override fun generateWithTokenCount(request: GenerationRequest, onToken: (String) -> Boolean): Int {
+                fake.generate(request, onToken)
+                cancelled = true
+                return 3
+            }
+        }
+        val ticks = listOf(0L, 1L, 2L).iterator()
+        assertNull(measureWarmBenchmark(counted, { cancelled }) { ticks.next() * 1_000_000 })
+    }
+
     @Test fun returnsNoResultForEmptyOrCancelledRuns() {
         assertNull(measureWarmBenchmark(Fake(listOf("")), { false }) { 1L })
         assertNull(measureWarmBenchmark(Fake(listOf("unreachable")), { true }) { error("cancel before clock") })
