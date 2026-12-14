@@ -140,11 +140,13 @@ here unless the audit says what was actually run.
 | 🔨 **Build & deploy (Forge)** | Workspace/pipeline, local process executor (refuses Android project type), remote build delegation, APK lifecycle pipeline (real device executor PLANNED) |
 | 📱 **Execution targets** | Android device-control tools (ADB seam), shell allow-list, root-gated tools (`NullRootExecutor` default), Termux `RUN_COMMAND`, Shizuku |
 | 🧰 **Security-tooling clients** | HackerAI, Pentest-Swarm, Metasploit and SET modules — all routed through the secure executor |
-| 🤖 **Bots & skills** | Helper-bot maker, skills, templates, MCP client, n8n bridge |
+| 🤖 **Bots & skills** | Helper-bot maker, skills, templates, MCP client, n8n bridge. A `SKILL.md` (or a zip with plain-text notes) can be imported from phone storage after a preview and an explicit tap; the switch is **off by default**, scripts are never run, and listed tools never grant permissions |
+| 🕒 **Check-ins** | `core-checkins`: notify-only scheduled check-ins. Each runs a short prompt on a timer, saves a history note and may show a notification. **Off by default**; the model is offered no tools, cannot approve anything and cannot start another run |
+| 🃏 **Answer cards** | `core-generated-ui`: tappable answer cards in Chat |
 | 📚 **Knowledge** | Conversations (Room), RAG, knowledge graph, on-device Markdown notes vault (`core-notes`), web search |
 | 🎙️ **Voice** | STT/TTS logic and on-device neural voice wrappers (never run on a device) |
 | 💬 **Communications** | `core-communications`: owner-grant based `communications.*` capabilities for VictorBots/VictorSMS — JVM-tested; Android transport built but never run ([`docs/COMPANION_COMMS.md`](docs/COMPANION_COMMS.md)) |
-| ⚙️ **System Settings** | Typed System/Secure/Global editor with journal, readback and rollback ([`docs/SYSTEM_SETTINGS.md`](docs/SYSTEM_SETTINGS.md)) |
+| ⚙️ **System Settings** | Typed System/Secure/Global editor with journal, readback and rollback, plus whole-table JSON backups with a restore preview ([`docs/SYSTEM_SETTINGS.md`](docs/SYSTEM_SETTINGS.md)) |
 | 💳 **Billing** | Entitlement logic (`core-billing`); Play Billing glue and UI not built |
 | ⌨️ **CLI** | Device-free Pilot/Forge entrypoint (`:cli`) |
 
@@ -289,7 +291,7 @@ signing/             Committed DEBUG keystore only
 docs/                Architecture, audit, security, fleet, manual, integration plans
 ```
 
-`settings.gradle.kts` is the source of truth: **54** modules are always included. Android modules join with
+`settings.gradle.kts` is the source of truth: **57** modules are always included. Android modules join with
 `-PincludeAndroid=true`: `:app`, `:core-conversations`, `:core-companion`, `:core-rag-android`,
 `:core-templates-android`, `:core-knowledge-android`, `:core-llm-local-android`, `:core-voice-android`,
 `:core-voice-neural-android`. Re-check the file before trusting these counts as they age.
