@@ -3,6 +3,7 @@ package ai.droidcommand.app.ui.settings
 import ai.droidcommand.agent.AgentMode
 import ai.droidcommand.app.brain.BrainRuntime
 import ai.droidcommand.app.checkins.CheckInRuntime
+import ai.droidcommand.app.quickcommands.QuickCommandRuntime
 import ai.droidcommand.app.mode.EngineModeState
 import ai.droidcommand.app.mode.EngineModes
 import ai.droidcommand.app.prefs.AdvancedPrefs
@@ -38,6 +39,7 @@ class SettingsViewModel @Inject constructor(
     private val brain: BrainRuntime,
     private val capabilityStore: AssistantCapabilitySettingsStore,
     private val checkIns: CheckInRuntime,
+    private val quickCommands: QuickCommandRuntime,
 ) : ViewModel() {
     val modeState: StateFlow<EngineModeState> = modes.state
     private val mutableStatus = MutableStateFlow(CloudProviderCatalog.all.associateWith { statusOf(it.secretId) })
@@ -97,6 +99,12 @@ class SettingsViewModel @Inject constructor(
         checkIns.applyMaster(enabled)
         mutableAskCheckInNotifications.value = enabled
         if (!enabled) mutableCheckInNotice.value = null
+        refreshCapabilities()
+    }
+
+    fun setQuickOfflineCommandsEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(quickOfflineCommandsEnabled = enabled))
+        quickCommands.applyMaster(enabled)
         refreshCapabilities()
     }
 

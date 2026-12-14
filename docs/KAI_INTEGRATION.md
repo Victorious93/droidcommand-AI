@@ -380,8 +380,14 @@ wired as Kai-style tools.
 permissions + `mailboxAccessEnabled` / `smsAccessEnabled` (default
 off) and `ApprovalFlow` `SENSITIVE` + confirmation.
 
+**Related, not a Kai tool:** Quick offline commands (`core-quick-commands`,
+2026-12-14) turn a short phrase into one allow-listed phone action after a
+confirm tap. They are not Kai personal tools, not SMS/call, and not a
+cloud call. See `docs/QUICK_OFFLINE_COMMANDS.md`.
+
 **Implementation status:** web search + voice PARTIAL; fetch_url /
-mail / SMS send NOT STARTED.
+mail / SMS send NOT STARTED. Quick offline commands are a separate
+first slice (JVM-tested; phone UI ON DISK, never run on a device).
 
 ---
 

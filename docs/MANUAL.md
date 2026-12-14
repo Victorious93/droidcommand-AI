@@ -92,6 +92,7 @@ Pair confirmation opens; installing never makes an app trusted. **Auto-update** 
 - **Memory.** "Remember this chat" saves facts into Advanced → Memory. Brain notes are plain Markdown files you can
   also open in other apps.
 - **Skills and templates.** Chat library "skills" are saved prompt text. **Skill files** (Advanced → Skill files) are `SKILL.md` instruction folders — a different thing. With **Skill file import** on (Advanced → Built-in features, off by default), you can pick a `SKILL.md` or a zip of one from this phone, preview it, and tap **Add skill**. Nothing from an imported file is executed, and listed tools still need your approval.
+- **Quick offline commands.** Off until you switch it on under Advanced → Built-in features. A bar above the chat box turns short phrases (flashlight, battery, volume, camera, clock, calculator, an alarm, Do Not Disturb) into a phone action after you tap **Do it**. It does not send messages, make calls, or use the internet. See `docs/QUICK_OFFLINE_COMMANDS.md`.
 - **Running a helper bot.** Tap **Run** on a bot in the Bot maker; Chat switches to that bot until you stop it.
 
 ## 4. Models and keys

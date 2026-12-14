@@ -202,6 +202,10 @@ DroidCommand AI
 │                            Empty tool allow-list (model-text only). Off by
 │                            default. JVM-tested. Never run on a device.
 │
+├── core-quick-commands      Quick offline commands (2026-12-14): phrase matcher
+│                            + fixed allow-list + confirm/skip engine. Off by
+│                            default. JVM-tested. Never run on a device.
+│
 ├── core-billing             Phase 6 Option A (2026-10-08): Plan/ProFeature/
 │                            Entitlement, EntitlementProvider (Null = FREE),
 │                            PlayEntitlementMapper (fail-closed purchase ->
@@ -1777,9 +1781,10 @@ stays `confirmation_required`.
 | Component | Status | Notes |
 |---|---|---|
 | `docs/KAI_INTEGRATION.md` / `docs/KAI_INTEGRATION_PLAN.md` | IMPLEMENTED (docs) | Map re-read against DCA `c9d9116` and Kai `3818b2fccc`. Plan uses owner phases 1–6. Phase 2+ NOT STARTED. |
-| `core-config.AssistantCapabilitySettings` + file/in-memory stores | IMPLEMENTED — JVM-tested | Twelve gates default false. Corrupt file → all-off. Ignores `externalControlEnabled` if present in a file. `:app` Advanced shows switches for Brain, Helper bots, Skill files, Answer cards (`generatedUiEnabled`), and Scheduled check-ins (`scheduledCheckInsEnabled`); the rest stay hidden. Backup restore uses `decodeForRestore`, which forces answer cards and scheduled check-ins off. |
+| `core-config.AssistantCapabilitySettings` + file/in-memory stores | IMPLEMENTED — JVM-tested | Fourteen gates default false. Corrupt file → all-off. Ignores `externalControlEnabled` if present in a file. `:app` Advanced shows switches for Brain, Helper bots, Skill files, Skill file import, Answer cards (`generatedUiEnabled`), Scheduled check-ins (`scheduledCheckInsEnabled`), and Quick offline commands (`quickOfflineCommandsEnabled`); the rest stay hidden. Backup restore uses `decodeForRestore`, which forces answer cards, scheduled check-ins, skill file import, and quick offline commands off. |
 | `core-generated-ui` | IMPLEMENTED — JVM-tested | KAI-011 first slice (2026-12-13). Strict `answer-card` fence + JSON (choice / yes-no / tiny form). Unknown keys, oversize, URLs and slash-shaped labels are rejected. Off: fence stays plain text and the model is not told about cards. On: Chat shows tappable buttons/fields; a tap only calls `ChatViewModel.sendFromCard` (ordinary user message). Inspired by Kai (Apache-2.0) ideas only; no Kai source copied. Never run on a device. |
 | `core-checkins` | IMPLEMENTED — JVM-tested | KAI-008 first slice (2026-12-13). Notify-only scheduled check-ins: cap 10, daily or every N hours (min 1). Empty read-only tool allow-list (model-text only). Master switch default off; off cancels WorkManager jobs. Restore forces the switch off. Never run on a device. |
+| `core-quick-commands` | IMPLEMENTED — JVM-tested | Quick offline commands (2026-12-14). Phrase matcher + optional on-phone GGUF JSON pick from the same fixed list. Harmless actions confirm once (skip optional); alarms and Do Not Disturb always confirm. Messaging/calls/payments/Wi-Fi and the four excluded apps are refused. Gate default off; restore forces off. `:app` Chat bar + optional QS tile. Never run on a device. |
 | `core-agent.ToolParameterSchema` / `ToolArgumentCodec` / `ToolCallEnvelope` | IMPLEMENTED — JVM-tested | Opt-in schema on `ToolSpec` (null = existing tools unchanged). JSON null omitted; arrays/objects kept as JSON text. New call id per MCP invocation. |
 | `core-mcp.McpToolServer` schema check | IMPLEMENTED — JVM-tested | Uses the codec; schema mismatch is an MCP error and does not call `ToolRunner`. Untyped tools unchanged. |
 | `core-remote.PlatformHttpTransport` | IMPLEMENTED — JVM-tested | Android → `HttpUrlConnectionTransport`; desktop JVM → `JdkHttpTransport`. `:app` still injects `HttpUrlConnectionTransport` directly. |
