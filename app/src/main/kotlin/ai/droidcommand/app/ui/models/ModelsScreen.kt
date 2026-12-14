@@ -59,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -93,6 +94,9 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
     }
     // Each tab starts at its top, instead of inheriting the scroll position of the one before it.
     LaunchedEffect(tab) { scroll.scrollTo(0) }
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.stopBenchmark() }
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 16.dp, bottom = 12.dp)) {
@@ -151,6 +155,7 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
 @Composable
 private fun CurrentModelCard(state: ModelsUiState) {
     val current = state.installed.firstOrNull { it.id == state.activeId }
+    val currentLiteRt = state.liteRtInstalled.firstOrNull { it.id == state.activeId }
     DroidCard(
         modifier = Modifier.testTag("models_current"),
         borderColor = if (current != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else BorderDark,
@@ -158,9 +163,15 @@ private fun CurrentModelCard(state: ModelsUiState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Current model", style = MaterialTheme.typography.titleSmall)
-                Text(current?.label ?: "No model selected", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    current?.label ?: currentLiteRt?.label ?: "No model selected",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     when {
+                        currentLiteRt != null -> "Faster engine (LiteRT-LM)"
                         current == null -> "Chat can't answer on this phone until you add one, unless a cloud key is set in Settings."
                         current.externalPath != null -> "Opened from shared storage"
                         else -> "Stored in the app"
@@ -169,7 +180,7 @@ private fun CurrentModelCard(state: ModelsUiState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (current != null) StatusPill("Active", PillTone.Success) else StatusPill("None", PillTone.Warning)
+            if (current != null || currentLiteRt != null) StatusPill("Active", PillTone.Success) else StatusPill("None", PillTone.Warning)
         }
     }
 }
@@ -187,6 +198,9 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
                 DroidSecondaryButton(onClick = viewModel::cancelImport, modifier = Modifier.testTag("models_cancel_import")) { Text("Cancel import") }
             }
         }
+    }
+    if (state.installed.any { it.id == state.activeId } || state.benchmark.running) {
+        LocalBenchmarkCard(state, viewModel::benchmarkSelected, viewModel::stopBenchmark)
     }
     if (state.installed.isEmpty()) {
         DroidCard(modifier = Modifier.testTag("models_empty"), borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) {
@@ -231,6 +245,31 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
             }
         }
     }
+    if (state.liteRtInstalled.isNotEmpty()) {
+        SectionLabel("Faster engine models")
+        DroidGroup {
+            state.liteRtInstalled.forEachIndexed { index, model ->
+                if (index > 0) DroidRowDivider()
+                val active = model.id == state.activeId
+                DroidListRow(
+                    title = model.label,
+                    subtitle = "LiteRT-LM · in app storage",
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (active) {
+                                StatusPill("Active", PillTone.Success)
+                            } else {
+                                DroidSecondaryButton(onClick = { viewModel.select(model.id) }) { Text("Use") }
+                            }
+                            DroidIconButton(onClick = { viewModel.askDelete(model.id) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Remove ${model.label}")
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
 
     SectionLabel(if (state.installed.isEmpty()) "Other ways to find one" else "Add a model")
     DroidGroup {
@@ -242,6 +281,16 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
                 icon = Icons.Filled.FileOpen,
                 onClick = if (state.importing) null else onPick,
                 modifier = Modifier.testTag("models_pick_gguf"),
+            )
+            DroidRowDivider()
+        }
+        if (state.fasterEngineEnabled) {
+            DroidListRow(
+                title = if (state.importing) "Copying…" else "Pick a .litertlm file",
+                subtitle = "Faster engine. Uses a file already on this phone. Nothing is downloaded.",
+                icon = Icons.Filled.FileOpen,
+                onClick = if (state.importing) null else onPick,
+                modifier = Modifier.testTag("models_pick_litertlm"),
             )
             DroidRowDivider()
         }
@@ -280,6 +329,42 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
 
 // ---------------------------------------------------------------------------------------------------------------
 // Catalog
+
+@Composable
+private fun LocalBenchmarkCard(state: ModelsUiState, onStart: () -> Unit, onStop: () -> Unit) {
+    val test = state.benchmark
+    val label = state.installed.firstOrNull { it.id == (if (test.running) test.modelId else state.activeId) }?.label
+    DroidCard(modifier = Modifier.testTag("models_local_benchmark")) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Test this model on my phone", style = MaterialTheme.typography.titleSmall)
+            label?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Text(
+                "Runs a short built-in prompt on the model already loaded by on-device Chat. No network or chat history.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (test.running) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                DroidSecondaryButton(onClick = onStop, enabled = !test.stopping) {
+                    Text(if (test.stopping) "Stopping…" else "Stop test")
+                }
+            } else {
+                if (test.modelId == state.activeId) test.notice?.let { DroidNote(it) }
+                ModelsPresentation.warmBenchmarkLines(state.activeId, test.modelId, test.sample).forEach { Text(it) }
+                if (test.modelId == state.activeId && test.sample?.observedPeakRssBytes != null) {
+                    Text(
+                        "Includes the loaded model and other app work. Short spikes may not be sampled.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                DroidSecondaryButton(
+                    onClick = onStart,
+                    enabled = state.activeId != null && state.nativeProblem == null,
+                    modifier = Modifier.testTag("models_start_benchmark"),
+                ) { Text("Run test") }
+            }
+        }
+    }
+}
 
 @Composable
 private fun CatalogTab(state: ModelsUiState, viewModel: ModelsViewModel, hideTooBig: Boolean, onHideTooBig: (Boolean) -> Unit) {

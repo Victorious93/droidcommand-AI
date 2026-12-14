@@ -25,9 +25,11 @@ enum class AssistantCapability(val wireName: String) {
     SCHEDULED_CHECKINS("scheduledCheckInsEnabled"),
     SKILL_SCRIPTS("skillScriptsEnabled"),
     SKILL_FILE_IMPORT("skillFileImportEnabled"),
+    SUPERVISED_PHONE_CONTROL("supervisedPhoneControlEnabled"),
     KAI_BUILD("kaiBuildEnabled"),
     BRAIN("brainEnabled"),
     BOT_MAKER("botMakerEnabled"),
+    FASTER_ENGINE("fasterEngineEnabled"),
 }
 
 data class AssistantCapabilitySettings(
@@ -41,9 +43,11 @@ data class AssistantCapabilitySettings(
     val scheduledCheckInsEnabled: Boolean = false,
     val skillScriptsEnabled: Boolean = false,
     val skillFileImportEnabled: Boolean = false,
+    val supervisedPhoneControlEnabled: Boolean = false,
     val kaiBuildEnabled: Boolean = false,
     val brainEnabled: Boolean = false,
     val botMakerEnabled: Boolean = false,
+    val fasterEngineEnabled: Boolean = false,
 ) {
     fun isEnabled(capability: AssistantCapability): Boolean = when (capability) {
         AssistantCapability.MCP_CLIENT -> mcpClientEnabled
@@ -56,9 +60,11 @@ data class AssistantCapabilitySettings(
         AssistantCapability.SCHEDULED_CHECKINS -> scheduledCheckInsEnabled
         AssistantCapability.SKILL_SCRIPTS -> skillScriptsEnabled
         AssistantCapability.SKILL_FILE_IMPORT -> skillFileImportEnabled
+        AssistantCapability.SUPERVISED_PHONE_CONTROL -> supervisedPhoneControlEnabled
         AssistantCapability.KAI_BUILD -> kaiBuildEnabled
         AssistantCapability.BRAIN -> brainEnabled
         AssistantCapability.BOT_MAKER -> botMakerEnabled
+        AssistantCapability.FASTER_ENGINE -> fasterEngineEnabled
     }
 
     fun disabledReason(capability: AssistantCapability): String =
@@ -83,9 +89,11 @@ data class AssistantCapabilitySettings(
                 scheduledCheckInsEnabled = reader.optionalBoolean(ConfigKeys.SCHEDULED_CHECKINS_ENABLED),
                 skillScriptsEnabled = reader.optionalBoolean(ConfigKeys.SKILL_SCRIPTS_ENABLED),
                 skillFileImportEnabled = reader.optionalBoolean(ConfigKeys.SKILL_FILE_IMPORT_ENABLED),
+                supervisedPhoneControlEnabled = reader.optionalBoolean(ConfigKeys.SUPERVISED_PHONE_CONTROL_ENABLED),
                 kaiBuildEnabled = reader.optionalBoolean(ConfigKeys.KAI_BUILD_ENABLED),
                 brainEnabled = reader.optionalBoolean(ConfigKeys.BRAIN_ENABLED),
                 botMakerEnabled = reader.optionalBoolean(ConfigKeys.BOT_MAKER_ENABLED),
+                fasterEngineEnabled = reader.optionalBoolean(ConfigKeys.FASTER_ENGINE_ENABLED),
             )
         }
     }

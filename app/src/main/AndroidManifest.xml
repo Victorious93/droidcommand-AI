@@ -187,6 +187,15 @@
         android:theme="@style/Theme.DroidCommand"
         tools:targetApi="33">
 
+        <!-- Optional GPU / NPU support libraries for LiteRT-LM. required=false so the app still
+             installs on phones and emulators that do not ship them. -->
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+        <uses-native-library
+            android:name="libvndksupport.so"
+            android:required="false" />
+
         <!-- adjustResize: on Android 10 and older the keyboard height only reaches Compose's imePadding() when the
              window resizes. MainActivity draws edge to edge, so each screen handles the system bar insets itself. -->
         <!-- VictorTasker is built into DroidCommand-AI. Locale/Tasker can only request review;

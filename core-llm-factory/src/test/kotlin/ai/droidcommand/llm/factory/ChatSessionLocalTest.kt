@@ -15,6 +15,9 @@ import ai.droidcommand.llm.local.GenerationRequest
 import ai.droidcommand.llm.local.InferenceBackend
 import ai.droidcommand.llm.local.ModelMetadata
 import ai.droidcommand.llm.local.ModelRepository
+import ai.droidcommand.rag.Chunk
+import ai.droidcommand.rag.DocumentRetriever
+import ai.droidcommand.rag.Embedder
 import ai.droidcommand.remote.JdkHttpTransport
 import java.io.File
 import java.nio.file.Files
@@ -73,6 +76,7 @@ class ChatSessionLocalTest {
     private fun session(
         repo: ModelRepository? = repository(),
         knowledge: GraphRetriever? = null,
+        documents: DocumentRetriever? = null,
     ): ChatSession {
         val vault = InMemorySecretsVault().also { it.putSecret(groq.secretId, "gsk-test-key-1234567890") }
         return ChatSession(
@@ -81,9 +85,47 @@ class ChatSessionLocalTest {
             transport = JdkHttpTransport(),
             providerFor = { _, _ -> cloud },
             knowledge = knowledge,
+            documents = documents,
             knowledgeGraph = InMemoryKnowledgeGraph(),
             local = repo?.let { LocalProviderResources(it) { backend } },
         )
+    }
+
+    @Test
+    fun `only the successful on-device reply carries the exact retrieved input and does not persist it`() {
+        var queryCount = 0
+        val documents = DocumentRetriever(object : Embedder {
+            override fun embed(texts: List<String>) = texts.map { floatArrayOf(1f) }
+
+            override fun embedQuery(text: String): FloatArray {
+                queryCount++
+                return floatArrayOf(1f)
+            }
+        })
+        documents.index("notes.txt", "A zebra crosses main street.")
+        val chat = session(documents = documents)
+        val reply = assertIs<ChatResult.Reply>(chat.sendLocal("tiny", "Where is the zebra?"))
+        assertEquals(listOf(Chunk("notes.txt", 0, "A zebra crosses main street.")), reply.documentPassages)
+        assertEquals(1, queryCount)
+        val request = backend.seen.single().messages.last().content
+        assertTrue("[1] (notes.txt, part 1)\nA zebra crosses main street." in request)
+        assertEquals(listOf("Where is the zebra?", "local answer"), store.load("default")!!.messages.map { it.content })
+        assertTrue(assertIs<ChatResult.Reply>(chat.send(groq, "", "And now?")).documentPassages.isEmpty())
+    }
+
+    @Test
+    fun `an oversized source block fails rather than fitting a truncated document prompt`() {
+        val documents = DocumentRetriever(
+            embedder = object : Embedder {
+                override fun embed(texts: List<String>) = texts.map { floatArrayOf(1f) }
+            },
+            chunker = ai.droidcommand.rag.TextChunker(size = 8_000),
+        )
+        documents.index("oversized.txt", "evidence ".repeat(800))
+        val chat = session(documents = documents)
+        assertIs<ChatResult.Failure>(chat.sendLocal("tiny", "Find evidence"))
+        assertTrue(backend.seen.isEmpty())
+        assertNull(store.load("default"))
     }
 
     @Test

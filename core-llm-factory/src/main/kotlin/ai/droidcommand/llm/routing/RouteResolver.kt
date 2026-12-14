@@ -139,6 +139,9 @@ data class RoutePlan(val policy: InferencePolicy, val candidates: List<RouteCand
 /** The cloud provider and model a policy with cloud fallback may use: the ones picked in Chat. */
 data class CloudChoice(val spec: CloudProviderSpec, val model: String)
 
+/** An on-device model that is not in the GGUF [ai.droidcommand.llm.local.ModelRepository] (a `.litertlm` file). */
+data class ExtraDeviceModel(val label: String, val contextTokens: Int?, val unavailable: String?)
+
 /**
  * Turns the owner's [InferencePolicy] and saved choices into the ordered list of places one request may go, through
  * the existing [DefaultAiProviderSelector]: each place becomes an [AiProviderInfo] (type, availability, capabilities,
@@ -164,6 +167,12 @@ class RouteResolver(
     /** Chat's own picks, used while [InferenceSettings.deviceModelId] / [InferenceSettings.pcKind] are not set. */
     private val fallbackDeviceModelId: () -> String? = { null },
     private val fallbackPcKind: () -> PcHostKind? = { null },
+    /**
+     * A selected on-device model that is not in [deviceModels] (a `.litertlm` file). Null when this id is GGUF or
+     * unknown. [ExtraDeviceModel.unavailable] is set when the Faster engine switch is off, so GGUF is not used
+     * instead.
+     */
+    private val extraDevice: (String) -> ExtraDeviceModel? = { null },
 ) {
     fun settings(): InferenceSettings = runCatching { settings.load() }.getOrElse { InferenceSettings(policy = InferencePolicy.DEVICE_ONLY) }
 
@@ -246,6 +255,10 @@ class RouteResolver(
 
     private fun device(saved: InferenceSettings): RouteCandidate.Device {
         val id = saved.deviceModelId ?: fallbackDeviceModelId()
+        val extra = id?.let(extraDevice)
+        if (extra != null) {
+            return RouteCandidate.Device(id.orEmpty(), extra.label, extra.contextTokens, extra.unavailable)
+        }
         val repository = deviceModels()
         val meta = id?.let { repository?.get(it) }
         val problem = when {

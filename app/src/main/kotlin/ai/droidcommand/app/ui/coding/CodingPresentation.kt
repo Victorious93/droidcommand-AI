@@ -9,15 +9,36 @@ enum class StepMark { DONE, CURRENT, TODO, STOPPED }
 
 data class CodingStep(val label: String, val mark: StepMark)
 
+internal data class CodingPreflight(val title: String, val workspace: String, val detail: String, val canStart: Boolean)
+
+internal enum class CodingSection(val label: String) { PLAN("Plan"), REVIEW("Review"), RESULT("Result") }
+internal data class CodingSectionContent(val section: CodingSection, val body: String)
+
 /**
  * How the coding session screen shows progress. Pure, so it is JVM-tested. The session itself still comes from
  * [ai.droidcommand.coding.LocalCodingTunnel], a stand-in that records canned text; nothing here makes it do more.
  */
 internal object CodingPresentation {
-    private val LABELS = listOf("Plan", "Edit", "Report")
+    private val LABELS = CodingSection.entries.map { it.label }
+
+    fun preflight(paired: Boolean): CodingPreflight = if (paired) {
+        CodingPreflight(
+            title = "Paired host offline",
+            workspace = "No workspace connected",
+            detail = "Paired mode is selected, but no host is connected. No live coding session can start.",
+            canStart = false,
+        )
+    } else {
+        CodingPreflight(
+            title = "On-device preview",
+            workspace = "No repository opened",
+            detail = "This shows sample plan, review, and result steps. It does not run a model or edit any files.",
+            canStart = true,
+        )
+    }
 
     /**
-     * Plan, Edit, Report with where each stands. A cancelled session keeps no record of the phase it stopped in, but an
+     * Plan, Review, Result with where each stands. A cancelled session keeps no record of the phase it stopped in, but an
      * empty edit means it stopped during the plan, so that is what decides which step is marked stopped.
      */
     fun steps(session: CodingSession): List<CodingStep> {
@@ -36,30 +57,28 @@ internal object CodingPresentation {
     }
 
     fun phaseLabel(phase: CodingPhase): Pair<String, PillTone> = when (phase) {
-        CodingPhase.PLAN -> "Planning" to PillTone.Neutral
-        CodingPhase.EDIT -> "Editing" to PillTone.Neutral
-        CodingPhase.REPORT -> "Done" to PillTone.Success
+        CodingPhase.PLAN -> "Plan preview" to PillTone.Neutral
+        CodingPhase.EDIT -> "Review preview" to PillTone.Neutral
+        CodingPhase.REPORT -> "Preview complete" to PillTone.Success
         CodingPhase.CANCELLED -> "Cancelled" to PillTone.Warning
     }
 
     /** The button that moves a session on, or null once there is nothing to move on to. */
     fun continueLabel(phase: CodingPhase): String? = when (phase) {
-        CodingPhase.PLAN -> "Continue to edit"
-        CodingPhase.EDIT -> "Continue to report"
+        CodingPhase.PLAN -> "Continue to review"
+        CodingPhase.EDIT -> "Continue to result"
         CodingPhase.REPORT, CodingPhase.CANCELLED -> null
     }
 
-    /** The text of the newest step that has any, which is the one worth showing open. */
-    fun latestTitleAndBody(session: CodingSession): Pair<String, String> = when {
-        session.report.isNotEmpty() -> "Report" to session.report
-        session.edit.isNotEmpty() -> "Edit" to session.edit
-        else -> "Plan" to session.plan
+    /** Navigation exposes only content already recorded for this preview. */
+    fun sections(session: CodingSession): List<CodingSectionContent> = buildList {
+        if (session.plan.isNotBlank()) add(CodingSectionContent(CodingSection.PLAN, session.plan))
+        if (session.edit.isNotBlank()) add(CodingSectionContent(CodingSection.REVIEW, session.edit))
+        if (session.report.isNotBlank()) add(CodingSectionContent(CodingSection.RESULT, session.report))
     }
 
-    /** The earlier steps' text, for the "show earlier steps" fold, newest last. Empty when there is nothing earlier. */
-    fun earlier(session: CodingSession): List<Pair<String, String>> = buildList {
-        val latest = latestTitleAndBody(session).first
-        if (latest != "Plan") add("Plan" to session.plan)
-        if (latest == "Report" && session.edit.isNotEmpty()) add("Edit" to session.edit)
+    fun visibleSection(session: CodingSession, requested: CodingSection?): CodingSectionContent? {
+        val available = sections(session)
+        return available.firstOrNull { it.section == requested } ?: available.lastOrNull()
     }
 }

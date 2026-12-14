@@ -1,5 +1,6 @@
 package ai.droidcommand.app.ui.models
 
+import ai.droidcommand.app.litert.LiteRtModelRuntime
 import ai.droidcommand.app.localmodels.ImportOutcome
 import ai.droidcommand.app.localmodels.ImportedModel
 import ai.droidcommand.app.localmodels.LocalModelImporter
@@ -8,7 +9,11 @@ import ai.droidcommand.app.localmodels.download.EnqueueResult
 import ai.droidcommand.app.localmodels.download.ModelDownloadScheduler
 import ai.droidcommand.app.localmodels.download.ModelDownloadState
 import ai.droidcommand.app.ui.pchost.PcHostChoice
+import ai.droidcommand.config.AssistantCapabilitySettingsStore
 import ai.droidcommand.config.EncryptedSecretsVault
+import ai.droidcommand.llm.litert.LiteRtFileName
+import ai.droidcommand.llm.litert.LiteRtImportOutcome
+import ai.droidcommand.llm.litert.LiteRtModelRecord
 import ai.droidcommand.llm.local.ChatModelCatalog
 import ai.droidcommand.llm.local.ChatModelCatalogEntry
 import ai.droidcommand.llm.local.GgufFileName
@@ -18,11 +23,13 @@ import ai.droidcommand.llm.local.HuggingFaceGgufClient
 import ai.droidcommand.llm.local.HuggingFaceGgufFile
 import ai.droidcommand.llm.local.HuggingFaceRepoHit
 import ai.droidcommand.llm.local.HuggingFaceSearchResult
+import ai.droidcommand.llm.local.InferenceException
 import ai.droidcommand.llm.local.ModelMetadata
 import ai.droidcommand.llm.local.RamFit
 import ai.droidcommand.llm.local.RamFitAssessment
 import ai.droidcommand.llm.local.RamFitVerdict
 import ai.droidcommand.llm.local.ScannedGguf
+import ai.droidcommand.llm.local.WarmBenchmarkSample
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -42,7 +49,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -61,6 +70,14 @@ data class HubFileRow(
     val installed: Boolean,
     val installedId: String? = null,
     val download: ModelDownloadState = ModelDownloadState.Idle,
+)
+
+data class ModelBenchmarkUi(
+    val modelId: String? = null,
+    val running: Boolean = false,
+    val stopping: Boolean = false,
+    val sample: WarmBenchmarkSample? = null,
+    val notice: String? = null,
 )
 
 data class ModelsUiState(
@@ -86,12 +103,17 @@ data class ModelsUiState(
     val allFilesAccess: Boolean = false,
     val explainAllFiles: Boolean = false,
     val confirmDeleteId: String? = null,
+    val benchmark: ModelBenchmarkUi = ModelBenchmarkUi(),
+    val liteRtInstalled: List<LiteRtModelRecord> = emptyList(),
+    val fasterEngineEnabled: Boolean = false,
 )
 
 @HiltViewModel
 class ModelsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val runtime: LocalModelRuntime,
+    private val liteRtRuntime: LiteRtModelRuntime,
+    private val capabilities: AssistantCapabilitySettingsStore,
     private val downloads: ModelDownloadScheduler,
     private val vault: EncryptedSecretsVault,
 ) : ViewModel() {
@@ -102,6 +124,7 @@ class ModelsViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(ModelsUiState())
     val state: StateFlow<ModelsUiState> = mutableState.asStateFlow()
     private val downloadJobs = mutableMapOf<String, Job>()
+    private var benchmarkJob: Job? = null
 
     /** The Hugging Face files shown so far, by their download id, so Stop and Cancel can find the model they belong to. */
     private val hubMeta = ConcurrentHashMap<String, ModelMetadata>()
@@ -116,7 +139,11 @@ class ModelsViewModel @Inject constructor(
     fun refresh(scan: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             val installed = runtime.list()
-            val active = prefs.getString(KEY_LOCAL_MODEL, null)?.takeIf { id -> installed.any { it.id == id } }
+            val liteRt = liteRtRuntime.list()
+            val faster = capabilities.load().fasterEngineEnabled
+            val active = prefs.getString(KEY_LOCAL_MODEL, null)?.takeIf { id ->
+                installed.any { it.id == id } || liteRt.any { it.id == id }
+            }
             val snap = runtime.resources.memory?.snapshot()
             val previousDownloads = mutableState.value.catalog.associate { it.entry.metadata.id to it.download }
             val catalog = ChatModelCatalog.all.map { entry ->
@@ -134,6 +161,8 @@ class ModelsViewModel @Inject constructor(
             mutableState.update {
                 it.copy(
                     installed = installed,
+                    liteRtInstalled = liteRt,
+                    fasterEngineEnabled = faster,
                     activeId = active,
                     catalog = catalog,
                     scanned = scanned,
@@ -261,10 +290,22 @@ class ModelsViewModel @Inject constructor(
         mutableState.update { it.copy(importing = true, status = "Importing…") }
         viewModelScope.launch(Dispatchers.IO) {
             // Anything unexpected (a provider that throws on open, a revoked grant) ends as a message, not a stuck "Copying…".
+            val display = displayName(uri)
+            val liteRtName = LiteRtFileName.resolve(display, uri.lastPathSegment, uri.toString())
+            if (liteRtName != null) {
+                val outcome = runCatching {
+                    takePersistable(uri)
+                    val size = sizeOf(uri)
+                    val stream = context.contentResolver.openInputStream(uri) ?: error("The file could not be opened.")
+                    stream.use { liteRtRuntime.importModel(liteRtName, it, size, cancelled = cancel::get) }
+                }.getOrElse { LiteRtImportOutcome.Failed("The import was interrupted (${it.message ?: it.javaClass.simpleName}). Nothing was kept. Pick the file again.") }
+                applyLiteRtImport(outcome)
+                return@launch
+            }
             val outcome = runCatching {
                 takePersistable(uri)
-                val name = GgufFileName.resolve(displayName(uri), uri.lastPathSegment, uri.toString())
-                    ?: (displayName(uri) ?: "model.gguf")
+                val name = GgufFileName.resolve(display, uri.lastPathSegment, uri.toString())
+                    ?: (display ?: "model.gguf")
                 val size = sizeOf(uri)
                 copyOrOpen(uri, name, size, cancel)
             }.getOrElse { ImportOutcome.Failed("The import was interrupted (${it.message ?: it.javaClass.simpleName}). Nothing was kept. Pick the file again.") }
@@ -284,8 +325,45 @@ class ModelsViewModel @Inject constructor(
     }
 
     fun select(id: String) {
+        if (mutableState.value.activeId != id) stopBenchmark()
         selectForChat(id)
-        mutableState.update { it.copy(activeId = id, status = "Selected. Chat will run this model on the device.") }
+        mutableState.update {
+            val benchmark = it.benchmark.takeIf { test -> test.running || test.modelId == id } ?: ModelBenchmarkUi()
+            it.copy(activeId = id, status = "Selected. Chat will run this model on the device.", benchmark = benchmark)
+        }
+    }
+
+    fun benchmarkSelected() {
+        val current = mutableState.value
+        val id = current.activeId ?: return
+        if (current.benchmark.running || current.nativeProblem != null || current.installed.none { it.id == id }) return
+        mutableState.update { it.copy(benchmark = ModelBenchmarkUi(modelId = id, running = true)) }
+        benchmarkJob = viewModelScope.launch {
+            var result = ModelBenchmarkUi()
+            try {
+                val sample = withContext(Dispatchers.IO) {
+                    // Never create a provider or load a model for this test.
+                    runtime.resources.pool?.benchmarkWarm(id, cancelled = { !isActive })
+                }
+                result = ModelBenchmarkUi(
+                    modelId = id,
+                    sample = sample,
+                    notice = if (sample == null) "No sample. Get a reply from this model in on-device Chat, then try again." else null,
+                )
+            } catch (_: InferenceException) {
+                result = ModelBenchmarkUi(modelId = id, notice = "This test couldn't finish on the loaded model.")
+            } finally {
+                val finished = result
+                val show = isActive
+                mutableState.update { it.copy(benchmark = if (show && it.activeId == id) finished else ModelBenchmarkUi()) }
+            }
+        }
+    }
+
+    fun stopBenchmark() {
+        if (!mutableState.value.benchmark.running) return
+        mutableState.update { it.copy(benchmark = it.benchmark.copy(stopping = true)) }
+        benchmarkJob?.cancel()
     }
 
     fun askDelete(id: String) = mutableState.update { it.copy(confirmDeleteId = id) }
@@ -294,9 +372,14 @@ class ModelsViewModel @Inject constructor(
 
     fun confirmDelete() {
         val id = mutableState.value.confirmDeleteId ?: return
+        if (mutableState.value.benchmark.modelId == id) stopBenchmark()
         mutableState.update { it.copy(confirmDeleteId = null, status = "Deleting…") }
         viewModelScope.launch(Dispatchers.IO) {
-            runtime.remove(id)
+            if (liteRtRuntime.list().any { it.id == id }) {
+                liteRtRuntime.remove(id)
+            } else {
+                runtime.remove(id)
+            }
             if (prefs.getString(KEY_LOCAL_MODEL, null) == id) prefs.edit { remove(KEY_LOCAL_MODEL) }
             refresh(scan = false)
             mutableState.update { it.copy(status = "Removed from the app list.") }
@@ -371,6 +454,36 @@ class ModelsViewModel @Inject constructor(
                 if (finished) refresh(scan = false)
             }
         }
+    }
+
+    private fun applyLiteRtImport(outcome: LiteRtImportOutcome) {
+        when (outcome) {
+            is LiteRtImportOutcome.Imported -> {
+                selectForChat(outcome.model.id)
+                mutableState.update {
+                    it.copy(
+                        importing = false,
+                        liteRtInstalled = liteRtRuntime.list(),
+                        activeId = outcome.model.id,
+                        status = "Imported ${outcome.model.label}. Chat now uses the faster engine.",
+                    )
+                }
+            }
+            is LiteRtImportOutcome.Duplicate -> {
+                selectForChat(outcome.id)
+                mutableState.update {
+                    it.copy(
+                        importing = false,
+                        liteRtInstalled = liteRtRuntime.list(),
+                        activeId = outcome.id,
+                        status = "That file is already imported. Selected it.",
+                    )
+                }
+            }
+            is LiteRtImportOutcome.Rejected -> mutableState.update { it.copy(importing = false, status = outcome.reason) }
+            is LiteRtImportOutcome.Failed -> mutableState.update { it.copy(importing = false, status = outcome.reason) }
+        }
+        refresh(scan = false)
     }
 
     private fun applyImport(outcome: ImportOutcome) {
