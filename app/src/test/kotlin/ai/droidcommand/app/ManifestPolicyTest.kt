@@ -185,6 +185,7 @@ class ManifestPolicyTest {
             listOf(
                 ".automation.VictorTaskerPluginEditorActivity",
                 ".MainActivity",
+                ".ui.share.SharedTextPreviewActivity",
                 ".codeassist.CodeAssistActivity",
                 ".companionassist.CompanionAssistActivity",
                 ".companionexec.CompanionExecActivity",
@@ -201,6 +202,37 @@ class ManifestPolicyTest {
         }
         val actions = receiver.children("intent-filter").single().children("action").map { it.androidAttr("name") }
         assertEquals(listOf("com.victorious.launch.action.FLEET_THEME_CHANGED"), actions)
+    }
+
+    @Test
+    fun `explicit share exposes only one plain text preview in its own process`() {
+        val activity = application.children("activity").single {
+            it.androidAttr("name") == ".ui.share.SharedTextPreviewActivity"
+        }
+        assertEquals("true", activity.androidAttr("exported"))
+        assertEquals(":share_preview", activity.androidAttr("process"))
+        assertEquals("true", activity.androidAttr("noHistory"))
+        assertEquals("true", activity.androidAttr("excludeFromRecents"))
+        assertTrue(activity.hasAttributeNS(androidNs, "taskAffinity"))
+        assertEquals("", activity.getAttributeNS(androidNs, "taskAffinity"))
+
+        val filter = activity.children("intent-filter").single()
+        val entries = (0 until filter.childNodes.length)
+            .map { filter.childNodes.item(it) }
+            .filterIsInstance<Element>()
+        assertEquals(listOf("action", "category", "data"), entries.map { it.tagName })
+        val (action, category, data) = entries
+        assertEquals("android.intent.action.SEND", action.androidAttr("name"))
+        assertEquals("android.intent.category.DEFAULT", category.androidAttr("name"))
+        assertEquals("text/plain", data.androidAttr("mimeType"))
+        assertTrue(entries.all { it.attributes.length == 1 }, "No extra schemes, hosts, or filters")
+        assertEquals(
+            listOf(".ui.share.SharedTextPreviewActivity"),
+            listOf("activity", "service", "receiver", "provider")
+                .flatMap { application.children(it) }
+                .filter { it.androidAttr("process") == ":share_preview" }
+                .map { it.androidAttr("name") },
+        )
     }
 
     @Test
