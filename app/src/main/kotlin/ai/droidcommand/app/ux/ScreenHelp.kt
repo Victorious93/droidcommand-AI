@@ -30,6 +30,7 @@ object ScreenHelpCatalog {
         title = "What are Models?",
         body = "A model is the on-phone brain Chat uses when you do not want a cloud key. " +
             "Pick a .gguf file you already have, or download a free one from the catalog. " +
+            "With Faster engine on you can also pick a .litertlm file already on this phone. " +
             "With Model shelf on (Advanced → Built-in features, off by default) you can search Hugging Face, " +
             "see a Will it run on my phone? estimate, and download through the same downloader. " +
             "The file stays on this device. Removing a copy in app storage deletes that copy only.",
@@ -55,7 +56,8 @@ object ScreenHelpCatalog {
         body = "One-step commands, plans, memory, Brain notes, extra tools, the activity log, your own n8n server, " +
             "remote-control toggles, built-in Shizuku, and later Kai capabilities live here. " +
             "Those capabilities stay off until you turn them on (Brain, helper bots, skill files, " +
-            "answer cards, scheduled check-ins, and the Model shelf). " +
+            "answer cards, scheduled check-ins, supervised phone control, quick offline commands, " +
+            "Faster engine, and the Model shelf). " +
             "Remote control stays off until you turn it on and confirm. " +
             "Shizuku Start on boot stays off until you turn that on. " +
             "You do not need this tab to chat or to pair an app.",
@@ -89,6 +91,15 @@ object ScreenHelpCatalog {
             "understands. Nothing changes until you confirm a preview that shows the old and new value. Every change is read back and recorded " +
             "so you can restore it. It uses standard permissions first, then Shizuku, and root only if you turn that on. The assistant cannot " +
             "use it unless you allow that in Access, and it still asks every time.",
+    )
+
+    val SUPERVISED_PHONE = ScreenHelp(
+        title = "What is supervised phone control?",
+        body = "The AI looks at this phone's screen and proposes one step at a time (tap, type, scroll, Back, Home, or open an app). " +
+            "You tap Approve on a card before anything runs. A big Stop button ends the run. " +
+            "Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. " +
+            "Turn it on under Advanced → Built-in features. It needs Shizuku running. " +
+            "Remote control and Chat UI taps stay off.",
     )
 
     val CHECK_INS = ScreenHelp(

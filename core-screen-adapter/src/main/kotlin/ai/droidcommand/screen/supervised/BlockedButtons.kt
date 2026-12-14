@@ -1,0 +1,40 @@
+package ai.droidcommand.screen.supervised
+
+/**
+ * Button labels that must never be tapped in any app. A match hands control
+ * back instead of showing an approval card for that tap.
+ */
+object BlockedButtons {
+    val LABELS: Set<String> = setOf(
+        "approve",
+        "allow once",
+        "allow always",
+        "allow all the time",
+        "send",
+        "pay",
+        "pay now",
+        "buy",
+        "buy now",
+        "purchase",
+        "delete",
+        "uninstall",
+        "install",
+        "install anyway",
+        "confirm payment",
+    )
+
+    fun blockedLabel(raw: String): String? {
+        val text = normalize(raw)
+        if (text.isEmpty()) return null
+        if (text in LABELS) return text
+        for (label in LABELS) {
+            if (text == label || text.startsWith("$label ") || text.endsWith(" $label")) return label
+        }
+        return null
+    }
+
+    fun isBlocked(raw: String): Boolean = blockedLabel(raw) != null
+
+    fun normalize(raw: String): String =
+        raw.trim().lowercase().replace(Regex("\\s+"), " ")
+}
