@@ -17,14 +17,14 @@ class SharedTextReceiveLeaseTest {
     fun `unarmed or background main cannot open a receive window`() {
         val request = assertNotNull(preview().request())
         assertNull(main.challenge(request))
-        assertFalse(main.arm(foreground = false))
+        assertNull(main.arm(foreground = false))
         assertNull(main.challenge(request))
     }
 
     @Test
     fun `stage does not grant background access and exact foreground confirmation consumes once`() {
         val preview = preview()
-        assertTrue(main.arm(foreground = true))
+        assertNotNull(main.arm(foreground = true))
         val grant = assertNotNull(main.challenge(assertNotNull(preview.request())))
         assertNull(main.challenge(assertNotNull(preview().request())))
         val offer = assertNotNull(preview.offer(grant, "  owner text  "))
@@ -43,9 +43,9 @@ class SharedTextReceiveLeaseTest {
     fun `rearming refuses previous challenge even with same preview nonce`() {
         val preview = preview()
         val request = assertNotNull(preview.request())
-        assertTrue(main.arm(foreground = true))
+        assertNotNull(main.arm(foreground = true))
         val oldGrant = assertNotNull(main.challenge(request))
-        assertTrue(main.arm(foreground = true))
+        assertNotNull(main.arm(foreground = true))
         assertNotNull(main.challenge(request))
         assertFalse(main.stage(assertNotNull(preview.offer(oldGrant, "old"))))
     }
@@ -53,7 +53,7 @@ class SharedTextReceiveLeaseTest {
     @Test
     fun `expired or malformed offers fail without returning private text`() {
         val preview = preview()
-        assertTrue(main.arm(foreground = true))
+        assertNotNull(main.arm(foreground = true))
         val grant = assertNotNull(main.challenge(assertNotNull(preview.request())))
         assertNull(preview.offer(grant, " "))
         val oversized = "x".repeat(SharedTextReceiveLease.MAX_TEXT_CHARS + 1)
@@ -68,10 +68,10 @@ class SharedTextReceiveLeaseTest {
 
     @Test
     fun `late challenge and late confirmation are refused`() {
-        assertTrue(main.arm(foreground = true))
+        assertNotNull(main.arm(foreground = true))
         now += SharedTextReceiveLease.RECEIVE_MILLIS
         assertNull(main.challenge(assertNotNull(preview().request())))
-        assertTrue(main.arm(foreground = true))
+        assertNotNull(main.arm(foreground = true))
         val preview = preview()
         val grant = assertNotNull(main.challenge(assertNotNull(preview.request())))
         assertTrue(main.stage(assertNotNull(preview.offer(grant, "text"))))
@@ -83,7 +83,7 @@ class SharedTextReceiveLeaseTest {
     @Test
     fun `stopped preview and cleared receiver cannot hand off preexisting payloads`() {
         val preview = preview()
-        assertTrue(main.arm(foreground = true))
+        assertNotNull(main.arm(foreground = true))
         val grant = assertNotNull(main.challenge(assertNotNull(preview.request())))
         preview.close()
         assertNull(preview.request())
