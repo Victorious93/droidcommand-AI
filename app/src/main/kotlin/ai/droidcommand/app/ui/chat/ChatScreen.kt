@@ -15,7 +15,6 @@ import ai.droidcommand.generatedui.AnswerCardPresentation
 import ai.droidcommand.llm.factory.CloudProviderCatalog
 import ai.droidcommand.llm.pchost.PcHostModels
 import ai.droidcommand.llm.pchost.PcHostToolNotices
-import ai.droidcommand.llm.pchost.PcModelLocation
 import ai.droidcommand.llm.routing.InferencePolicy
 import ai.droidcommand.voice.SpeakMode
 import android.Manifest
@@ -333,7 +332,6 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
         )
     }
 }
-
 
 @Composable
 private fun Header(

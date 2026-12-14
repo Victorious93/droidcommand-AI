@@ -42,7 +42,11 @@ dependencies {
     api(project(":core-agent"))
     // Official Google Maven artifact (Apache-2.0). Coordinates and version verified against
     // maven.google.com, not invented. See third_party/litert-lm/NOTICE.
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+    // litert-api also lists Play ai-delivery (on-demand model splits). This slice only loads
+    // a .litertlm file the owner already has, so that Play download path is excluded.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1") {
+        exclude(group = "com.google.android.play", module = "ai-delivery")
+    }
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
 }
