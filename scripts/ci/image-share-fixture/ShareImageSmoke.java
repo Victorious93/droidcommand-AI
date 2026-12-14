@@ -14,6 +14,8 @@ import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** Drives the foreground preview as a separate sender UID without adopting shell permissions. */
 public final class ShareImageSmoke extends Instrumentation {
@@ -21,6 +23,9 @@ public final class ShareImageSmoke extends Instrumentation {
     private static final String PREVIEW = RECEIVER + ".ui.share.SharedTextPreviewActivity";
     private static final String REVEAL = "Reveal image on this phone";
     private static final String IMAGE = "Image you shared";
+    private static final String PREVIEW_TITLE = "Shared image preview";
+    private static final String REFUSED = "This image couldn't be previewed.";
+    private static final String READING = "Reading the shared image on this phone…";
     private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private UiAutomation ui;
 
@@ -35,6 +40,10 @@ public final class ShareImageSmoke extends Instrumentation {
         Context app = getTargetContext();
         Uri valid = Uri.parse("content://" + FixtureImages.AUTHORITY + "/valid");
         Uri revoked = Uri.parse("content://" + FixtureImages.AUTHORITY + "/revoked");
+        Uri noGrant = Uri.parse("content://" + FixtureImages.AUTHORITY + "/no-grant");
+        Uri revokedWhileReading = Uri.parse("content://" + FixtureImages.AUTHORITY + "/revoked-while-reading");
+        Uri closedWhileReading = Uri.parse("content://" + FixtureImages.AUTHORITY + "/closed-while-reading");
+        Uri replacement = Uri.parse("content://" + FixtureImages.AUTHORITY + "/replacement");
         try {
             require(app.getPackageName().equals("ai.droidcommand.fixture.imagesender"), "driver package");
             FixtureImages.receiverUid = app.getPackageManager().getApplicationInfo(RECEIVER, 0).uid;
@@ -56,24 +65,79 @@ public final class ShareImageSmoke extends Instrumentation {
             require(FixtureImages.TYPED_OPENS.get() == 1, "expected exactly one typed open");
             require(FixtureImages.OTHER_OPENS.get() == 0, "unexpected untyped open");
             click("Close");
-            await("Shared image preview", false);
+            await(PREVIEW_TITLE, false);
+
+            offer(app, noGrant, 0);
+            await("No supported image. Share one PNG or JPEG with temporary read access.", true);
+            assertHidden();
+            require(find(REVEAL) == null, "missing grant still offered Reveal");
+            click("Close");
+            await(PREVIEW_TITLE, false);
 
             offer(app, revoked);
             assertHidden();
             app.revokeUriPermission(revoked, READ);
             click(REVEAL);
-            await("This image couldn't be previewed.", true);
+            await(REFUSED, true);
             require(find(IMAGE) == null, "revoked image became visible");
             require(FixtureImages.TYPED_OPENS.get() == 0 && FixtureImages.OTHER_OPENS.get() == 0,
                     "revoked offer reached provider");
             click("Close");
-            await("Shared image preview", false);
+            await(PREVIEW_TITLE, false);
+            FixtureImages.HeldOpen revokedGate = new FixtureImages.HeldOpen(revokedWhileReading);
+            FixtureImages.heldOpen = revokedGate;
+            offer(app, revokedWhileReading);
+            assertHidden();
+            long revealAt = SystemClock.elapsedRealtime();
+            click(REVEAL);
+            awaitGate(revokedGate.entered, "provider did not start before in-flight revocation");
+            require(FixtureImages.TYPED_OPENS.get() == 1 && find(READING) != null,
+                    "expected a single in-flight provider call");
+            app.revokeUriPermission(revokedWhileReading, READ);
+            revokedGate.release.countDown();
+            awaitGate(revokedGate.descriptorReady, "provider did not return a descriptor after revocation");
+            await(REFUSED, true);
+            // An expired worker also produces this label; that alone would not prove revocation.
+            require(SystemClock.elapsedRealtime() - revealAt < 5_000,
+                    "refusal came too late to distinguish from timeout");
+            require(find(IMAGE) == null && FixtureImages.OTHER_OPENS.get() == 0,
+                    "image exposed after its grant was revoked");
+            click("Close");
+            await(PREVIEW_TITLE, false);
+
+            FixtureImages.HeldOpen closedGate = new FixtureImages.HeldOpen(closedWhileReading);
+            FixtureImages.heldOpen = closedGate;
+            offer(app, closedWhileReading);
+            assertHidden();
+            click(REVEAL);
+            awaitGate(closedGate.entered, "provider did not start before Close");
+            require(FixtureImages.TYPED_OPENS.get() == 1 && find(READING) != null,
+                    "expected one pending read before Close");
+            click("Close");
+            await(PREVIEW_TITLE, false);
+            require(closedGate.descriptorReady.getCount() == 1, "descriptor arrived before Close");
+            closedGate.release.countDown();
+            awaitGate(closedGate.descriptorReady, "provider did not return a descriptor after Close");
+            // A new, unrevealed offer must not display a late image from the closed Activity.
+            FixtureImages.heldOpen = null;
+            offer(app, replacement);
+            assertHidden();
+            click("Close");
+            await(PREVIEW_TITLE, false);
+
             result.putString("image_share_cross_uid", "PASS");
+            result.putString("image_share_lifecycle", "PASS");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("image_share_cross_uid_failure", failure.getClass().getSimpleName()
                     + ": " + failure.getMessage());
         } finally {
+            if (FixtureImages.heldOpen != null) FixtureImages.heldOpen.release.countDown();
+            FixtureImages.heldOpen = null;
+            app.revokeUriPermission(replacement, READ);
+            app.revokeUriPermission(closedWhileReading, READ);
+            app.revokeUriPermission(revokedWhileReading, READ);
+            app.revokeUriPermission(noGrant, READ);
             app.revokeUriPermission(valid, READ);
             app.revokeUriPermission(revoked, READ);
             if (FixtureImages.fixture != null) FixtureImages.fixture.delete();
@@ -82,15 +146,23 @@ public final class ShareImageSmoke extends Instrumentation {
     }
 
     private void offer(Context app, Uri uri) {
+        offer(app, uri, READ);
+        await(REVEAL, true);
+    }
+
+    private void offer(Context app, Uri uri, int grantFlag) {
         FixtureImages.TYPED_OPENS.set(0);
         FixtureImages.OTHER_OPENS.set(0);
         FixtureImages.expectedUri = uri;
         Intent send = new Intent(Intent.ACTION_SEND).setClassName(RECEIVER, PREVIEW)
                 .setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | READ);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | grantFlag);
         send.setClipData(new ClipData("Synthetic image", new String[]{"image/png"}, new ClipData.Item(uri)));
         app.startActivity(send);
-        await(REVEAL, true);
+    }
+
+    private static void awaitGate(CountDownLatch gate, String message) throws InterruptedException {
+        require(gate.await(3, TimeUnit.SECONDS), message);
     }
 
     private void assertHidden() {

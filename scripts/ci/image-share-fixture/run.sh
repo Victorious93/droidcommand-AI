@@ -31,5 +31,6 @@ installed=true
 timeout --kill-after=5s 70s adb shell am instrument -w -r "$pkg/$pkg.ShareImageSmoke" \
   | tr -d '\r' | tee "$out"
 [[ "$(grep -Fxc 'INSTRUMENTATION_RESULT: image_share_cross_uid=PASS' "$out")" == 1 ]]
+[[ "$(grep -Fxc 'INSTRUMENTATION_RESULT: image_share_lifecycle=PASS' "$out")" == 1 ]]
 [[ "$(grep -Fxc 'INSTRUMENTATION_CODE: -1' "$out")" == 1 ]]
 ! grep -Eq '^INSTRUMENTATION_(RESULT: image_share_cross_uid_failure|FAILED|ABORTED)' "$out"
