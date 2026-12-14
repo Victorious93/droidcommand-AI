@@ -139,7 +139,12 @@ class ApprovalQueue(private val clock: () -> Long, private val store: ApprovalSt
         val cur = items[id]?.let(::expireIfNeeded) ?: return false
         if (cur.state != ApprovalState.PENDING) return false
         items[id] = cur.copy(state = if (approve) ApprovalState.APPROVED else ApprovalState.DENIED)
-        persist()
+        try {
+            persist()
+        } catch (e: Exception) {
+            if (approve) items[id] = cur // an approval the owner saw fail must not run; a denial stays
+            throw e
+        }
         return true
     }
 
@@ -231,9 +236,10 @@ class KillSwitch(private val persist: ((Boolean) -> Unit)? = null, initial: Bool
         persist?.invoke(true)
     }
 
+    /** Stored first: if that fails the stop stays on. Engaging is the other way round, so it holds even unsaved. */
     fun release() {
-        on.set(false)
         persist?.invoke(false)
+        on.set(false)
     }
 }
 
