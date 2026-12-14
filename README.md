@@ -135,7 +135,7 @@ here unless the audit says what was actually run.
 | Area | What exists in-repo |
 |---|---|
 | 🧠 **Agent core** | State machine, tool registry/executor, planner, Forge objective loop, Pilot/Forge session (`core-agent`) |
-| 🔌 **LLM providers** | Anthropic, OpenAI, Google Gemini, Groq, on-device (llama.cpp/GGUF), and **PC-hosted** models (Ollama / OpenAI-compatible) behind one factory; an owner **inference policy** decides where text may go ([`docs/INFERENCE_POLICY.md`](docs/INFERENCE_POLICY.md), [`docs/PC_HOSTED_MODELS.md`](docs/PC_HOSTED_MODELS.md)). Mock-server tests — **no live API calls in CI** |
+| 🔌 **LLM providers** | Anthropic, OpenAI, Google Gemini, Groq, on-device (llama.cpp/GGUF by default, optional LiteRT-LM for `.litertlm` files you already have), and **PC-hosted** models (Ollama / OpenAI-compatible) behind one factory; an owner **inference policy** decides where text may go ([`docs/INFERENCE_POLICY.md`](docs/INFERENCE_POLICY.md), [`docs/PC_HOSTED_MODELS.md`](docs/PC_HOSTED_MODELS.md)). Mock-server tests — **no live API calls in CI** |
 | 🛡️ **Security** | Fail-closed `SecurityPolicyEnforcer` / `SecureToolExecutor` (allow / require-approval / deny), grants, audit log, secrets vault ([`docs/SECURITY.md`](docs/SECURITY.md)) |
 | 🔨 **Build & deploy (Forge)** | Workspace/pipeline, local process executor (refuses Android project type), remote build delegation, APK lifecycle pipeline (real device executor PLANNED) |
 | 📱 **Execution targets** | Android device-control tools (ADB seam), shell allow-list, root-gated tools (`NullRootExecutor` default), Termux `RUN_COMMAND`, Shizuku |
@@ -292,9 +292,9 @@ signing/             Committed DEBUG keystore only
 docs/                Architecture, audit, security, fleet, manual, integration plans
 ```
 
-`settings.gradle.kts` is the source of truth: **57** modules are always included. Android modules join with
+`settings.gradle.kts` is the source of truth: **58** modules are always included (including `core-llm-litert`). Android modules join with
 `-PincludeAndroid=true`: `:app`, `:core-conversations`, `:core-companion`, `:core-rag-android`,
-`:core-templates-android`, `:core-knowledge-android`, `:core-llm-local-android`, `:core-voice-android`,
+`:core-templates-android`, `:core-knowledge-android`, `:core-llm-local-android`, `:core-llm-litert-android`, `:core-voice-android`,
 `:core-voice-neural-android`. Re-check the file before trusting these counts as they age.
 
 ## 📖 Documentation map

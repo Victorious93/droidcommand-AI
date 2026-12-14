@@ -17,6 +17,7 @@ import ai.droidcommand.app.update.ApkDownload
 import ai.droidcommand.app.ux.KaiCapabilityCopy
 import ai.droidcommand.app.ux.ScreenHelpCatalog
 import ai.droidcommand.config.AssistantCapability
+import ai.droidcommand.llm.litert.LiteRtBackendKind
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -365,6 +367,7 @@ private fun AdvancedContent(
 @Composable
 private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: String?) {
     val settings by viewModel.capabilities.collectAsState()
+    val liteRtBackend by viewModel.liteRtBackend.collectAsState()
     val features = listOf(
         AssistantCapability.BRAIN to "Brain notes",
         AssistantCapability.BOT_MAKER to "Helper bots",
@@ -373,6 +376,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.GENERATED_UI to "Answer cards",
         AssistantCapability.SCHEDULED_CHECKINS to "Scheduled check-ins",
         AssistantCapability.SUPERVISED_PHONE_CONTROL to "Supervised phone control",
+        AssistantCapability.FASTER_ENGINE to "Faster engine (LiteRT-LM)",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -412,10 +416,28 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.GENERATED_UI -> viewModel.setGeneratedUiEnabled(on)
                                 AssistantCapability.SCHEDULED_CHECKINS -> viewModel.setScheduledCheckInsEnabled(on)
                                 AssistantCapability.SUPERVISED_PHONE_CONTROL -> viewModel.setSupervisedPhoneControlEnabled(on)
+                                AssistantCapability.FASTER_ENGINE -> viewModel.setFasterEngineEnabled(on)
                                 else -> Unit
                             }
                         },
                     )
+                }
+            }
+            if (settings.fasterEngineEnabled) {
+                Text(
+                    "Backend for the faster engine. If GPU or NPU cannot start, the reply uses CPU and says so.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("advanced_litert_backend")) {
+                    LiteRtBackendKind.entries.forEach { kind ->
+                        FilterChip(
+                            selected = liteRtBackend == kind,
+                            onClick = { viewModel.setLiteRtBackend(kind) },
+                            label = { Text(kind.chatLabel) },
+                            modifier = Modifier.testTag("advanced_litert_backend_${kind.name.lowercase()}"),
+                        )
+                    }
                 }
             }
             if (checkInNotice != null) {

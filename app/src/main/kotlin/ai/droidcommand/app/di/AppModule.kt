@@ -19,6 +19,7 @@ import ai.droidcommand.app.deviceconnect.VaultDeviceConnectStore
 import ai.droidcommand.app.fleet.AndroidMessengerChannel
 import ai.droidcommand.app.fleet.AndroidPackageIdentityResolver
 import ai.droidcommand.app.fleet.SharedPreferencesPairedNodeStore
+import ai.droidcommand.app.litert.LiteRtModelRuntime
 import ai.droidcommand.app.localmodels.LocalModelRuntime
 import ai.droidcommand.app.mode.AdvancedModeStore
 import ai.droidcommand.app.mode.EngineModes
@@ -66,11 +67,13 @@ import ai.droidcommand.llm.ProviderType
 import ai.droidcommand.llm.factory.CloudPromptClient
 import ai.droidcommand.llm.factory.CloudProviderCatalog
 import ai.droidcommand.llm.factory.CloudProviderSpec
+import ai.droidcommand.llm.litert.OnDeviceEngineSelection
 import ai.droidcommand.llm.pchost.FilePcHostSettingsStore
 import ai.droidcommand.llm.pchost.PcHostClient
 import ai.droidcommand.llm.pchost.PcHostKind
 import ai.droidcommand.llm.pchost.PcHostSettingsStore
 import ai.droidcommand.llm.routing.CloudChoice
+import ai.droidcommand.llm.routing.ExtraDeviceModel
 import ai.droidcommand.llm.routing.FileInferenceSettingsStore
 import ai.droidcommand.llm.routing.InferenceSettingsStore
 import ai.droidcommand.llm.routing.PolicyInference
@@ -426,6 +429,8 @@ object AppModule {
         settings: InferenceSettingsStore,
         pcHosts: PcHostSettingsStore,
         localModels: LocalModelRuntime,
+        liteRtModels: LiteRtModelRuntime,
+        capabilities: AssistantCapabilitySettingsStore,
         transport: HttpTransport,
     ): RouteResolver {
         val prefs = context.getSharedPreferences(CHAT_PREFS, Context.MODE_PRIVATE)
@@ -445,6 +450,15 @@ object AppModule {
             inspectPc = { target, key -> PcHostClient(transport, connectTimeoutMillis = 4_000, requestTimeoutMillis = 8_000).inspect(target, key) },
             fallbackDeviceModelId = { prefs.getString("local_model_id", null)?.takeIf { it.isNotBlank() } },
             fallbackPcKind = { PcHostKind.byId(prefs.getString("pc_host_kind", null)) },
+            extraDevice = extraDevice@{ id ->
+                val record = runCatching { liteRtModels.list() }.getOrDefault(emptyList()).firstOrNull { it.id == id }
+                    ?: return@extraDevice null
+                ExtraDeviceModel(
+                    label = record.displayName,
+                    contextTokens = record.contextTokens,
+                    unavailable = if (capabilities.load().fasterEngineEnabled) null else OnDeviceEngineSelection.GATE_OFF_MESSAGE,
+                )
+            },
         )
     }
 
@@ -455,7 +469,14 @@ object AppModule {
         vault: EncryptedSecretsVault,
         transport: HttpTransport,
         localModels: LocalModelRuntime,
-    ): PolicyInference = PolicyInference(resolver, vault, transport, local = { localModels.resources })
+        liteRtModels: LiteRtModelRuntime,
+    ): PolicyInference = PolicyInference(
+        resolver,
+        vault,
+        transport,
+        local = { localModels.resources },
+        liteRt = { liteRtModels.resources },
+    )
 
     /** Saved PC model servers (address and model; not secret). The optional key is in the vault. */
     @Provides

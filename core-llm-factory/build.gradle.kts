@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":core-llm-google"))
     implementation(project(":core-llm-groq"))
     implementation(project(":core-llm-local"))
+    implementation(project(":core-llm-litert"))
     api(project(":core-websearch"))
     api(project(":core-rag"))
     // JSON tree parsing only (PC-host model lists and error bodies); no @Serializable types, so no compiler plugin.
