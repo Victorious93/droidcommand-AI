@@ -85,7 +85,9 @@ object UiDumpParser {
             walk(document.documentElement, collected)
             val packageName = collected.map { it.packageName }.firstOrNull { it.isNotBlank() }.orEmpty()
             val elements = label(collected)
-            ScreenObservation(packageName, elements, clipped, screenshotPath, capturedAtMs, truncated)
+            // The accessibility backend marks the root when it dropped nodes to stay under the size limit.
+            val cutByWriter = document.documentElement?.getAttribute("truncated") == "true"
+            ScreenObservation(packageName, elements, clipped, screenshotPath, capturedAtMs, truncated || cutByWriter)
         } catch (_: Exception) {
             ScreenObservation("", emptyList(), clipped, screenshotPath, capturedAtMs, truncated = true)
         }
