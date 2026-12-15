@@ -13,6 +13,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,18 @@ fun SupervisedScreen(viewModel: SupervisedViewModel = hiltViewModel()) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (ui.enabled && !ui.available) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DroidPrimaryButton(
+                    onClick = { openAccessibilitySettings(context) },
+                    modifier = Modifier.testTag("supervised_open_accessibility"),
+                ) { Text("Open Accessibility settings") }
+                DroidTextButton(
+                    onClick = viewModel::refresh,
+                    modifier = Modifier.testTag("supervised_check_again"),
+                ) { Text("Check again") }
+            }
+        }
         ui.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (ui.status.isNotBlank()) {
             Text(ui.status, style = MaterialTheme.typography.bodySmall)
@@ -331,4 +344,11 @@ private fun Thumb(path: String?, label: String) {
         modifier = Modifier.fillMaxWidth().height(120.dp).testTag("supervised_thumb_$label"),
         contentScale = ContentScale.Fit,
     )
+}
+
+/** Android's own Accessibility list, where the owner turns DroidCommand screen control on or off. This app cannot. */
+private fun openAccessibilitySettings(context: Context) {
+    runCatching {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 }

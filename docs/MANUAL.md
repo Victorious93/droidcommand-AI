@@ -48,7 +48,7 @@ The bar at the bottom has five tabs.
 | **Fleet** | Your other Victorious apps: which are installed, paired, and reachable. |
 | **AI Chat** | Where you ask questions and run helper bots. |
 | **Models** | Pick a `.gguf` from storage or download one from the free catalog, to run on this phone. With **Model shelf** on you can also search Hugging Face. (A model on your PC is set under Settings → PC-hosted models.) |
-| **Settings** | Cloud keys, voice, look, and Remote Control switches. |
+| **Settings** | Cloud keys, voice, look, and Remote Control switches. **Use a plan you already pay for** opens the official Claude Code or Codex CLI in VictorSuite so you can sign in with your Claude or ChatGPT plan instead of an API key (you sign in inside that app; DroidCommand never sees the login; Chat still uses keys). Needs VictorSuite or Termux, the RUN_COMMAND permission, and `allow-external-apps=true`. Not tested on a real phone. |
 | **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, custom assistants, the Activity log, extra tools, MCP servers, the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards, scheduled check-ins, supervised phone control, quick offline commands, Faster engine, Model shelf, custom assistants), and **Status and backup** (save or restore those switches). |
 
 ![Fleet tab](images/manual/fleet.png)
@@ -92,7 +92,7 @@ Pair confirmation opens; installing never makes an app trusted. **Auto-update** 
 - **Memory.** "Remember this chat" saves facts into Advanced → Memory. Brain notes are plain Markdown files you can
   also open in other apps.
 - **Skills and templates.** Chat library "skills" are saved prompt text. **Skill files** (Advanced → Skill files) are `SKILL.md` instruction folders — a different thing. With **Skill file import** on (Advanced → Built-in features, off by default), you can pick a `SKILL.md` or a zip of one from this phone, preview it, and tap **Add skill**. Nothing from an imported file is executed, and listed tools still need your approval.
-- **Supervised phone control.** Off until you turn it on under Advanced → Built-in features. Then Advanced → This phone → Supervised phone control. It uses the same model Chat is set to: a `.gguf` on this phone, or a `.litertlm` file when **Faster engine** is also on. If Chat is on a `.litertlm` file and Faster engine is off, it stops and tells you to turn Faster engine on or pick another model — it does not silently use a `.gguf` file or a cloud key. The AI looks at this screen and proposes one tap at a time; you approve each step. Login, passwords, payment and similar screens are handed back to you. Needs Shizuku. Not tested on a real phone.
+- **Supervised phone control.** Off until you turn it on under Advanced → Built-in features. Then Advanced → This phone → Supervised phone control. It uses the same model Chat is set to: a `.gguf` on this phone, or a `.litertlm` file when **Faster engine** is also on. If Chat is on a `.litertlm` file and Faster engine is off, it stops and tells you to turn Faster engine on or pick another model — it does not silently use a `.gguf` file or a cloud key. The AI looks at this screen and proposes one tap at a time; you approve each step. Login, passwords, payment and similar screens are handed back to you. To read and tap the screen it needs **either** DroidCommand screen control turned on in Android's Settings → Accessibility (the supervised screen has an **Open Accessibility settings** button) **or** Shizuku. When both are on, the accessibility service is used. Not tested on a real phone; the accessibility path is checked on the CI emulator (read the screen, scroll, Home).
 - **Record and replay.** A second switch under Advanced → Built-in features (also off by default). After a supervised run you can save the steps and play them back later with no AI. You still see the list and approve each step. Imported recordings start off. Not tested on a real phone. See `docs/RECORD_AND_REPLAY.md`.
 - **Quick offline commands.** Off until you switch it on under Advanced → Built-in features. A bar above the chat box turns short phrases (flashlight, battery, volume, camera, clock, calculator, an alarm, Do Not Disturb) into a phone action after you tap **Do it**. It does not send messages, make calls, or use the internet. See `docs/QUICK_OFFLINE_COMMANDS.md`.
 - **Running a helper bot.** Tap **Run** on a bot in the Bot maker; Chat switches to that bot until you stop it.
@@ -263,9 +263,10 @@ through a bot as **unverified** until that is fixed.
   built-in feature switches only. It never includes API keys, passwords, a Hugging Face token, or share-server keys.
   Restore asks first (Cancel leaves things as they are), then **replaces** the current switches and turns every built-in
   feature off, including supervised phone control, Faster engine, quick offline commands, Model shelf, record and replay,
-  custom assistants, and share on-phone model. Remote control stays off. A short summary is shown afterwards. A broken
-  or oversized file is refused with a message; nothing is applied. This is not **Restore local backup** on the same
-  screen, which only restores macros, pairings and status rows. Not tested on a real phone.
+  custom assistants, and share on-phone model. It does not turn on Android's accessibility service, and it never includes
+  a Claude Code or Codex login (those stay inside VictorSuite). Remote control stays off. A short summary is shown
+  afterwards. A broken or oversized file is refused with a message; nothing is applied. This is not **Restore local
+  backup** on the same screen, which only restores macros, pairings and status rows. Not tested on a real phone.
 - **Activity log.** Advanced → **Activity log** is an append-only record of security decisions. Denials and refusals
   are shown as problems. If the log is full, the app refuses the action instead of running it unrecorded.
 
@@ -470,10 +471,11 @@ the built-in feature switches through the system file picker. The format is
 properties file. Restore uses `decodeForRestore` (every built-in feature
 switch is forced **off**) and `FileLocalShareSettingsStore.decodeForRestore`
 (sharing forced off). Tokens, API keys, passwords, the Hugging Face token,
-and share-server `dca_` keys are refused on save and on restore.
-`externalControlEnabled` and `allowUiActions` stay off. Android's own backup
-is off for this app (`android:allowBackup="false"`). Not tested on a real
-phone.
+share-server `dca_` keys, and Claude Code / Codex vendor keys are refused on
+save and on restore. The file never names Android's accessibility service, and
+restore does not turn that service on. `externalControlEnabled` and
+`allowUiActions` stay off. Android's own backup is off for this app
+(`android:allowBackup="false"`). Not tested on a real phone.
 
 Settings → Remote Control → Local backup (same buttons on Status and backup)
 exports a **versioned JSON** of this controller's **macros, mappings, and

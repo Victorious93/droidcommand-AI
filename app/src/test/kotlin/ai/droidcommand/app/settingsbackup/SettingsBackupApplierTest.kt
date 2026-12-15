@@ -35,6 +35,11 @@ class SettingsBackupApplierTest {
         assertFalse(exported.text.contains("hf_"))
         assertFalse(exported.text.contains("externalControlEnabled"))
         assertFalse(exported.text.contains("allowUiActions"))
+        assertFalse(exported.text.contains("enabled_accessibility_services"))
+        assertFalse(exported.text.contains("DcaAccessibilityService"))
+        assertFalse(exported.text.contains("sk-ant-"))
+        assertFalse(exported.text.contains("ANTHROPIC_API_KEY"))
+        assertFalse(exported.text.contains("OPENAI_API_KEY"))
 
         capabilities.save(
             AssistantCapabilitySettings(
@@ -88,6 +93,38 @@ class SettingsBackupApplierTest {
         val rejected = assertIs<SettingsBackupApply.Rejected>(applier.restore(poisoned))
         assertTrue(rejected.reason.contains("Hugging Face") || rejected.reason.contains("secret"), rejected.reason)
         assertFalse(capabilities.load().brainEnabled)
+        assertFalse(share.load().enabled)
+    }
+
+    @Test
+    fun `accessibility service and Claude Codex keys in a file are refused and leave switches off`() {
+        val capabilities = InMemoryAssistantCapabilitySettingsStore(
+            AssistantCapabilitySettings(supervisedPhoneControlEnabled = true),
+        )
+        val share = InMemoryLocalShareSettingsStore()
+        val applier = SettingsBackupApplier(capabilities, share)
+        val accessibility = """
+            kind=${SettingsBackup.KIND}
+            version=${SettingsBackup.VERSION}
+            ${SettingsBackup.BEGIN_CAPABILITIES}
+            version=1
+            supervisedPhoneControlEnabled=true
+            enabled_accessibility_services=ai.droidcommand.app/.supervised.DcaAccessibilityService
+            ${SettingsBackup.END_CAPABILITIES}
+        """.trimIndent()
+        assertIs<SettingsBackupApply.Rejected>(applier.restore(accessibility))
+        assertTrue(capabilities.load().supervisedPhoneControlEnabled)
+
+        val vendorKey = """
+            kind=${SettingsBackup.KIND}
+            version=${SettingsBackup.VERSION}
+            ${SettingsBackup.BEGIN_CAPABILITIES}
+            version=1
+            ANTHROPIC_API_KEY=sk-ant-api03-notreal
+            ${SettingsBackup.END_CAPABILITIES}
+        """.trimIndent()
+        assertIs<SettingsBackupApply.Rejected>(applier.restore(vendorKey))
+        assertTrue(capabilities.load().supervisedPhoneControlEnabled)
         assertFalse(share.load().enabled)
     }
 }

@@ -30,6 +30,13 @@ class SettingsBackupTest {
         assertFalse(text.contains("huggingface.hub.token"), text)
         assertFalse(text.contains("externalControlEnabled"), text)
         assertFalse(text.contains("allowUiActions"), text)
+        assertFalse(text.contains("enabled_accessibility_services"), text)
+        assertFalse(text.contains("DcaAccessibilityService"), text)
+        assertFalse(text.contains("sk-ant-"), text)
+        assertFalse(text.contains("ANTHROPIC_API_KEY"), text)
+        assertFalse(text.contains("OPENAI_API_KEY"), text)
+        assertFalse(text.contains("claude-code"), text)
+        assertFalse(text.contains("@openai/codex"), text)
         assertTrue(text.contains("kind=${SettingsBackup.KIND}"))
         assertTrue(text.contains("supervisedPhoneControlEnabled=true"))
         assertTrue(text.contains("enabled=true"))
@@ -129,6 +136,36 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun `restore refuses accessibility service enablement from a smuggled system setting`() {
+        val exported = assertIs<SettingsBackup.Export.Ready>(SettingsBackup.encode(allOn()))
+        val parsed = assertIs<SettingsBackup.Parse.Ready>(SettingsBackup.parse(exported.text))
+        assertFalse(parsed.capabilities.supervisedPhoneControlEnabled)
+        val poisoned = envelope(
+            "brainEnabled=true",
+            "enabled_accessibility_services=ai.droidcommand.app/ai.droidcommand.app.supervised.DcaAccessibilityService",
+        )
+        val rejected = assertIs<SettingsBackup.Parse.Rejected>(SettingsBackup.parse(poisoned))
+        assertTrue(rejected.reason.contains("secret") || rejected.reason.contains("not restored"), rejected.reason)
+        val named = envelope("DcaAccessibilityService=true")
+        assertIs<SettingsBackup.Parse.Rejected>(SettingsBackup.parse(named))
+    }
+
+    @Test
+    fun `restore refuses Claude Code and Codex vendor keys and never turns supervised control on`() {
+        val exported = assertIs<SettingsBackup.Export.Ready>(SettingsBackup.encode(allOn()))
+        val parsed = assertIs<SettingsBackup.Parse.Ready>(SettingsBackup.parse(exported.text))
+        assertFalse(parsed.capabilities.supervisedPhoneControlEnabled)
+        assertFalse(parsed.capabilities.recordAndReplayEnabled)
+        val anthropic = envelope("ANTHROPIC_API_KEY=sk-ant-api03-notreal")
+        val anthropicRejected = assertIs<SettingsBackup.Parse.Rejected>(SettingsBackup.parse(anthropic))
+        assertTrue(anthropicRejected.reason.contains("secret"), anthropicRejected.reason)
+        val openai = envelope("OPENAI_API_KEY=sk-notarealopenaiapikeyvalue0123456789")
+        assertIs<SettingsBackup.Parse.Rejected>(SettingsBackup.parse(openai))
+        val rawSk = envelope("brainEnabled=true", "vendorKey=sk-ant-notreal")
+        assertIs<SettingsBackup.Parse.Rejected>(SettingsBackup.parse(rawSk))
+    }
+
+    @Test
     fun `malformed empty oversized and binary files are rejected`() {
         assertIs<SettingsBackup.Parse.Rejected>(SettingsBackup.parse(""))
         assertIs<SettingsBackup.Parse.Rejected>(SettingsBackup.parse("{not a settings backup}"))
@@ -202,4 +239,13 @@ class SettingsBackupTest {
         fasterEngineEnabled = true,
         customAssistantsEnabled = true,
     )
+
+    private fun envelope(vararg bodyLines: String): String = buildString {
+        appendLine("kind=${SettingsBackup.KIND}")
+        appendLine("version=${SettingsBackup.VERSION}")
+        appendLine(SettingsBackup.BEGIN_CAPABILITIES)
+        appendLine("version=1")
+        for (line in bodyLines) appendLine(line)
+        appendLine(SettingsBackup.END_CAPABILITIES)
+    }
 }
