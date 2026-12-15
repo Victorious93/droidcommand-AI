@@ -40,6 +40,8 @@ import ai.droidcommand.app.systemsettings.SystemSettingsRuntime
 import ai.droidcommand.app.termux.AndroidPendingIntentRunCommandClient
 import ai.droidcommand.app.theme.DataStoreThemePreferenceStore
 import ai.droidcommand.app.widget.StatusWidgetProvider
+import ai.droidcommand.assistants.AssistantStore
+import ai.droidcommand.assistants.JsonFileAssistantStore
 import ai.droidcommand.config.AssistantCapabilitySettingsStore
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.config.FileAssistantCapabilitySettingsStore
@@ -396,6 +398,11 @@ object AppModule {
     @Singleton
     fun provideAssistantCapabilitySettingsStore(@ApplicationContext context: Context): AssistantCapabilitySettingsStore =
         FileAssistantCapabilitySettingsStore(context.filesDir.toPath().resolve("assistant-capabilities.settings"))
+
+    @Provides
+    @Singleton
+    fun provideAssistantStore(@ApplicationContext context: Context): AssistantStore =
+        JsonFileAssistantStore(context.filesDir.toPath().resolve("custom-assistants").resolve("assistants.json"))
 
     /**
      * The owner's inference policy ("this device only", "my PC only", ...). A missing file is an install from before

@@ -112,6 +112,14 @@ object ScreenHelpCatalog {
             "Turn it on under Advanced → Built-in features. Timing is approximate: the phone may delay a run to save battery.",
     )
 
+    val CUSTOM_ASSISTANTS = ScreenHelp(
+        title = "What are custom assistants?",
+        body = "A custom assistant is a named Chat personality: instructions, a colour, a model you already have, " +
+            "and an optional shorter list of skills and tools. Tools can only be taken from what this app already allows. " +
+            "Approvals, rate limits and safety checks stay the same. Turn Custom assistants on under Advanced → Built-in features. " +
+            "The built-in Default assistant is today's Chat. Imported assistants start off and have no tool permissions until you tick them.",
+    )
+
     val BOT_MAKER = ScreenHelp(
         title = "What is Bot maker?",
         body = "Make small helper bots for one job. Each bot has a name, instructions, and optional tools. " +

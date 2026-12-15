@@ -114,7 +114,8 @@ object ConnectedAppPurposes {
      * Gates that no connected app takes over and that still have no implementation.
      * They are hidden, not deleted. Answer cards, scheduled check-ins, skill file import,
      * supervised phone control, record-and-replay, quick offline commands, the faster
-     * engine, and the Model shelf have Settings switches, so those wire names are not listed.
+     * engine, the Model shelf, and custom assistants have Settings switches, so those
+     * wire names are not listed.
      */
     val gatesWithoutAHome: Set<String> = setOf("backgroundAutomationEnabled", "kaiBuildEnabled")
 }

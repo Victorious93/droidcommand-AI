@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.History
@@ -83,6 +84,7 @@ fun AdvancedScreen(
     onOpenCommunications: () -> Unit = {},
     onOpenStudio: () -> Unit = {},
     onOpenBotMaker: () -> Unit = {},
+    onOpenAssistants: () -> Unit = {},
     onOpenCheckIns: () -> Unit = {},
     onOpenSupervised: () -> Unit = {},
     onOpenSkillFiles: () -> Unit = {},
@@ -105,6 +107,7 @@ fun AdvancedScreen(
         onOpenCommunications = onOpenCommunications,
         onOpenStudio = onOpenStudio,
         onOpenBotMaker = onOpenBotMaker,
+        onOpenAssistants = onOpenAssistants,
         onOpenCheckIns = onOpenCheckIns,
         onOpenSupervised = onOpenSupervised,
         onOpenSkillFiles = onOpenSkillFiles,
@@ -130,6 +133,7 @@ private fun AdvancedContent(
     onOpenCommunications: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenBotMaker: () -> Unit,
+    onOpenAssistants: () -> Unit,
     onOpenCheckIns: () -> Unit,
     onOpenSupervised: () -> Unit,
     onOpenSkillFiles: () -> Unit,
@@ -232,6 +236,20 @@ private fun AdvancedContent(
                 onClick = onOpenBotMaker,
                 modifier = Modifier.testTag("advanced_bot_maker"),
                 trailing = { StatusPillWithChevron(if (botMakerOn) "On" else "Off", if (botMakerOn) PillTone.Success else PillTone.Neutral) },
+            )
+            DroidRowDivider()
+            DroidListRow(
+                title = "Custom assistants",
+                subtitle = "Named Chat personalities with a model and a shorter tool list.",
+                icon = Icons.Filled.Face,
+                onClick = onOpenAssistants,
+                modifier = Modifier.testTag("advanced_custom_assistants"),
+                trailing = {
+                    StatusPillWithChevron(
+                        if (capabilities.isEnabled(AssistantCapability.CUSTOM_ASSISTANTS)) "On" else "Off",
+                        if (capabilities.isEnabled(AssistantCapability.CUSTOM_ASSISTANTS)) PillTone.Success else PillTone.Neutral,
+                    )
+                },
             )
             DroidRowDivider()
             DroidListRow(
@@ -380,6 +398,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.QUICK_OFFLINE_COMMANDS to "Quick offline commands",
         AssistantCapability.FASTER_ENGINE to "Faster engine (LiteRT-LM)",
         AssistantCapability.MODEL_SHELF to "Model shelf",
+        AssistantCapability.CUSTOM_ASSISTANTS to "Custom assistants",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -423,6 +442,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.QUICK_OFFLINE_COMMANDS -> viewModel.setQuickOfflineCommandsEnabled(on)
                                 AssistantCapability.FASTER_ENGINE -> viewModel.setFasterEngineEnabled(on)
                                 AssistantCapability.MODEL_SHELF -> viewModel.setModelShelfEnabled(on)
+                                AssistantCapability.CUSTOM_ASSISTANTS -> viewModel.setCustomAssistantsEnabled(on)
                                 else -> Unit
                             }
                         },

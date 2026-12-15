@@ -247,6 +247,10 @@ class ChatSession(
      */
     private var requestPrompt: String? = null
 
+    /** Optional generation knobs from a custom assistant. Null keeps today's provider defaults. */
+    private var requestTemperature: Double? = null
+    private var requestMaxOutputTokens: Int? = null
+
     // Optional tool access for a helper bot running in Chat. Null / empty means Chat does not offer or run tools.
     private var toolRunner: ToolRunner? = null
     private var offeredTools: List<ToolSpec> = emptyList()
@@ -306,6 +310,16 @@ class ChatSession(
     @Synchronized
     fun setRequestPrompt(prompt: String?) {
         requestPrompt = prompt?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Optional temperature and length for later turns. Null either field keeps the provider's own
+     * default for that field. Used by custom assistants; the built-in default assistant leaves both null.
+     */
+    @Synchronized
+    fun setGenerationOverrides(temperature: Double?, maxOutputTokens: Int?) {
+        requestTemperature = temperature
+        requestMaxOutputTokens = maxOutputTokens
     }
 
     /**
@@ -983,7 +997,15 @@ class ChatSession(
                 val messages = history + Message(Role.USER, prepared.outgoing) + exchange
                 val response = try {
                     val active = provider ?: attempt.provider().also { provider = it }
-                    active.completeStreaming(LlmRequest(systemPrompt = prepared.system, messages = messages, tools = tools)) { delta ->
+                    active.completeStreaming(
+                        LlmRequest(
+                            systemPrompt = prepared.system,
+                            messages = messages,
+                            tools = tools,
+                            temperature = requestTemperature,
+                            maxOutputTokens = requestMaxOutputTokens,
+                        ),
+                    ) { delta ->
                         sawText = true
                         onDelta(delta)
                     }

@@ -7,7 +7,7 @@ import ai.droidcommand.config.AssistantCapabilitySettings
  * Owner-facing labels for the Kai-integration gates.
  * The gates themselves stay default OFF. Brain, Bot Maker, Skill files, Skill file import,
  * Answer cards, Scheduled check-ins, Supervised phone control, Record and replay,
- * Quick offline commands, Faster engine, and the Model shelf can be turned on.
+ * Quick offline commands, Faster engine, the Model shelf, and Custom assistants can be turned on.
  */
 data class KaiCapabilityRow(
     val capability: AssistantCapability,
@@ -33,6 +33,8 @@ object KaiCapabilityCopy {
                         "Tappable choices, yes/no, or a tiny form in Chat. A tap only sends your reply as a chat message. Off until you turn it on."
                     AssistantCapability.SCHEDULED_CHECKINS ->
                         "The AI runs a short prompt on a schedule and shows the result as a notification and a note. It cannot send messages, run tools, or change anything. Off until you turn it on."
+                    AssistantCapability.CUSTOM_ASSISTANTS ->
+                        "Named Chat assistants with their own instructions, model, and a shorter list of skills and tools. Off until you turn it on."
                     AssistantCapability.SUPERVISED_PHONE_CONTROL ->
                         "The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. Off until you turn it on."
                     AssistantCapability.RECORD_AND_REPLAY ->
@@ -68,5 +70,6 @@ object KaiCapabilityCopy {
         AssistantCapability.MODEL_SHELF -> "Model shelf"
         AssistantCapability.QUICK_OFFLINE_COMMANDS -> "Quick offline commands"
         AssistantCapability.FASTER_ENGINE -> "Faster engine (LiteRT-LM)"
+        AssistantCapability.CUSTOM_ASSISTANTS -> "Custom assistants"
     }
 }

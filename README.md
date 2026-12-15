@@ -146,6 +146,7 @@ here unless the audit says what was actually run.
 | 📼 **Record and replay** | After a supervised run, save the steps and play them back with **no AI**. You still approve each step. Second switch, **off by default**; a settings restore forces it off. Recordings stay on this phone. Never run on a real phone ([`docs/RECORD_AND_REPLAY.md`](docs/RECORD_AND_REPLAY.md)) |
 | 🃏 **Answer cards** | `core-generated-ui`: tappable answer cards in Chat |
 | ⚡ **Quick offline commands** | `core-quick-commands`: short phrases (flashlight, battery, volume, camera, alarm, Do Not Disturb) after a confirm tap. **Off by default**; never uses the internet. See [`docs/QUICK_OFFLINE_COMMANDS.md`](docs/QUICK_OFFLINE_COMMANDS.md) |
+| 🎭 **Custom assistants** | `core-assistants`: named Chat personalities (instructions, colour, model, optional shorter skill/tool list). **Off by default.** Tools can only narrow what the app already allows. Import is JSON/text only, starts off, and never carries permissions. Inspired by PocketPal Pals (MIT) and Jan assistants (Apache-2.0): ideas only; no source copied |
 | 📚 **Knowledge** | Conversations (Room), RAG, knowledge graph, on-device Markdown notes vault (`core-notes`), web search |
 | 🎙️ **Voice** | STT/TTS logic and on-device neural voice wrappers (never run on a device) |
 | 💬 **Communications** | `core-communications`: owner-grant based `communications.*` capabilities for VictorBots/VictorSMS — JVM-tested; Android transport built but never run ([`docs/COMPANION_COMMS.md`](docs/COMPANION_COMMS.md)) |
