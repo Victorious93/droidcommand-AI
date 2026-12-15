@@ -149,6 +149,10 @@ class SettingsViewModel @Inject constructor(
         mutableCheckInNotice.value = if (granted) null else CheckInCoordinator.NOTIFICATIONS_OFF_NOTICE
     }
 
+    fun reloadCapabilities() {
+        refreshCapabilities()
+    }
+
     private fun refreshCapabilities() {
         mutableCapabilities.value = capabilityStore.load().copy(brainEnabled = brain.enabled())
     }

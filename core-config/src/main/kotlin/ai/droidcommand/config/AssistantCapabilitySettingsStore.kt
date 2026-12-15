@@ -125,7 +125,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
          * Model shelf, the faster engine, quick offline commands, and custom
          * assistants off: restoring a file must not silently turn those switches
          * on. The owner still has to flip them in Settings. A Hugging Face token
-         * is never in this file.
+         * is never in this file. Used by [SettingsBackup.parse].
          */
         fun decodeForRestore(text: String): AssistantCapabilitySettings =
             decode(text).copy(
@@ -139,5 +139,10 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 quickOfflineCommandsEnabled = false,
                 customAssistantsEnabled = false,
             )
+    }
+
+    /** Writes a restored snapshot. Built-in feature switches are forced off; secrets are not in [text]. */
+    fun restoreFromBackup(text: String) {
+        save(decodeForRestore(text))
     }
 }
