@@ -193,4 +193,35 @@ class AssistantCapabilitySettingsStoreTest {
         assertFalse(loaded.mailboxAccessEnabled)
         assertFalse(Files.readString(file).contains("externalControlEnabled"))
     }
+
+    @Test
+    fun `restoring a settings backup cannot silently turn quick offline commands on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(quickOfflineCommandsEnabled = true, brainEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.quickOfflineCommandsEnabled)
+        assertTrue(live.brainEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.quickOfflineCommandsEnabled)
+        assertTrue(restored.brainEnabled)
+        assertFalse(restored.generatedUiEnabled)
+        assertFalse(restored.supervisedPhoneControlEnabled)
+        assertFalse(restored.fasterEngineEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
+    fun `quick offline commands stay off unless the owner enables them`() {
+        val store = InMemoryAssistantCapabilitySettingsStore()
+        assertFalse(store.load().quickOfflineCommandsEnabled)
+        assertFalse(AssistantCapabilitySettings().quickOfflineCommandsEnabled)
+        store.save(AssistantCapabilitySettings(quickOfflineCommandsEnabled = true))
+        assertTrue(store.load().quickOfflineCommandsEnabled)
+        assertEquals(listOf(AssistantCapability.QUICK_OFFLINE_COMMANDS), store.load().enabledCapabilities())
+    }
 }

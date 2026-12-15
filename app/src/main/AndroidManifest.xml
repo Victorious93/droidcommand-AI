@@ -73,6 +73,20 @@
          message, never a crash. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Quick offline commands: flashlight uses CameraManager torch (CAMERA is requested only if the owner
+         taps Do it on a flashlight command). SET_ALARM is a normal permission. ACCESS_NOTIFICATION_POLICY is
+         special access the owner grants in system settings. None of these are used unless the feature is on. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FLASHLIGHT" />
+    <uses-permission android:name="android.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.flash"
+        android:required="false" />
+
     <!-- RECORD_AUDIO makes the build tools add a *required* microphone feature, and Google Play then hides the app from
          devices without one. Voice is optional here (typing always works), so say so. -->
     <uses-feature
@@ -85,6 +99,14 @@
         <package android:name="com.victorious.bots" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <!-- Quick offline commands: implicit camera / clock / calculator / alarm targets. -->
+        <intent><action android:name="android.media.action.STILL_IMAGE_CAMERA" /></intent>
+        <intent><action android:name="android.intent.action.SET_ALARM" /></intent>
+        <intent><action android:name="android.intent.action.SHOW_ALARMS" /></intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_CALCULATOR" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
@@ -401,6 +423,16 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <service
+            android:name=".quickcommands.QuickCommandTileService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="Quick command"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <service
             android:name=".shizuku.embedded.EmbeddedShizukuStartService"
             android:exported="false" />
