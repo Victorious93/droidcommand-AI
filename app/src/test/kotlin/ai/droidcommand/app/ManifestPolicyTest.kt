@@ -162,6 +162,25 @@ class ManifestPolicyTest {
     }
 
     @Test
+    fun `a missing camera or flash does not hide the app`() {
+        val camera = manifest.children("uses-feature").single { it.androidAttr("name") == "android.hardware.camera" }
+        val flash = manifest.children("uses-feature").single { it.androidAttr("name") == "android.hardware.camera.flash" }
+        assertEquals("false", camera.androidAttr("required"))
+        assertEquals("false", flash.androidAttr("required"))
+    }
+
+    @Test
+    fun `quick command tile is exported only to the system tile host`() {
+        val service = application.children("service").single {
+            it.androidAttr("name") == ".quickcommands.QuickCommandTileService"
+        }
+        assertEquals("true", service.androidAttr("exported"))
+        assertEquals("android.permission.BIND_QUICK_SETTINGS_TILE", service.androidAttr("permission"))
+        val actions = service.children("intent-filter").single().children("action").map { it.androidAttr("name") }
+        assertEquals(listOf("android.service.quicksettings.action.QS_TILE"), actions)
+    }
+
+    @Test
     fun `cloud backup and device transfer are off`() {
         assertEquals("false", application.androidAttr("allowBackup"))
         // Android 9 to 11 read fullBackupContent instead of the extraction rules; the minSdk is 28.
@@ -190,6 +209,7 @@ class ManifestPolicyTest {
                 ".companionassist.CompanionAssistActivity",
                 ".companionexec.CompanionExecActivity",
                 ".communications.CompanionCommsService",
+                ".quickcommands.QuickCommandTileService",
                 ".automation.VictorTaskerPluginReceiver",
                 ".widget.StatusWidgetProvider",
                 ".fleet.FleetThemeChangedReceiver",

@@ -6,7 +6,8 @@ import ai.droidcommand.config.AssistantCapabilitySettings
 /**
  * Owner-facing labels for the Kai-integration gates.
  * The gates themselves stay default OFF. Brain, Bot Maker, Skill files, Skill file import,
- * Answer cards, Scheduled check-ins, Supervised phone control, and Faster engine can be turned on.
+ * Answer cards, Scheduled check-ins, Supervised phone control, Quick offline commands,
+ * and Faster engine can be turned on.
  */
 data class KaiCapabilityRow(
     val capability: AssistantCapability,
@@ -34,6 +35,8 @@ object KaiCapabilityCopy {
                         "The AI runs a short prompt on a schedule and shows the result as a notification and a note. It cannot send messages, run tools, or change anything. Off until you turn it on."
                     AssistantCapability.SUPERVISED_PHONE_CONTROL ->
                         "The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. Off until you turn it on."
+                    AssistantCapability.QUICK_OFFLINE_COMMANDS ->
+                        "Short phrases like turn on the flashlight run on this phone, offline, after you tap Do it. Off until you turn it on."
                     AssistantCapability.FASTER_ENGINE ->
                         "A second on-phone engine (LiteRT-LM) for .litertlm files you already have. GGUF stays the default. Off until you turn it on."
                     else -> "Off until a later phase turns this on."
@@ -57,6 +60,7 @@ object KaiCapabilityCopy {
         AssistantCapability.KAI_BUILD -> "Kai Build"
         AssistantCapability.BRAIN -> "Brain notes"
         AssistantCapability.BOT_MAKER -> "Bot Maker"
+        AssistantCapability.QUICK_OFFLINE_COMMANDS -> "Quick offline commands"
         AssistantCapability.FASTER_ENGINE -> "Faster engine (LiteRT-LM)"
     }
 }
