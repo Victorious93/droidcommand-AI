@@ -1,0 +1,224 @@
+package ai.droidcommand.screen.supervised
+
+/**
+ * One owner-driven run. Nothing executes until [approve] is called for the
+ * current pending step. There is no auto-run, no batch approve, and no
+ * resume after a stop.
+ */
+class SupervisedRun(
+    private val enabled: () -> Boolean,
+    private val maxSteps: Int = SupervisedLimits.MAX_STEPS,
+    private val stepTimeoutMs: Long = SupervisedLimits.STEP_TIMEOUT_MS,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+) {
+    var state: SupervisedState = SupervisedState.Idle
+        private set
+    var goal: String = ""
+        private set
+    var runId: String = ""
+        private set
+    var stepsTaken: Int = 0
+        private set
+
+    val pending: PendingStep?
+        get() = (state as? SupervisedState.AwaitingApproval)?.pending
+
+    fun start(goalText: String): SupervisedDecision {
+        if (state is SupervisedState.AwaitingApproval || state is SupervisedState.Reading) {
+            return SupervisedDecision.Denied("A run is already waiting. Stop it first.")
+        }
+        if (!enabled()) {
+            return SupervisedDecision.Denied("Supervised phone control is off. Turn it on under Advanced → Built-in features.")
+        }
+        val trimmed = goalText.trim()
+        if (trimmed.isEmpty()) return SupervisedDecision.Denied("Type what you want done first.")
+        if (trimmed.length > SupervisedLimits.MAX_GOAL_CHARS) {
+            return SupervisedDecision.Denied("That goal is too long (max ${SupervisedLimits.MAX_GOAL_CHARS} characters).")
+        }
+        goal = trimmed
+        runId = "run-${nowMs()}"
+        stepsTaken = 0
+        state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
+        return SupervisedDecision.ReadScreen
+    }
+
+    fun ingestObservation(observation: ScreenObservation): AfterObservation {
+        if (!enabled()) return stopAs(SupervisedState.Stopped("The switch was turned off."), AfterObservation.Stopped("The switch was turned off."))
+        val current = state
+        if (current is SupervisedState.Stopped || current is SupervisedState.Done || current is SupervisedState.HandedBack) {
+            return AfterObservation.Stopped(current.message())
+        }
+        if (current !is SupervisedState.Reading) {
+            return AfterObservation.Denied("No run is waiting for a screen.")
+        }
+        if (nowMs() > current.deadlineMs) {
+            return stopAs(SupervisedState.Stopped("This step timed out."), AfterObservation.Stopped("This step timed out."))
+        }
+        if (stepsTaken >= maxSteps) {
+            val msg = "Stopped after $maxSteps steps."
+            return stopAs(SupervisedState.Done(msg), AfterObservation.LimitReached(maxSteps, msg))
+        }
+        HandBackDetector.inspect(observation)?.let { finding ->
+            state = SupervisedState.HandedBack(finding.reason)
+            return AfterObservation.HandBack(finding.reason)
+        }
+        state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
+        return AfterObservation.AskModel(StepPlanner.prompt(goal, observation, stepsTaken, maxSteps), observation)
+    }
+
+    fun ingestModel(raw: String, observation: ScreenObservation): AfterPlan {
+        if (!enabled()) return stopPlan("The switch was turned off.")
+        val current = state
+        if (current !is SupervisedState.Reading && current !is SupervisedState.AwaitingApproval) {
+            return AfterPlan.Denied("No run is waiting for a step.")
+        }
+        if (current is SupervisedState.Reading && nowMs() > current.deadlineMs) {
+            return stopPlan("This step timed out.")
+        }
+        if (stepsTaken >= maxSteps) {
+            val msg = "Stopped after $maxSteps steps."
+            state = SupervisedState.Done(msg)
+            return AfterPlan.LimitReached(maxSteps, msg)
+        }
+        return when (val parsed = StepPlanner.parse(raw, observation)) {
+            is PlanResult.Invalid -> AfterPlan.Invalid(parsed.reason)
+            is PlanResult.Ok -> when (val action = parsed.action) {
+                is PhoneAction.Done -> {
+                    state = SupervisedState.Done(action.reason)
+                    AfterPlan.Finished(action.reason)
+                }
+                is PhoneAction.HandBack -> {
+                    state = SupervisedState.HandedBack(action.reason)
+                    AfterPlan.HandBack(action.reason)
+                }
+                else -> {
+                    HandBackDetector.inspectAction(action, observation)?.let { finding ->
+                        state = SupervisedState.HandedBack(finding.reason)
+                        return AfterPlan.HandBack(finding.reason)
+                    }
+                    val pending = PendingStep(
+                        id = "step-${stepsTaken + 1}",
+                        index = stepsTaken + 1,
+                        action = action,
+                        observation = observation,
+                        proposedAtMs = nowMs(),
+                    )
+                    state = SupervisedState.AwaitingApproval(pending)
+                    AfterPlan.AwaitingApproval(pending)
+                }
+            }
+        }
+    }
+
+    /**
+     * Owner tap. Never implied. [stepId] must be the pending card; a stale or
+     * extra id is refused so there is no batch-approve path.
+     */
+    fun approve(stepId: String): ApproveDecision {
+        if (!enabled()) return ApproveDecision.Denied("The switch was turned off.")
+        val pending = (state as? SupervisedState.AwaitingApproval)?.pending
+            ?: return ApproveDecision.Denied("There is no step waiting for approval.")
+        if (pending.id != stepId) return ApproveDecision.Denied("That is not the current step.")
+        if (nowMs() > pending.proposedAtMs + stepTimeoutMs) {
+            state = SupervisedState.Stopped("This step timed out before you approved it.")
+            return ApproveDecision.Denied("This step timed out.")
+        }
+        HandBackDetector.inspectAction(pending.action, pending.observation)?.let { finding ->
+            state = SupervisedState.HandedBack(finding.reason)
+            return ApproveDecision.Denied(finding.reason)
+        }
+        state = SupervisedState.Executing(pending)
+        return ApproveDecision.Run(pending)
+    }
+
+    fun executed(success: Boolean, detail: String): SupervisedDecision {
+        val executing = state as? SupervisedState.Executing
+            ?: return SupervisedDecision.Denied("No step was running.")
+        stepsTaken += 1
+        if (!success) {
+            state = SupervisedState.Stopped(detail)
+            return SupervisedDecision.Stopped(detail)
+        }
+        if (stepsTaken >= maxSteps) {
+            val msg = "Stopped after $maxSteps steps."
+            state = SupervisedState.Done(msg)
+            return SupervisedDecision.LimitReached(maxSteps, msg)
+        }
+        state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
+        return SupervisedDecision.ReadScreen
+    }
+
+    fun stop(reason: String = "Owner stopped"): SupervisedDecision {
+        state = SupervisedState.Stopped(reason)
+        return SupervisedDecision.Stopped(reason)
+    }
+
+    private fun stopAs(next: SupervisedState, result: AfterObservation): AfterObservation {
+        state = next
+        return result
+    }
+
+    private fun stopPlan(reason: String): AfterPlan {
+        state = SupervisedState.Stopped(reason)
+        return AfterPlan.Stopped(reason)
+    }
+}
+
+data class PendingStep(
+    val id: String,
+    val index: Int,
+    val action: PhoneAction,
+    val observation: ScreenObservation,
+    val proposedAtMs: Long,
+)
+
+sealed class SupervisedState {
+    object Idle : SupervisedState()
+    data class Reading(val deadlineMs: Long) : SupervisedState()
+    data class AwaitingApproval(val pending: PendingStep) : SupervisedState()
+    data class Executing(val pending: PendingStep) : SupervisedState()
+    data class Done(val reason: String) : SupervisedState()
+    data class HandedBack(val reason: String) : SupervisedState()
+    data class Stopped(val reason: String) : SupervisedState()
+
+    fun message(): String = when (this) {
+        Idle -> "Idle"
+        is Reading -> "Reading the screen"
+        is AwaitingApproval -> pending.action.summary()
+        is Executing -> "Running ${pending.action.summary()}"
+        is Done -> reason
+        is HandedBack -> reason
+        is Stopped -> reason
+    }
+}
+
+sealed class SupervisedDecision {
+    object ReadScreen : SupervisedDecision()
+    data class Denied(val reason: String) : SupervisedDecision()
+    data class Stopped(val reason: String) : SupervisedDecision()
+    data class LimitReached(val max: Int, val reason: String) : SupervisedDecision()
+}
+
+sealed class AfterObservation {
+    data class AskModel(val prompt: String, val observation: ScreenObservation) : AfterObservation()
+    data class AwaitingApproval(val pending: PendingStep) : AfterObservation()
+    data class HandBack(val reason: String) : AfterObservation()
+    data class LimitReached(val max: Int, val reason: String) : AfterObservation()
+    data class Stopped(val reason: String) : AfterObservation()
+    data class Denied(val reason: String) : AfterObservation()
+}
+
+sealed class AfterPlan {
+    data class AwaitingApproval(val pending: PendingStep) : AfterPlan()
+    data class Finished(val reason: String) : AfterPlan()
+    data class HandBack(val reason: String) : AfterPlan()
+    data class Invalid(val reason: String) : AfterPlan()
+    data class LimitReached(val max: Int, val reason: String) : AfterPlan()
+    data class Stopped(val reason: String) : AfterPlan()
+    data class Denied(val reason: String) : AfterPlan()
+}
+
+sealed class ApproveDecision {
+    data class Run(val pending: PendingStep) : ApproveDecision()
+    data class Denied(val reason: String) : ApproveDecision()
+}

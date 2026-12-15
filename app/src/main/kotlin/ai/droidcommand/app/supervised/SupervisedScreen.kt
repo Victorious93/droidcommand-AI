@@ -1,0 +1,334 @@
+package ai.droidcommand.app.supervised
+
+import ai.droidcommand.app.MainActivity
+import ai.droidcommand.app.ui.components.DroidCard
+import ai.droidcommand.app.ui.components.ScreenTitleWithHelp
+import ai.droidcommand.app.ui.components.SectionLabel
+import ai.droidcommand.app.ui.theme.DroidDangerButton
+import ai.droidcommand.app.ui.theme.DroidPrimaryButton
+import ai.droidcommand.app.ui.theme.DroidTextButton
+import ai.droidcommand.app.ux.ScreenHelpCatalog
+import ai.droidcommand.screen.supervised.PhoneRecording
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+
+@Composable
+fun SupervisedScreen(viewModel: SupervisedViewModel = hiltViewModel()) {
+    val ui by viewModel.state.collectAsState()
+    val context = LocalContext.current
+    val activity = context as? Activity
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+            .testTag("supervised_screen"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ScreenTitleWithHelp("Supervised phone control", ScreenHelpCatalog.SUPERVISED_PHONE)
+        Text(
+            if (!ui.enabled) {
+                "Off. Turn it on under Advanced → Built-in features. Nothing is tapped until you do, and every step still waits for you."
+            } else if (!ui.available) {
+                ui.unavailable
+            } else {
+                "On. Type a goal. The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. There is no auto-run."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ui.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (ui.status.isNotBlank()) {
+            Text(ui.status, style = MaterialTheme.typography.bodySmall)
+        }
+
+        if (ui.enabled && ui.available) {
+            OutlinedTextField(
+                value = ui.goal,
+                onValueChange = viewModel::setGoal,
+                modifier = Modifier.fillMaxWidth().testTag("supervised_goal"),
+                label = { Text("Goal") },
+                minLines = 2,
+                enabled = !ui.running && !ui.busy,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                DroidPrimaryButton(
+                    onClick = {
+                        viewModel.start(
+                            hideApp = { activity?.moveTaskToBack(true) },
+                            showApp = { bringAppForward(context) },
+                        )
+                    },
+                    enabled = !ui.busy && !ui.running && ui.goal.isNotBlank(),
+                    modifier = Modifier.testTag("supervised_start"),
+                ) { Text("Start") }
+            }
+        }
+
+        DroidDangerButton(
+            onClick = viewModel::stop,
+            enabled = ui.running || ui.pending != null || ui.previewingReplay,
+            modifier = Modifier.fillMaxWidth().height(56.dp).testTag("supervised_stop"),
+        ) { Text("Stop") }
+
+        if (ui.previewingReplay && ui.replaySteps.isNotEmpty()) {
+            DroidCard(modifier = Modifier.testTag("replay_preview_card")) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Replay these steps?", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Check the whole list. Then tap Replay. You still approve each step on a card. Nothing runs in the background.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    ui.replaySteps.forEach { step ->
+                        Text("${step.index}. ${step.summary()}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    DroidPrimaryButton(
+                        onClick = {
+                            viewModel.confirmReplay(
+                                hideApp = { activity?.moveTaskToBack(true) },
+                                showApp = { bringAppForward(context) },
+                            )
+                        },
+                        enabled = !ui.busy,
+                        modifier = Modifier.fillMaxWidth().testTag("replay_confirm"),
+                    ) { Text("Replay") }
+                }
+            }
+        }
+
+        ui.pending?.let { pending ->
+            DroidCard(modifier = Modifier.testTag("supervised_approval_card")) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Approve this step?", style = MaterialTheme.typography.titleMedium)
+                    Text("Step ${pending.index}", style = MaterialTheme.typography.bodySmall)
+                    Text(pending.action.summary(), style = MaterialTheme.typography.bodyMedium)
+                    Thumb(ui.beforePath, "Before")
+                    DroidPrimaryButton(
+                        onClick = {
+                            viewModel.approve(
+                                hideApp = { activity?.moveTaskToBack(true) },
+                                showApp = { bringAppForward(context) },
+                            )
+                        },
+                        enabled = !ui.busy,
+                        modifier = Modifier.fillMaxWidth().testTag("supervised_approve"),
+                    ) { Text("Approve this step") }
+                }
+            }
+        }
+
+        if (ui.afterPath != null) {
+            SectionLabel("After")
+            Thumb(ui.afterPath, "After")
+        }
+
+        if (ui.recordAndReplay && ui.canSave) {
+            SectionLabel("Save this run")
+            DroidCard(modifier = Modifier.testTag("recording_save_card")) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Save ${ui.capturedCount} steps as a recording. Replay later with no AI. You still approve each step.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = ui.saveName,
+                        onValueChange = viewModel::setSaveName,
+                        modifier = Modifier.fillMaxWidth().testTag("recording_save_name"),
+                        label = { Text("Name") },
+                    )
+                    DroidPrimaryButton(
+                        onClick = viewModel::saveRecording,
+                        modifier = Modifier.fillMaxWidth().testTag("recording_save"),
+                    ) { Text("Save recording") }
+                }
+            }
+        }
+
+        if (ui.recordAndReplay) {
+            RecordingsSection(ui, viewModel)
+        }
+
+        if (ui.history.isNotEmpty()) {
+            SectionLabel("Log on this phone")
+            ui.history.take(10).forEach { row ->
+                DroidCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Step ${row.stepIndex}: ${row.proposed}", style = MaterialTheme.typography.bodySmall)
+                        Text("${row.approval} — ${row.result}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+
+    ui.confirmDeleteId?.let {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissDelete,
+            title = { Text("Delete this recording?") },
+            text = { Text("This removes it from this phone. It cannot be undone.") },
+            confirmButton = { DroidPrimaryButton(onClick = viewModel::confirmDelete) { Text("Delete") } },
+            dismissButton = { DroidTextButton(onClick = viewModel::dismissDelete) { Text("Cancel") } },
+        )
+    }
+    ui.renameId?.let {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissRename,
+            title = { Text("Rename recording") },
+            text = {
+                OutlinedTextField(
+                    value = ui.renameText,
+                    onValueChange = viewModel::setRenameText,
+                    label = { Text("Name") },
+                    modifier = Modifier.fillMaxWidth().testTag("recording_rename_field"),
+                )
+            },
+            confirmButton = { DroidPrimaryButton(onClick = viewModel::confirmRename) { Text("Save") } },
+            dismissButton = { DroidTextButton(onClick = viewModel::dismissRename) { Text("Cancel") } },
+        )
+    }
+    ui.exportJson?.let { json ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissExport,
+            title = { Text("Export (plain JSON)") },
+            text = {
+                Text(
+                    json,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("recording_export_json"),
+                )
+            },
+            confirmButton = { DroidTextButton(onClick = viewModel::dismissExport) { Text("Close") } },
+        )
+    }
+}
+
+@Composable
+private fun RecordingsSection(ui: SupervisedUi, viewModel: SupervisedViewModel) {
+    SectionLabel("Recordings")
+    Text(
+        "Saved on this phone. Replay uses no AI. You see the whole list, then approve each step. If the screen does not match, replay stops.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (ui.replaySteps.isNotEmpty() && !ui.previewingReplay) {
+        DroidCard(modifier = Modifier.testTag("recording_steps_card")) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Steps", style = MaterialTheme.typography.titleSmall)
+                ui.replaySteps.forEach { step ->
+                    Text("${step.index}. ${step.summary()}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+    ui.recordings.forEach { recording ->
+        RecordingRow(recording, viewModel, enabled = !ui.running && !ui.busy)
+    }
+    OutlinedTextField(
+        value = ui.importJson,
+        onValueChange = viewModel::setImportJson,
+        modifier = Modifier.fillMaxWidth().testTag("recording_import_json"),
+        label = { Text("Paste a recording JSON") },
+        minLines = 3,
+        enabled = !ui.running,
+    )
+    DroidPrimaryButton(
+        onClick = viewModel::importRecording,
+        enabled = ui.importJson.isNotBlank() && !ui.running,
+        modifier = Modifier.fillMaxWidth().testTag("recording_import"),
+    ) { Text("Import (starts off)") }
+}
+
+@Composable
+private fun RecordingRow(recording: PhoneRecording, viewModel: SupervisedViewModel, enabled: Boolean) {
+    DroidCard(modifier = Modifier.testTag("recording_row_${recording.id}")) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(recording.name, style = MaterialTheme.typography.titleSmall)
+            Text(
+                "${recording.steps.size} steps" + if (recording.imported) " · imported" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("On", style = MaterialTheme.typography.bodySmall)
+                Switch(
+                    checked = recording.enabled,
+                    onCheckedChange = { viewModel.setRecordingEnabled(recording.id, it) },
+                    enabled = enabled,
+                    modifier = Modifier.testTag("recording_enabled_${recording.id}"),
+                )
+            }
+            DroidTextButton(
+                onClick = { viewModel.beginReplay(recording.id) },
+                enabled = enabled,
+                modifier = Modifier.testTag("recording_show_${recording.id}"),
+            ) { Text("Show steps") }
+            DroidPrimaryButton(
+                onClick = { viewModel.startReplay(recording.id) },
+                enabled = enabled && recording.enabled,
+                modifier = Modifier.testTag("recording_replay_${recording.id}"),
+            ) { Text("Replay") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DroidTextButton(onClick = { viewModel.beginRename(recording.id) }, enabled = enabled) { Text("Rename") }
+                DroidTextButton(onClick = { viewModel.exportRecording(recording.id) }, enabled = enabled) { Text("Export") }
+                DroidTextButton(onClick = { viewModel.requestDelete(recording.id) }, enabled = enabled) { Text("Delete") }
+            }
+        }
+    }
+}
+
+private fun bringAppForward(context: Context) {
+    val intent = Intent(context, MainActivity::class.java).addFlags(
+        Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
+    )
+    context.startActivity(intent)
+}
+
+@Composable
+private fun Thumb(path: String?, label: String) {
+    if (path.isNullOrBlank()) return
+    val bitmap = remember(path) {
+        runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+    }
+    if (bitmap == null) {
+        Text("$label screenshot saved on this phone.", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    Image(
+        bitmap = bitmap,
+        contentDescription = "$label screenshot",
+        modifier = Modifier.fillMaxWidth().height(120.dp).testTag("supervised_thumb_$label"),
+        contentScale = ContentScale.Fit,
+    )
+}

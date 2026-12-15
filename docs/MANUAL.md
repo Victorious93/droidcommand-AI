@@ -47,9 +47,9 @@ The bar at the bottom has five tabs.
 |---|---|
 | **Fleet** | Your other Victorious apps: which are installed, paired, and reachable. |
 | **AI Chat** | Where you ask questions and run helper bots. |
-| **Models** | Pick a `.gguf` from storage or download one from the free catalog, to run on this phone. (A model on your PC is set under Settings → PC-hosted models.) |
+| **Models** | Pick a `.gguf` from storage or download one from the free catalog, to run on this phone. With **Model shelf** on you can also search Hugging Face. (A model on your PC is set under Settings → PC-hosted models.) |
 | **Settings** | Cloud keys, voice, look, and Remote Control switches. |
-| **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, custom assistants, the Activity log, extra tools, MCP servers, and the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards, custom assistants). |
+| **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, custom assistants, the Activity log, extra tools, MCP servers, and the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards, scheduled check-ins, supervised phone control, quick offline commands, Faster engine, Model shelf, custom assistants). |
 
 ![Fleet tab](images/manual/fleet.png)
 *Fleet: status, Refresh, "Connect a computer or another phone", and My PC. Empty until you pair something.*
@@ -92,12 +92,25 @@ Pair confirmation opens; installing never makes an app trusted. **Auto-update** 
 - **Memory.** "Remember this chat" saves facts into Advanced → Memory. Brain notes are plain Markdown files you can
   also open in other apps.
 - **Skills and templates.** Chat library "skills" are saved prompt text. **Skill files** (Advanced → Skill files) are `SKILL.md` instruction folders — a different thing. With **Skill file import** on (Advanced → Built-in features, off by default), you can pick a `SKILL.md` or a zip of one from this phone, preview it, and tap **Add skill**. Nothing from an imported file is executed, and listed tools still need your approval.
+- **Supervised phone control.** Off until you turn it on under Advanced → Built-in features. Then Advanced → Supervised phone control. The AI looks at this screen and proposes one tap at a time; you approve each step. Login, passwords, payment and similar screens are handed back to you. Needs Shizuku. Not tested on a real phone.
+- **Record and replay.** A second switch under Advanced → Built-in features (also off by default). After a supervised run you can save the steps and play them back later with no AI. You still see the list and approve each step. Imported recordings start off. Not tested on a real phone. See `docs/RECORD_AND_REPLAY.md`.
+- **Quick offline commands.** Off until you switch it on under Advanced → Built-in features. A bar above the chat box turns short phrases (flashlight, battery, volume, camera, clock, calculator, an alarm, Do Not Disturb) into a phone action after you tap **Do it**. It does not send messages, make calls, or use the internet. See `docs/QUICK_OFFLINE_COMMANDS.md`.
 - **Running a helper bot.** Tap **Run** on a bot in the Bot maker; Chat switches to that bot until you stop it.
 
 ## 4. Models and keys
 
 - **On this phone.** A `.gguf` file lets Chat work without a cloud key. Pick a file you already have or download one
   from the catalog (checked against a published SHA-256 before it loads). Some models are large; use Wi-Fi.
+- **Faster engine (off by default).** Advanced → Built-in features → Faster engine (LiteRT-LM). Then pick a `.litertlm`
+  file already on this phone. GGUF stays the default. Restoring a settings backup turns this **off**. Not tested on a
+  real phone.
+- **Model shelf (off by default).** Advanced → Built-in features → Model shelf. Then on Models → Search you can look
+  up GGUF files on Hugging Face. Each file shows size and a **Will it run on my phone?** badge (Good / Tight / Too big).
+  That badge is an estimate from file size, this phone's RAM and free storage, whether the chip is arm64, and the
+  Android version. A download asks you first and names the size. It uses the same resumable downloader as the catalog.
+  After a download you can run a speed test on this phone (load time and tokens per second). Nothing is uploaded.
+  Restoring a settings backup turns the shelf **off** and never restores a Hugging Face token. An optional token in
+  Settings is stored encrypted and is only sent to huggingface.co.
 - **On your PC.** Settings → PC-hosted models lets Chat talk to Ollama or an OpenAI-compatible server on your PC over your LAN or VPN. This is
   different from importing a `.gguf` onto the phone. See `docs/PC_HOSTED_MODELS.md`.
 - **Cloud keys.** Settings holds API keys for Anthropic, OpenAI, Google (Gemini) and Groq. Keys are stored encrypted

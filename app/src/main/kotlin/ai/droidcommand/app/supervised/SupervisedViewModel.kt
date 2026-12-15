@@ -1,0 +1,674 @@
+package ai.droidcommand.app.supervised
+
+import ai.droidcommand.screen.supervised.AfterObservation
+import ai.droidcommand.screen.supervised.AfterPlan
+import ai.droidcommand.screen.supervised.ApproveDecision
+import ai.droidcommand.screen.supervised.CaptureResult
+import ai.droidcommand.screen.supervised.ImportResult
+import ai.droidcommand.screen.supervised.PendingStep
+import ai.droidcommand.screen.supervised.PerformResult
+import ai.droidcommand.screen.supervised.PhoneRecording
+import ai.droidcommand.screen.supervised.RecordedStep
+import ai.droidcommand.screen.supervised.RecordingCapture
+import ai.droidcommand.screen.supervised.RecordingCodec
+import ai.droidcommand.screen.supervised.ReplayDecision
+import ai.droidcommand.screen.supervised.ReplayRun
+import ai.droidcommand.screen.supervised.ScreenObservation
+import ai.droidcommand.screen.supervised.SupervisedDecision
+import ai.droidcommand.screen.supervised.SupervisedReceipt
+import ai.droidcommand.screen.supervised.SupervisedRun
+import ai.droidcommand.security.AuditEvent
+import ai.droidcommand.security.AuditEventType
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class SupervisedUi(
+    val enabled: Boolean = false,
+    val recordAndReplay: Boolean = false,
+    val available: Boolean = false,
+    val unavailable: String = "",
+    val goal: String = "",
+    val status: String = "",
+    val error: String? = null,
+    val pending: PendingStep? = null,
+    val beforePath: String? = null,
+    val afterPath: String? = null,
+    val history: List<SupervisedReceipt> = emptyList(),
+    val busy: Boolean = false,
+    val running: Boolean = false,
+    val saveName: String = "",
+    val capturedCount: Int = 0,
+    val canSave: Boolean = false,
+    val recordings: List<PhoneRecording> = emptyList(),
+    val replaySteps: List<RecordedStep> = emptyList(),
+    val previewingReplay: Boolean = false,
+    val importJson: String = "",
+    val exportJson: String? = null,
+    val confirmDeleteId: String? = null,
+    val renameId: String? = null,
+    val renameText: String = "",
+)
+
+@HiltViewModel
+class SupervisedViewModel @Inject constructor(
+    private val runtime: SupervisedRuntime,
+) : ViewModel() {
+    private val mutable = MutableStateFlow(SupervisedUi())
+    val state: StateFlow<SupervisedUi> = mutable.asStateFlow()
+    private var session: SupervisedRun? = null
+    private var replay: ReplayRun? = null
+    private val captured = mutableListOf<RecordedStep>()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        val enabled = runtime.enabled()
+        val available = runtime.access.isAvailable()
+        mutable.update {
+            it.copy(
+                enabled = enabled,
+                recordAndReplay = runtime.recordAndReplayEnabled(),
+                available = available,
+                unavailable = if (available) "" else runtime.access.unavailableMessage(),
+                history = runtime.stepLog.all().asReversed(),
+                recordings = runtime.recordings.all(),
+                capturedCount = captured.size,
+            )
+        }
+    }
+
+    fun setGoal(text: String) {
+        mutable.update { it.copy(goal = text.take(500), error = null) }
+    }
+
+    fun setSaveName(text: String) {
+        mutable.update { it.copy(saveName = text.take(RecordingCodec.MAX_NAME_CHARS)) }
+    }
+
+    fun setImportJson(text: String) {
+        mutable.update { it.copy(importJson = text.take(RecordingCodec.MAX_BYTES)) }
+    }
+
+    fun start(hideApp: () -> Unit, showApp: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            refresh()
+            val ui = mutable.value
+            if (!ui.enabled) {
+                mutable.update { it.copy(error = "Turn this on under Advanced → Built-in features first.") }
+                return@launch
+            }
+            if (!runtime.access.isAvailable()) {
+                mutable.update { it.copy(error = runtime.access.unavailableMessage(), available = false) }
+                return@launch
+            }
+            replay?.stop("Owner started a new run")
+            replay = null
+            captured.clear()
+            val run = SupervisedRun(enabled = { runtime.enabled() })
+            when (val started = run.start(ui.goal)) {
+                is SupervisedDecision.Denied -> mutable.update { it.copy(error = started.reason, running = false) }
+                SupervisedDecision.ReadScreen -> {
+                    session = run
+                    mutable.update {
+                        it.copy(
+                            running = true,
+                            error = null,
+                            pending = null,
+                            status = "Reading the screen…",
+                            busy = true,
+                            canSave = false,
+                            capturedCount = 0,
+                            previewingReplay = false,
+                            replaySteps = emptyList(),
+                        )
+                    }
+                    hideApp()
+                    try {
+                        delay(700)
+                        readAndPropose(run)
+                    } finally {
+                        showApp()
+                    }
+                }
+                is SupervisedDecision.Stopped -> mutable.update { it.copy(error = started.reason, running = false, busy = false) }
+                is SupervisedDecision.LimitReached -> mutable.update { it.copy(status = started.reason, running = false, busy = false) }
+            }
+        }
+    }
+
+    fun approve(hideApp: () -> Unit, showApp: () -> Unit) {
+        if (replay != null) {
+            approveReplay(hideApp, showApp)
+            return
+        }
+        val pending = mutable.value.pending ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val run = session ?: return@launch
+            when (val decision = run.approve(pending.id)) {
+                is ApproveDecision.Denied -> {
+                    log(pending, "denied", decision.reason, pending.observation.screenshotPath, null)
+                    mutable.update { it.copy(error = decision.reason, pending = null, running = run.pending != null, busy = false) }
+                }
+                is ApproveDecision.Run -> {
+                    mutable.update { it.copy(busy = true, status = "Running the approved step…", error = null) }
+                    if (!audit(AuditEventType.APPROVAL_APPROVED, pending.action.summary())) {
+                        run.stop("The activity log is full.")
+                        mutable.update { it.copy(error = "The activity log is full. Nothing was tapped.", busy = false, running = false, pending = null) }
+                        return@launch
+                    }
+                    hideApp()
+                    try {
+                        delay(700)
+                        val performed = runtime.access.perform(decision.pending.action)
+                        delay(400)
+                        when (performed) {
+                            is PerformResult.Failed -> {
+                                log(pending, "approved", performed.reason, pending.observation.screenshotPath, null)
+                                run.executed(false, performed.reason)
+                                mutable.update { it.copy(error = performed.reason, busy = false, running = false, pending = null) }
+                            }
+                            is PerformResult.Ok -> {
+                                log(pending, "approved", performed.detail, pending.observation.screenshotPath, performed.afterPath)
+                                RecordingCapture.fromApproved(
+                                    decision.pending,
+                                    pending.observation.screenshotPath.orEmpty(),
+                                    performed.afterPath.orEmpty(),
+                                )?.let { captured += it }
+                                when (val next = run.executed(true, performed.detail)) {
+                                    SupervisedDecision.ReadScreen -> {
+                                        mutable.update {
+                                            it.copy(
+                                                afterPath = performed.afterPath,
+                                                pending = null,
+                                                status = "Reading the screen…",
+                                                capturedCount = captured.size,
+                                            )
+                                        }
+                                        readAndPropose(run)
+                                    }
+                                    is SupervisedDecision.LimitReached ->
+                                        finishControl(next.reason, performed.afterPath)
+                                    is SupervisedDecision.Stopped ->
+                                        finishControl(next.reason, performed.afterPath)
+                                    is SupervisedDecision.Denied ->
+                                        mutable.update { it.copy(error = next.reason, busy = false, pending = null, capturedCount = captured.size) }
+                                }
+                            }
+                        }
+                    } finally {
+                        showApp()
+                    }
+                }
+            }
+            refresh()
+        }
+    }
+
+    fun stop() {
+        session?.stop("Owner stopped")
+        session = null
+        replay?.stop("Owner stopped")
+        replay = null
+        mutable.update {
+            it.copy(
+                running = false,
+                busy = false,
+                pending = null,
+                status = "Stopped.",
+                previewingReplay = false,
+                canSave = runtime.recordAndReplayEnabled() && captured.isNotEmpty(),
+                capturedCount = captured.size,
+                saveName = it.saveName.ifBlank { it.goal.take(RecordingCodec.MAX_NAME_CHARS) },
+            )
+        }
+        runtime.auditLog.record(AuditEvent(AuditEventType.APPROVAL_DENIED, SUBJECT, "Owner stopped"))
+    }
+
+    fun saveRecording() {
+        if (!runtime.recordAndReplayEnabled()) {
+            mutable.update { it.copy(error = "Turn on Record and replay under Advanced → Built-in features.") }
+            return
+        }
+        if (captured.isEmpty()) {
+            mutable.update { it.copy(error = "There are no steps to save. Finish a supervised run first.") }
+            return
+        }
+        val name = mutable.value.saveName.trim().ifBlank { mutable.value.goal.trim() }.ifBlank { "Recording" }
+        val recording = PhoneRecording(
+            id = "rec-${System.currentTimeMillis()}",
+            name = name.take(RecordingCodec.MAX_NAME_CHARS),
+            goal = mutable.value.goal,
+            createdAtMs = System.currentTimeMillis(),
+            sourceRunId = session?.runId.orEmpty(),
+            enabled = true,
+            imported = false,
+            steps = captured.toList().mapIndexed { i, step -> step.copy(index = i + 1) },
+        )
+        runtime.recordings.save(recording)
+        runtime.auditLog.record(AuditEvent(AuditEventType.ACCESS_GRANTED, REPLAY_SUBJECT, "Saved recording ${recording.id} (${recording.steps.size} steps)"))
+        captured.clear()
+        mutable.update {
+            it.copy(
+                canSave = false,
+                capturedCount = 0,
+                status = "Saved “${recording.name}” on this phone.",
+                recordings = runtime.recordings.all(),
+            )
+        }
+    }
+
+    fun beginReplay(id: String) {
+        val recording = runtime.recordings.get(id) ?: return
+        mutable.update {
+            it.selectedHint(recording).copy(
+                previewingReplay = false,
+                error = if (!recording.enabled) {
+                    "This recording is off. Look at the steps below, then turn it on before replaying."
+                } else {
+                    null
+                },
+            )
+        }
+    }
+
+    private fun SupervisedUi.selectedHint(recording: PhoneRecording): SupervisedUi = copy(
+        status = "Recording “${recording.name}”: ${recording.steps.size} steps.",
+        replaySteps = recording.steps,
+    )
+
+    fun startReplay(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            refresh()
+            if (!runtime.recordAndReplayEnabled()) {
+                mutable.update { it.copy(error = "Turn on Supervised phone control and Record and replay first.") }
+                return@launch
+            }
+            if (!runtime.access.isAvailable()) {
+                mutable.update { it.copy(error = runtime.access.unavailableMessage(), available = false) }
+                return@launch
+            }
+            val recording = runtime.recordings.get(id) ?: run {
+                mutable.update { it.copy(error = "That recording is gone.") }
+                return@launch
+            }
+            session?.stop("Owner started a replay")
+            session = null
+            val run = ReplayRun(enabled = { runtime.recordAndReplayEnabled() })
+            when (val started = run.start(recording)) {
+                is ReplayDecision.Denied -> mutable.update { it.copy(error = started.reason) }
+                is ReplayDecision.ShowSteps -> {
+                    replay = run
+                    mutable.update {
+                        it.copy(
+                            replaySteps = started.steps,
+                            previewingReplay = true,
+                            running = true,
+                            pending = null,
+                            error = null,
+                            status = "Check every step, then tap Replay. You will still approve each one.",
+                            busy = false,
+                        )
+                    }
+                }
+                ReplayDecision.ReadScreen, is ReplayDecision.Finished, is ReplayDecision.Stopped ->
+                    mutable.update { it.copy(error = "Unexpected replay start.") }
+            }
+        }
+    }
+
+    fun confirmReplay(hideApp: () -> Unit, showApp: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val run = replay ?: return@launch
+            when (val next = run.confirmPreview()) {
+                ReplayDecision.ReadScreen -> {
+                    mutable.update { it.copy(previewingReplay = false, busy = true, status = "Reading the screen…", error = null) }
+                    hideApp()
+                    try {
+                        delay(700)
+                        replayRead(run)
+                    } finally {
+                        showApp()
+                    }
+                }
+                is ReplayDecision.Denied -> mutable.update { it.copy(error = next.reason, busy = false) }
+                is ReplayDecision.Stopped -> mutable.update { it.copy(status = next.reason, running = false, busy = false, previewingReplay = false) }
+                is ReplayDecision.ShowSteps, is ReplayDecision.Finished -> Unit
+            }
+        }
+    }
+
+    fun setRecordingEnabled(id: String, enabled: Boolean) {
+        runtime.recordings.setEnabled(id, enabled)
+        refresh()
+    }
+
+    fun requestDelete(id: String) {
+        mutable.update { it.copy(confirmDeleteId = id) }
+    }
+
+    fun dismissDelete() {
+        mutable.update { it.copy(confirmDeleteId = null) }
+    }
+
+    fun confirmDelete() {
+        val id = mutable.value.confirmDeleteId ?: return
+        runtime.recordings.delete(id)
+        runtime.auditLog.record(AuditEvent(AuditEventType.ACCESS_DENIED, REPLAY_SUBJECT, "Deleted recording $id"))
+        mutable.update {
+            it.copy(
+                confirmDeleteId = null,
+                recordings = runtime.recordings.all(),
+                replaySteps = emptyList(),
+                previewingReplay = false,
+                status = "Recording deleted.",
+            )
+        }
+    }
+
+    fun beginRename(id: String) {
+        val current = runtime.recordings.get(id) ?: return
+        mutable.update { it.copy(renameId = id, renameText = current.name) }
+    }
+
+    fun setRenameText(text: String) {
+        mutable.update { it.copy(renameText = text.take(RecordingCodec.MAX_NAME_CHARS)) }
+    }
+
+    fun confirmRename() {
+        val id = mutable.value.renameId ?: return
+        runtime.recordings.rename(id, mutable.value.renameText)
+        mutable.update { it.copy(renameId = null, renameText = "", recordings = runtime.recordings.all()) }
+    }
+
+    fun dismissRename() {
+        mutable.update { it.copy(renameId = null, renameText = "") }
+    }
+
+    fun exportRecording(id: String) {
+        mutable.update { it.copy(exportJson = runtime.recordings.exportJson(id)) }
+    }
+
+    fun dismissExport() {
+        mutable.update { it.copy(exportJson = null) }
+    }
+
+    fun importRecording() {
+        if (!runtime.recordAndReplayEnabled()) {
+            mutable.update { it.copy(error = "Turn on Record and replay first.") }
+            return
+        }
+        val json = mutable.value.importJson
+        when (val result = runtime.recordings.importJson(json, "rec-${System.currentTimeMillis()}")) {
+            is ImportResult.Rejected -> mutable.update { it.copy(error = result.reason) }
+            is ImportResult.Ok -> {
+                runtime.auditLog.record(
+                    AuditEvent(AuditEventType.ACCESS_GRANTED, REPLAY_SUBJECT, "Imported recording ${result.recording.id} (off until you turn it on)"),
+                )
+                mutable.update {
+                    it.copy(
+                        importJson = "",
+                        recordings = runtime.recordings.all(),
+                        replaySteps = result.recording.steps,
+                        error = null,
+                        status = "Imported “${result.recording.name}” (off). Check the steps, then turn it on before first use.",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun approveReplay(hideApp: () -> Unit, showApp: () -> Unit) {
+        val pending = mutable.value.pending ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val run = replay ?: return@launch
+            when (val decision = run.approve(pending.id)) {
+                is ApproveDecision.Denied -> {
+                    logReplay(pending, "denied", decision.reason, pending.observation.screenshotPath, null)
+                    mutable.update { it.copy(error = decision.reason, pending = null, running = false, busy = false) }
+                }
+                is ApproveDecision.Run -> {
+                    mutable.update { it.copy(busy = true, status = "Running the approved step…", error = null) }
+                    if (!audit(AuditEventType.APPROVAL_APPROVED, "replay ${pending.action.summary()}")) {
+                        run.stop("The activity log is full.")
+                        mutable.update { it.copy(error = "The activity log is full. Nothing was tapped.", busy = false, running = false, pending = null) }
+                        return@launch
+                    }
+                    hideApp()
+                    try {
+                        delay(700)
+                        val performed = runtime.access.perform(decision.pending.action)
+                        delay(400)
+                        when (performed) {
+                            is PerformResult.Failed -> {
+                                logReplay(pending, "approved", performed.reason, pending.observation.screenshotPath, null)
+                                run.executed(false, performed.reason)
+                                mutable.update { it.copy(error = performed.reason, busy = false, running = false, pending = null) }
+                            }
+                            is PerformResult.Ok -> {
+                                logReplay(pending, "approved", performed.detail, pending.observation.screenshotPath, performed.afterPath)
+                                when (val next = run.executed(true, performed.detail)) {
+                                    ReplayDecision.ReadScreen -> {
+                                        mutable.update { it.copy(afterPath = performed.afterPath, pending = null, status = "Reading the screen…") }
+                                        replayRead(run)
+                                    }
+                                    is ReplayDecision.Finished ->
+                                        mutable.update { it.copy(status = next.reason, running = false, busy = false, pending = null, afterPath = performed.afterPath) }
+                                    is ReplayDecision.Stopped ->
+                                        mutable.update { it.copy(status = next.reason, running = false, busy = false, pending = null) }
+                                    is ReplayDecision.Denied ->
+                                        mutable.update { it.copy(error = next.reason, busy = false, pending = null) }
+                                    is ReplayDecision.ShowSteps -> Unit
+                                }
+                            }
+                        }
+                    } finally {
+                        showApp()
+                    }
+                }
+            }
+            refresh()
+        }
+    }
+
+    private fun finishControl(reason: String, afterPath: String?) {
+        mutable.update {
+            it.copy(
+                status = reason,
+                running = false,
+                busy = false,
+                pending = null,
+                afterPath = afterPath,
+                capturedCount = captured.size,
+                canSave = runtime.recordAndReplayEnabled() && captured.isNotEmpty(),
+                saveName = it.saveName.ifBlank { it.goal.take(RecordingCodec.MAX_NAME_CHARS) },
+            )
+        }
+    }
+
+    private fun readAndPropose(run: SupervisedRun) {
+        when (val capturedScreen = runtime.access.capture()) {
+            is CaptureResult.Failed -> {
+                run.stop(capturedScreen.reason)
+                mutable.update { it.copy(error = capturedScreen.reason, busy = false, running = false, pending = null) }
+            }
+            is CaptureResult.Ok -> {
+                when (val after = run.ingestObservation(capturedScreen.observation)) {
+                    is AfterObservation.HandBack -> {
+                        logHandBack(after.reason, capturedScreen.observation.screenshotPath)
+                        finishControl(after.reason, capturedScreen.observation.screenshotPath)
+                    }
+                    is AfterObservation.LimitReached -> finishControl(after.reason, null)
+                    is AfterObservation.Stopped -> finishControl(after.reason, null)
+                    is AfterObservation.Denied ->
+                        mutable.update { it.copy(error = after.reason, busy = false) }
+                    is AfterObservation.AskModel -> askModel(run, after.prompt, capturedScreen.observation)
+                    is AfterObservation.AwaitingApproval ->
+                        mutable.update { it.copy(error = "Unexpected replay card during a supervised run.", busy = false) }
+                }
+            }
+        }
+    }
+
+    private fun replayRead(run: ReplayRun) {
+        when (val capturedScreen = runtime.access.capture()) {
+            is CaptureResult.Failed -> {
+                run.stop(capturedScreen.reason)
+                mutable.update { it.copy(error = capturedScreen.reason, busy = false, running = false, pending = null) }
+            }
+            is CaptureResult.Ok -> {
+                when (val after = run.ingestObservation(capturedScreen.observation)) {
+                    is AfterObservation.AwaitingApproval -> {
+                        logReplay(after.pending, "proposed", "waiting for owner", capturedScreen.observation.screenshotPath, null)
+                        mutable.update {
+                            it.copy(
+                                pending = after.pending,
+                                busy = false,
+                                status = "Step ${after.pending.index}: ${after.pending.action.summary()}",
+                                beforePath = capturedScreen.observation.screenshotPath,
+                            )
+                        }
+                    }
+                    is AfterObservation.HandBack -> {
+                        logReplayHandBack(after.reason, capturedScreen.observation.screenshotPath)
+                        mutable.update {
+                            it.copy(
+                                status = after.reason,
+                                running = false,
+                                busy = false,
+                                pending = null,
+                                beforePath = capturedScreen.observation.screenshotPath,
+                            )
+                        }
+                    }
+                    is AfterObservation.Stopped ->
+                        mutable.update { it.copy(status = after.reason, running = false, busy = false, pending = null) }
+                    is AfterObservation.LimitReached ->
+                        mutable.update { it.copy(status = after.reason, running = false, busy = false, pending = null) }
+                    is AfterObservation.Denied ->
+                        mutable.update { it.copy(error = after.reason, busy = false) }
+                    is AfterObservation.AskModel ->
+                        mutable.update { it.copy(error = "Replay does not call a model.", busy = false, running = false) }
+                }
+            }
+        }
+    }
+
+    private fun askModel(run: SupervisedRun, prompt: String, observation: ScreenObservation) {
+        mutable.update { it.copy(status = "Asking the model for one step…", beforePath = observation.screenshotPath) }
+        when (val reply = runtime.ask.complete(prompt)) {
+            is SupervisedAskResult.Failed -> {
+                run.stop(reply.message)
+                mutable.update { it.copy(error = reply.message, busy = false, running = false) }
+            }
+            is SupervisedAskResult.Text -> when (val planned = run.ingestModel(reply.reply, observation)) {
+                is AfterPlan.AwaitingApproval -> {
+                    log(planned.pending, "proposed", "waiting for owner", observation.screenshotPath, null)
+                    mutable.update {
+                        it.copy(
+                            pending = planned.pending,
+                            busy = false,
+                            status = "Step ${planned.pending.index}: ${planned.pending.action.summary()}",
+                            beforePath = observation.screenshotPath,
+                        )
+                    }
+                }
+                is AfterPlan.Finished -> finishControl(planned.reason, null)
+                is AfterPlan.HandBack -> {
+                    logHandBack(planned.reason, observation.screenshotPath)
+                    finishControl(planned.reason, null)
+                }
+                is AfterPlan.Invalid -> mutable.update { it.copy(error = planned.reason, busy = false, status = "The model reply was not a single step. Tap Stop, then Start again.") }
+                is AfterPlan.LimitReached -> finishControl(planned.reason, null)
+                is AfterPlan.Stopped -> finishControl(planned.reason, null)
+                is AfterPlan.Denied -> mutable.update { it.copy(error = planned.reason, busy = false) }
+            }
+        }
+    }
+
+    private fun log(pending: PendingStep, approval: String, result: String, before: String?, after: String?) {
+        writeReceipt(session?.runId.orEmpty(), pending, approval, result, before, after, SUBJECT)
+    }
+
+    private fun logReplay(pending: PendingStep, approval: String, result: String, before: String?, after: String?) {
+        writeReceipt(replay?.runId.orEmpty(), pending, approval, result, before, after, REPLAY_SUBJECT)
+    }
+
+    private fun writeReceipt(
+        runId: String,
+        pending: PendingStep,
+        approval: String,
+        result: String,
+        before: String?,
+        after: String?,
+        subject: String,
+    ) {
+        val receipt = SupervisedReceipt(
+            runId = runId,
+            stepIndex = pending.index,
+            proposed = pending.action.summary(),
+            approval = approval,
+            result = result,
+            beforeThumb = before.orEmpty(),
+            afterThumb = after.orEmpty(),
+            atMs = System.currentTimeMillis(),
+        )
+        runtime.stepLog.append(receipt)
+        val type = when (approval) {
+            "approved" -> AuditEventType.APPROVAL_APPROVED
+            "denied" -> AuditEventType.APPROVAL_DENIED
+            else -> AuditEventType.ACCESS_GRANTED
+        }
+        runtime.auditLog.record(AuditEvent(type, subject, "${receipt.proposed} | $approval | $result | before=${receipt.beforeThumb} | after=${receipt.afterThumb}"))
+    }
+
+    private fun logHandBack(reason: String, before: String?) {
+        runtime.stepLog.append(
+            SupervisedReceipt(
+                runId = session?.runId.orEmpty(),
+                stepIndex = (session?.stepsTaken ?: 0) + 1,
+                proposed = "hand_back",
+                approval = "handed_back",
+                result = reason,
+                beforeThumb = before.orEmpty(),
+                afterThumb = "",
+                atMs = System.currentTimeMillis(),
+            ),
+        )
+        runtime.auditLog.record(AuditEvent(AuditEventType.ACCESS_DENIED, SUBJECT, reason))
+    }
+
+    private fun logReplayHandBack(reason: String, before: String?) {
+        runtime.stepLog.append(
+            SupervisedReceipt(
+                runId = replay?.runId.orEmpty(),
+                stepIndex = (replay?.stepsTaken ?: 0) + 1,
+                proposed = "hand_back",
+                approval = "handed_back",
+                result = reason,
+                beforeThumb = before.orEmpty(),
+                afterThumb = "",
+                atMs = System.currentTimeMillis(),
+            ),
+        )
+        runtime.auditLog.record(AuditEvent(AuditEventType.ACCESS_DENIED, REPLAY_SUBJECT, reason))
+    }
+
+    private fun audit(type: AuditEventType, detail: String): Boolean =
+        runtime.auditLog.record(AuditEvent(type, SUBJECT, detail))
+
+    private companion object {
+        const val SUBJECT = "supervised-phone-control"
+        const val REPLAY_SUBJECT = "record-and-replay"
+    }
+}

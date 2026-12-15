@@ -3,6 +3,7 @@ package ai.droidcommand.app.customassistants
 import ai.droidcommand.agent.SecurityLevel
 import ai.droidcommand.agent.ToolRegistry
 import ai.droidcommand.app.bots.BotToolOption
+import ai.droidcommand.app.litert.LiteRtModelRuntime
 import ai.droidcommand.app.localmodels.LocalModelRuntime
 import ai.droidcommand.app.skills.SkillFilesLocations
 import ai.droidcommand.assistants.AssistantAccent
@@ -60,6 +61,7 @@ class AssistantsViewModel @Inject constructor(
     private val capabilities: AssistantCapabilitySettingsStore,
     private val registry: ToolRegistry,
     private val onDeviceModels: LocalModelRuntime,
+    private val liteRtRuntime: LiteRtModelRuntime,
     private val pcHostStore: PcHostSettingsStore,
 ) : ViewModel() {
     private val mutable = MutableStateFlow(snapshot())
@@ -228,6 +230,12 @@ class AssistantsViewModel @Inject constructor(
         onDeviceModels.list().forEach { model ->
             options += AssistantModelOption(
                 "On this phone · ${model.label}",
+                AssistantModelChoice(AssistantModelSource.LOCAL, modelId = model.id),
+            )
+        }
+        liteRtRuntime.list().forEach { model ->
+            options += AssistantModelOption(
+                "Faster engine · ${model.label}",
                 AssistantModelChoice(AssistantModelSource.LOCAL, modelId = model.id),
             )
         }
