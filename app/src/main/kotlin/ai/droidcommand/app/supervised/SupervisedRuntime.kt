@@ -1,8 +1,10 @@
 package ai.droidcommand.app.supervised
 
 import ai.droidcommand.config.AssistantCapabilitySettingsStore
+import ai.droidcommand.screen.supervised.FileRecordingStore
 import ai.droidcommand.screen.supervised.FileSupervisedStepLog
 import ai.droidcommand.screen.supervised.PhoneScreenAccess
+import ai.droidcommand.screen.supervised.RecordingStore
 import ai.droidcommand.screen.supervised.SupervisedStepLog
 import ai.droidcommand.security.JsonFileAuditLog
 import ai.droidcommand.shizuku.PrivilegedShell
@@ -25,5 +27,13 @@ class SupervisedRuntime @Inject constructor(
         context.filesDir.toPath().resolve("supervised").resolve("steps.tsv"),
     )
 
+    val recordings: RecordingStore = FileRecordingStore(
+        context.filesDir.toPath().resolve("supervised").resolve("recordings"),
+    )
+
     fun enabled(): Boolean = capabilities.load().supervisedPhoneControlEnabled
+
+    fun recordAndReplayEnabled(): Boolean =
+        capabilities.load().supervisedPhoneControlEnabled &&
+            capabilities.load().recordAndReplayEnabled
 }

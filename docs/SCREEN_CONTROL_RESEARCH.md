@@ -18,6 +18,12 @@ Hands control back (stops and asks you to do it) on login/password fields, OTP/2
 
 If Shizuku is not running, the screen says so in plain words and does not crash.
 
+## Record and replay (2026-12-14)
+
+After a supervised run you can save the approved steps as a recording (target element + before/after screenshot paths) and play it back later **with no AI**. Turn on **Advanced → Built-in features → Record and replay** as well as supervised phone control (both off by default; a settings restore forces both off). Before replay you see the whole list; you still tap **Approve this step** for each step; a big **Stop** button ends it. Each tap re-reads the screen and only proceeds if the labelled element is found. Mismatch, login, passwords, OTP, captcha, payment, permissions, or system settings stop the replay. Recordings stay on this phone, can be renamed, exported as plain JSON (no scripts or tokens), and deleted (delete confirms). Imported recordings start off and show their steps first. Typed passwords, OTPs and card numbers are never stored. Every replay step is logged locally. File shape: `docs/RECORD_AND_REPLAY.md`. Idea only from droidrun/Mobilerun (MIT); no source copied.
+
+**Not run on a real phone.** JVM tests cover the recording format, element matcher, secret-field redaction, per-step approval, import-starts-off, and toggle/restore.
+
 Ideas only from Open-AutoGLM (sensitive-action confirmation, human takeover), droidrun (labelled on-screen elements, before/after log) and Zafiro. No code copied from them.
 
 **Not run on a real phone.** JVM tests cover the planner, hand-back detector, blocked buttons, step limit, and toggle/restore.

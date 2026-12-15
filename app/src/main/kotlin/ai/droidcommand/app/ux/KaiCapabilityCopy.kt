@@ -6,8 +6,8 @@ import ai.droidcommand.config.AssistantCapabilitySettings
 /**
  * Owner-facing labels for the Kai-integration gates.
  * The gates themselves stay default OFF. Brain, Bot Maker, Skill files, Skill file import,
- * Answer cards, Scheduled check-ins, Supervised phone control, Quick offline commands,
- * Faster engine, and the Model shelf can be turned on.
+ * Answer cards, Scheduled check-ins, Supervised phone control, Record and replay,
+ * Quick offline commands, Faster engine, and the Model shelf can be turned on.
  */
 data class KaiCapabilityRow(
     val capability: AssistantCapability,
@@ -35,6 +35,8 @@ object KaiCapabilityCopy {
                         "The AI runs a short prompt on a schedule and shows the result as a notification and a note. It cannot send messages, run tools, or change anything. Off until you turn it on."
                     AssistantCapability.SUPERVISED_PHONE_CONTROL ->
                         "The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. Off until you turn it on."
+                    AssistantCapability.RECORD_AND_REPLAY ->
+                        "After a supervised run, save the steps and play them back later with no AI. You still approve each step. Off until you turn it on."
                     AssistantCapability.QUICK_OFFLINE_COMMANDS ->
                         "Short phrases like turn on the flashlight run on this phone, offline, after you tap Do it. Off until you turn it on."
                     AssistantCapability.FASTER_ENGINE ->
@@ -57,6 +59,7 @@ object KaiCapabilityCopy {
         AssistantCapability.GENERATED_UI -> "Answer cards"
         AssistantCapability.SCHEDULED_CHECKINS -> "Scheduled check-ins"
         AssistantCapability.SUPERVISED_PHONE_CONTROL -> "Supervised phone control"
+        AssistantCapability.RECORD_AND_REPLAY -> "Record and replay"
         AssistantCapability.SKILL_SCRIPTS -> "Skill scripts"
         AssistantCapability.SKILL_FILE_IMPORT -> "Skill file import"
         AssistantCapability.KAI_BUILD -> "Kai Build"
