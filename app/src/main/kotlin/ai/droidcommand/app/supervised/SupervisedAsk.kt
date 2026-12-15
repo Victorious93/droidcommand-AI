@@ -1,6 +1,7 @@
 package ai.droidcommand.app.supervised
 
 import ai.droidcommand.agent.InMemoryConversationStore
+import ai.droidcommand.app.litert.LiteRtModelRuntime
 import ai.droidcommand.app.localmodels.LocalModelRuntime
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.llm.factory.ChatResult
@@ -22,6 +23,10 @@ sealed class SupervisedAskResult {
 /**
  * One prompt, one reply, no tools. Same routing as scheduled check-ins.
  * A model tool-call is a failure, not something this feature runs.
+ *
+ * Chat's selected on-device file is used as-is: a `.gguf` through llama.cpp, a `.litertlm` through
+ * LiteRT-LM when Faster engine is on. The Faster engine switch off with a `.litertlm` selected is a
+ * clear failure, never a silent GGUF or cloud fallback.
  */
 @Singleton
 class SupervisedAsk @Inject constructor(
@@ -30,6 +35,7 @@ class SupervisedAsk @Inject constructor(
     private val vault: EncryptedSecretsVault,
     private val transport: HttpTransport,
     private val localModels: LocalModelRuntime,
+    private val liteRtModels: LiteRtModelRuntime,
 ) {
     fun complete(prompt: String): SupervisedAskResult {
         val result = if (inference.policy().routed) {
@@ -53,9 +59,10 @@ class SupervisedAsk @Inject constructor(
                 InMemoryConversationStore(),
                 transport = transport,
                 local = localModels.resources,
+                liteRt = liteRtModels.resources,
             )
             return try {
-                session.sendLocal(localId, prompt)
+                session.sendOnDevice(localId, prompt)
             } finally {
                 session.close()
             }
