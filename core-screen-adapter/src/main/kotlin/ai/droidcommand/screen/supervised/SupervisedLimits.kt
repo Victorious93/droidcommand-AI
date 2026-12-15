@@ -8,7 +8,8 @@ object SupervisedLimits {
     const val MAX_TYPE_CHARS = 200
     const val MAX_DUMP_CHARS = 64 * 1024
     const val UNAVAILABLE_MESSAGE =
-        "Supervised phone control needs Shizuku running (Advanced → Built-in Shizuku) " +
-            "or an ADB shell on this phone. Start Shizuku, grant it, then try again. " +
+        "Supervised phone control needs one way to read and tap this phone's screen. " +
+            "Either turn on DroidCommand screen control in Android's Settings → Accessibility, " +
+            "or start Shizuku (Advanced → Built-in Shizuku) and grant it. Then try again. " +
             "Nothing was tapped."
 }

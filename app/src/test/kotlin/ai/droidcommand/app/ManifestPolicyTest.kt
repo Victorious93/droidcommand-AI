@@ -198,6 +198,36 @@ class ManifestPolicyTest {
     }
 
     @Test
+    fun `screen control accessibility service is private, system-bound, and asks for no more than supervised control needs`() {
+        val service = application.children("service").single { it.androidAttr("name") == ".supervised.DcaAccessibilityService" }
+        assertEquals("false", service.androidAttr("exported"))
+        assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", service.androidAttr("permission"))
+        val actions = service.children("intent-filter").single().children("action").map { it.androidAttr("name") }
+        assertEquals(listOf("android.accessibilityservice.AccessibilityService"), actions)
+        val meta = service.children("meta-data").single()
+        assertEquals("android.accessibilityservice", meta.androidAttr("name"))
+        assertEquals("@xml/screen_control_service", meta.androidAttr("resource"))
+
+        val config = xml("src/main/res/xml/screen_control_service.xml")
+        // Window changes only, and the service ignores them; it acts only when supervised control calls it.
+        assertEquals("typeWindowStateChanged", config.androidAttr("accessibilityEventTypes"))
+        assertEquals("false", config.androidAttr("isAccessibilityTool"))
+        assertEquals("true", config.androidAttr("canRetrieveWindowContent"))
+        assertEquals("true", config.androidAttr("canPerformGestures"))
+        listOf(
+            "canRequestFilterKeyEvents",
+            "canRequestTouchExplorationMode",
+            "canRequestFingerprintGestures",
+            "canControlMagnification",
+            "canRequestEnhancedWebAccessibility",
+        ).forEach { assertEquals(null, config.androidAttr(it), "$it must not be requested") }
+        val flags = config.androidAttr("accessibilityFlags").orEmpty().split('|')
+        assertFalse("flagRequestFilterKeyEvents" in flags)
+        assertFalse("flagRequestTouchExplorationMode" in flags)
+        assertFalse("flagRequestAccessibilityButton" in flags)
+    }
+
+    @Test
     fun `cloud backup and device transfer are off`() {
         assertEquals("false", application.androidAttr("allowBackup"))
         // Android 9 to 11 read fullBackupContent instead of the extraction rules; the minSdk is 28.

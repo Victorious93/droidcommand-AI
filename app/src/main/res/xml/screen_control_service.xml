@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DcaAccessibilityService. Asks only for window-change events, which it ignores; it reads the screen and performs a
+     step only when supervised phone control asks after the owner approves. No key filtering, no fingerprint gestures,
+     no magnification, no touch exploration. ManifestPolicyTest pins these attributes. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
+    android:description="@string/screen_control_service_description"
+    android:isAccessibilityTool="false"
+    android:notificationTimeout="500" />
