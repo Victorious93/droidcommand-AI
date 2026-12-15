@@ -29,6 +29,18 @@ class AssistantToolPolicyTest {
     }
 
     @Test
+    fun `new tools from other features still cannot be widened by an assistant`() {
+        val appAllowed = setOf("notes_save", "screen_tap", "replay_recording", "flashlight")
+        val requested = setOf("screen_tap", "replay_recording", "flashlight", "secret_tool", "root_shell")
+        val narrowed = AssistantToolPolicy.narrow(requested, appAllowed)
+        assertEquals(setOf("screen_tap", "replay_recording", "flashlight"), narrowed)
+        assertFalse("secret_tool" in narrowed)
+        assertFalse("root_shell" in narrowed)
+        assertTrue(narrowed.all { it in appAllowed })
+        assertEquals(emptySet(), AssistantToolPolicy.narrow(emptySet(), appAllowed))
+    }
+
+    @Test
     fun `an empty assistant allow-list offers no tools`() {
         assertEquals(emptySet(), AssistantToolPolicy.narrow(emptySet(), appAllowed))
     }

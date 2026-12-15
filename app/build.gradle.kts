@@ -129,9 +129,11 @@ dependencies {
     implementation(project(":core-generated-ui"))
     implementation(project(":core-assistants"))
     implementation(project(":core-checkins"))
+    implementation(project(":core-quick-commands"))
     implementation(project(":core-conversations"))
     implementation(project(":core-rag-android"))
     implementation(project(":core-llm-local-android"))
+    implementation(project(":core-llm-litert-android"))
     implementation(project(":core-knowledge-android"))
     implementation(project(":core-llm"))
     implementation(project(":core-remote"))
@@ -156,6 +158,7 @@ dependencies {
     implementation(project(":core-root"))
     implementation(project(":core-termux"))
     implementation(project(":core-shizuku"))
+    implementation(project(":core-screen-adapter"))
     implementation(project(":core-system-settings"))
     // Current stable Shizuku/Sui API (same artifacts for both). MIT.
     implementation("dev.rikka.shizuku:api:13.1.5")
@@ -221,6 +224,11 @@ dependencies {
     // Background, resumable model downloads (localmodels/download). 2.10.5 is the newest 2.10.x; it builds against
     // compileSdk 35, within this project's compileSdk 36. 2.11.x was not tried.
     implementation("androidx.work:work-runtime-ktx:2.10.5")
+    // LiteRT-LM's litert-api 2.4.1 pulls Guava 33.5.0-android at runtime. That artifact uses
+    // listenablefuture:9999.0-empty-to-avoid-conflict-with-guava, so WorkManager's
+    // ListenableWorker cannot see ListenableFuture unless Guava is also on this module's
+    // compile classpath. Same version LiteRT already brings; this does not add a second copy.
+    implementation("com.google.guava:guava:33.5.0-android")
     // Theme picker persistence. 1.1.7 is the current stable line and builds against compileSdk 36.
     implementation("androidx.datastore:datastore-preferences:1.1.7")
 

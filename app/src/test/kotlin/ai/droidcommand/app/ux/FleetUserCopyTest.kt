@@ -127,6 +127,7 @@ class FleetUserCopyTest {
             ScreenHelpCatalog.CONNECT_DEVICE,
             ScreenHelpCatalog.CHECK_INS,
             ScreenHelpCatalog.CUSTOM_ASSISTANTS,
+            ScreenHelpCatalog.SUPERVISED_PHONE,
         )
         all.forEach { help ->
             val blob = help.title + " " + help.body

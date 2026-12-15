@@ -1,6 +1,9 @@
 package ai.droidcommand.app.ui.chat
 
 import ai.droidcommand.app.localmodels.OpenGgufDocument
+import ai.droidcommand.app.quickcommands.QuickCommandBar
+import ai.droidcommand.app.quickcommands.QuickCommandInbox
+import ai.droidcommand.app.quickcommands.QuickCommandViewModel
 import ai.droidcommand.app.ui.components.DroidSwitchRow
 import ai.droidcommand.app.ui.components.ScreenTitleWithHelp
 import ai.droidcommand.app.ui.components.SectionLabel
@@ -15,7 +18,6 @@ import ai.droidcommand.generatedui.AnswerCardPresentation
 import ai.droidcommand.llm.factory.CloudProviderCatalog
 import ai.droidcommand.llm.pchost.PcHostModels
 import ai.droidcommand.llm.pchost.PcHostToolNotices
-import ai.droidcommand.llm.pchost.PcModelLocation
 import ai.droidcommand.llm.routing.InferencePolicy
 import ai.droidcommand.voice.SpeakMode
 import android.Manifest
@@ -113,10 +115,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 @Composable
 fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> Unit = {}, onOpenPcHosts: () -> Unit = {}) {
     val state by viewModel.state.collectAsState()
+    val quickCommands: QuickCommandViewModel = hiltViewModel()
     LaunchedEffect(Unit) {
         viewModel.pickUpBot()
         viewModel.refreshGeneratedUi()
         viewModel.refreshAssistants()
+        quickCommands.refresh()
+    }
+    val focusQuick by QuickCommandInbox.state.collectAsState()
+    LaunchedEffect(focusQuick) {
+        if (QuickCommandInbox.consume()) quickCommands.focusFromTile()
     }
     DisposableEffect(Unit) {
         viewModel.startWakeWordIfEnabled()
@@ -184,7 +192,7 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Header(
-            subtitle = if (state.sending) "Thinking…" else subtitleFor(state),
+            subtitle = if (state.sending) "Thinking…" else assistantSubtitle(state),
             active = !state.sending,
             optionsOpen = optionsOpen,
             onToggleOptions = { optionsOpen = !optionsOpen },
@@ -314,6 +322,8 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
             )
         }
 
+        QuickCommandBar(quickCommands)
+
         InputBar(
             visibleToggles = state.toolbar,
             documents = state.documents,
@@ -350,24 +360,9 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
     }
 }
 
-/** Header line: the policy when one is set; otherwise the on-device model while one is active, or the cloud provider and its model. */
-private fun subtitleFor(state: ChatUiState): String {
-    val modelLine = modelLineFor(state)
+private fun assistantSubtitle(state: ChatUiState): String {
+    val modelLine = ChatEngineDisplay.subtitle(state)
     return if (state.assistantsEnabled) "${state.activeAssistantName} · $modelLine" else modelLine
-}
-
-private fun modelLineFor(state: ChatUiState): String {
-    if (state.inferencePolicy.routed) {
-        val unconfirmed = state.inferencePolicy == InferencePolicy.CLOUD_FALLBACK && !state.cloudFallbackConfirmed
-        return "Policy · " + (if (unconfirmed) InferencePolicy.PC_THEN_DEVICE.label else state.inferencePolicy.label)
-    }
-    state.activePcHost?.let { kind ->
-        val saved = state.pcHosts[kind]
-        val cloud = if (saved?.location == PcModelLocation.CLOUD_BACKED) " (cloud-backed)" else ""
-        return "On your PC · ${kind.label} · ${saved?.model?.ifBlank { null } ?: "no model"}$cloud"
-    }
-    if (state.activeLocalModelId == null) return "${state.provider.label} · ${state.model}"
-    return "On device · " + (state.localModels.firstOrNull { it.id == state.activeLocalModelId }?.label ?: "model")
 }
 
 @Composable
@@ -544,14 +539,19 @@ private fun OptionsPanel(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val activeLocal = state.localModels.firstOrNull { it.id == state.activeLocalModelId }
+    val activeLiteRt = state.liteRtModels.firstOrNull { it.id == state.activeLocalModelId }
     Column {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionLabel("Model")
+            ChatEngineDisplay.engineLine(state)?.let { line ->
+                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Box(modifier = Modifier.fillMaxWidth()) {
                 DroidSecondaryButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         when {
                             state.activePcHost != null -> "On your PC: ${state.activePcHost.label}"
+                            activeLiteRt != null -> "Faster engine: ${activeLiteRt.label}"
                             state.activeLocalModelId != null -> "On device: ${activeLocal?.label ?: "model"}"
                             else -> state.provider.label
                         },
@@ -574,6 +574,14 @@ private fun OptionsPanel(
                             menuOpen = false
                         })
                     }
+                    if (state.fasterEngineEnabled) {
+                        state.liteRtModels.forEach { model ->
+                            DropdownMenuItem(text = { Text("Faster engine: ${model.label}") }, onClick = {
+                                viewModel.selectLocalModel(model.id)
+                                menuOpen = false
+                            })
+                        }
+                    }
                     DropdownMenuItem(
                         text = { Text(if (state.localImporting) "Importing…" else "Import a .gguf file…") },
                         enabled = !state.localImporting,
@@ -582,6 +590,16 @@ private fun OptionsPanel(
                             onImportModel()
                         },
                     )
+                    if (state.fasterEngineEnabled) {
+                        DropdownMenuItem(
+                            text = { Text(if (state.localImporting) "Importing…" else "Import a .litertlm file…") },
+                            enabled = !state.localImporting,
+                            onClick = {
+                                menuOpen = false
+                                onImportModel()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("On-device catalog…") },
                         onClick = {

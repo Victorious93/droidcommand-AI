@@ -191,13 +191,22 @@ Order:
 7. **Force `externalControlEnabled=false`** on the controller config
    after import. Never auto-enable `remote.command` / external control,
    even if the payload said `true` and the policy is `overwrite`.
-   Assistant capability flags (including `generatedUiEnabled` and
-   `scheduledCheckInsEnabled`) are **not** in this bundle. If they are
-   added later, import must use
+   Assistant capability flags (including `generatedUiEnabled`,
+   `scheduledCheckInsEnabled`, `skillFileImportEnabled`,
+   `supervisedPhoneControlEnabled`, `recordAndReplayEnabled`,
+   `fasterEngineEnabled`, `quickOfflineCommandsEnabled`, and
+   `modelShelfEnabled`) are **not** in this bundle. If they are added
+   later, import must use
    `FileAssistantCapabilitySettingsStore.decodeForRestore`, which
-   forces `generatedUiEnabled=false` and `scheduledCheckInsEnabled=false`
-   so a restore cannot silently turn answer cards or scheduled check-ins
-   on.
+   forces `generatedUiEnabled=false`, `scheduledCheckInsEnabled=false`,
+   `skillFileImportEnabled=false`, `supervisedPhoneControlEnabled=false`,
+   `recordAndReplayEnabled=false`, `fasterEngineEnabled=false`,
+   `quickOfflineCommandsEnabled=false`, and `modelShelfEnabled=false`
+   so a restore cannot silently turn answer cards, scheduled check-ins,
+   skill file import, supervised phone control, record-and-replay, the
+   faster engine, quick offline commands, or the Model shelf on. A
+   Hugging Face token is never in that file (`token` is already a
+   forbidden backup fragment).
 8. On-device confirm is still required when `requiresConfirm=true`
    (always for `config.import` except dry-run).
 
