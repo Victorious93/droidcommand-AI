@@ -117,6 +117,8 @@ fun SettingsScreen(
             }
         }
 
+        SubscriptionAgentsSection()
+
         SectionLabel("Web search (optional)")
         Text(
             "Used only while the Web search toggle in Chat is on. Each message is then sent to the search provider first.",

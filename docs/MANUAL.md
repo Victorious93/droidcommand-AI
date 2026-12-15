@@ -48,7 +48,7 @@ The bar at the bottom has five tabs.
 | **Fleet** | Your other Victorious apps: which are installed, paired, and reachable. |
 | **AI Chat** | Where you ask questions and run helper bots. |
 | **Models** | Pick a `.gguf` from storage or download one from the free catalog, to run on this phone. With **Model shelf** on you can also search Hugging Face. (A model on your PC is set under Settings → PC-hosted models.) |
-| **Settings** | Cloud keys, voice, look, and Remote Control switches. |
+| **Settings** | Cloud keys, voice, look, and Remote Control switches. **Use a plan you already pay for** opens the official Claude Code or Codex CLI in VictorSuite so you can sign in with your Claude or ChatGPT plan instead of an API key (you sign in inside that app; DroidCommand never sees the login; Chat still uses keys). Needs VictorSuite or Termux, the RUN_COMMAND permission, and `allow-external-apps=true`. Not tested on a real phone. |
 | **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, custom assistants, the Activity log, extra tools, MCP servers, and the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards, scheduled check-ins, supervised phone control, quick offline commands, Faster engine, Model shelf, custom assistants). |
 
 ![Fleet tab](images/manual/fleet.png)
