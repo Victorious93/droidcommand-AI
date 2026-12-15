@@ -1,0 +1,32 @@
+[
+  {
+    "id": "HuggingFaceTB/SmolLM2-360M-Instruct-GGUF",
+    "likes": 58,
+    "private": false,
+    "downloads": 248200,
+    "gated": false,
+    "tags": ["gguf", "license:apache-2.0", "conversational"]
+  },
+  {
+    "id": "secret/paid-gguf",
+    "likes": 1,
+    "private": true,
+    "downloads": 9,
+    "tags": ["gguf", "license:apache-2.0"]
+  },
+  {
+    "id": "google/gemma-2b-gguf",
+    "likes": 10,
+    "private": false,
+    "downloads": 50,
+    "tags": ["gguf", "license:gemma"]
+  },
+  {
+    "id": "org/gated-instruct-gguf",
+    "likes": 3,
+    "private": false,
+    "downloads": 12,
+    "gated": true,
+    "tags": ["gguf", "license:apache-2.0"]
+  }
+]
