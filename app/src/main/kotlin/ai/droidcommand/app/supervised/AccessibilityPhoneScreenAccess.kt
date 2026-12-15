@@ -11,6 +11,7 @@ import ai.droidcommand.screen.supervised.SupervisedLimits
 import ai.droidcommand.screen.supervised.UiDumpParser
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -145,11 +146,17 @@ class AccessibilityPhoneScreenAccess(
     }
 
     private fun openApp(svc: AccessibilityService, packageName: String): PerformResult {
+        // On Android 11+ getLaunchIntentForPackage only sees packages named in <queries>, which deliberately lists
+        // fleet apps only. Starting the package's launcher activity needs no visibility, so fall back to that.
         val intent = svc.packageManager.getLaunchIntentForPackage(packageName)
-            ?: return PerformResult.Failed("Could not open $packageName: it is not installed, has no launcher screen, or this app cannot see it.")
+            ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        svc.startActivity(intent)
-        return PerformResult.Ok("opened")
+        return try {
+            svc.startActivity(intent)
+            PerformResult.Ok("opened")
+        } catch (_: ActivityNotFoundException) {
+            PerformResult.Failed("Could not open $packageName: it is not installed or has no launcher screen.")
+        }
     }
 
     private fun snapshot(node: AccessibilityNodeInfo, depth: Int): A11yNodeSnapshot {
