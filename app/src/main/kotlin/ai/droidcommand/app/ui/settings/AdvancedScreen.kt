@@ -1,5 +1,6 @@
 package ai.droidcommand.app.ui.settings
 
+import ai.droidcommand.app.localshare.LocalShareSection
 import ai.droidcommand.app.mcp.McpServersSection
 import ai.droidcommand.app.shizuku.ShizukuStatusSection
 import ai.droidcommand.app.ui.chat.shouldAskNotificationPermission
@@ -474,6 +475,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                     modifier = Modifier.testTag("advanced_checkins_notice"),
                 )
             }
+            LocalShareSection()
         }
     }
 }
