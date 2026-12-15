@@ -30,7 +30,9 @@ The server listens on `127.0.0.1` only, never on Wi-Fi or `0.0.0.0`. Leave the
 port blank for a random high port, or type one (1024–65535).
 
 Restoring a settings backup **forces this switch off** and never restores
-keys.
+keys. Use Advanced → Status and backup → **Restore settings backup** (not
+**Restore local backup**, which is macros and pairings). Save settings backup
+never writes `dca_` keys.
 
 ## What another app sends
 

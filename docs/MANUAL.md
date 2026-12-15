@@ -49,7 +49,7 @@ The bar at the bottom has five tabs.
 | **AI Chat** | Where you ask questions and run helper bots. |
 | **Models** | Pick a `.gguf` from storage or download one from the free catalog, to run on this phone. With **Model shelf** on you can also search Hugging Face. (A model on your PC is set under Settings → PC-hosted models.) |
 | **Settings** | Cloud keys, voice, look, and Remote Control switches. **Use a plan you already pay for** opens the official Claude Code or Codex CLI in VictorSuite so you can sign in with your Claude or ChatGPT plan instead of an API key (you sign in inside that app; DroidCommand never sees the login; Chat still uses keys). Needs VictorSuite or Termux, the RUN_COMMAND permission, and `allow-external-apps=true`. Not tested on a real phone. |
-| **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, custom assistants, the Activity log, extra tools, MCP servers, and the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards, scheduled check-ins, supervised phone control, quick offline commands, Faster engine, Model shelf, custom assistants). |
+| **Advanced** | One-step commands, multi-step plans, Memory, Brain notes, the Bot maker, custom assistants, the Activity log, extra tools, MCP servers, the built-in feature switches (Brain, helper bots, skill files, skill file import, answer cards, scheduled check-ins, supervised phone control, quick offline commands, Faster engine, Model shelf, custom assistants), and **Status and backup** (save or restore those switches). |
 
 ![Fleet tab](images/manual/fleet.png)
 *Fleet: status, Refresh, "Connect a computer or another phone", and My PC. Empty until you pair something.*
@@ -258,6 +258,15 @@ through a bot as **unverified** until that is fixed.
   automation, mailbox, SMS access, cloud transfer, generated UI, skill scripts, Kai Build, Brain, and Bot Maker.
   A bot can never turn one on.
 - **Remote control is off** unless you turn it on in Settings, and each paired app has its own switch.
+- **Settings backup.** Android's own backup is off for this app. Advanced → **Status and backup** has **Save settings backup**
+  and **Restore settings backup**, which use the system file picker (no extra storage permission). The file is the
+  built-in feature switches only. It never includes API keys, passwords, a Hugging Face token, or share-server keys.
+  Restore asks first (Cancel leaves things as they are), then **replaces** the current switches and turns every built-in
+  feature off, including supervised phone control, Faster engine, quick offline commands, Model shelf, record and replay,
+  custom assistants, and share on-phone model. It does not turn on Android's accessibility service, and it never includes
+  a Claude Code or Codex login (those stay inside VictorSuite). Remote control stays off. A short summary is shown
+  afterwards. A broken or oversized file is refused with a message; nothing is applied. This is not **Restore local
+  backup** on the same screen, which only restores macros, pairings and status rows. Not tested on a real phone.
 - **Activity log.** Advanced → **Activity log** is an append-only record of security decisions. Denials and refusals
   are shown as problems. If the log is full, the app refuses the action instead of running it unrecorded.
 
@@ -278,6 +287,7 @@ through a bot as **unverified** until that is fixed.
 | MCP tools do not appear | MCP is off, the server is down, or an on-device model is selected. | Turn MCP on, press **Check servers and load tools**, pick a cloud or PC model. |
 | Sandbox step fails | Termux or VictorSuite is missing, or its proot-distro is too old. | Install Termux/VictorSuite; update proot-distro. |
 | Chat answers "refused by policy" | The inference policy forbids that place. | Change it under Settings, or pick another model. |
+| "That file is not a DroidCommand settings backup" / "too large" | Restore settings backup was given a broken or huge file. | Cancel. Pick the file this app saved, or save a new one. Nothing was changed. |
 
 ## 10. Glossary
 
@@ -451,10 +461,26 @@ in-memory aggregate. No live bind.
 
 ## Backup / restore
 
-Settings → Remote Control → Local backup exports a **versioned JSON** of
-this controller's **macros, mappings, and device pairings** (plus
-targets and last status-tray rows) to a file on this device. That JSON
-is one entry in the frozen cross-app bundle
+Advanced → **Status and backup** has two different copies. They are not
+interchangeable.
+
+**Settings backup** (Save settings backup / Restore settings backup) writes
+the built-in feature switches through the system file picker. The format is
+`core-config.SettingsBackup` wrapping
+`FileAssistantCapabilitySettingsStore.encode` and the on-phone-share
+properties file. Restore uses `decodeForRestore` (every built-in feature
+switch is forced **off**) and `FileLocalShareSettingsStore.decodeForRestore`
+(sharing forced off). Tokens, API keys, passwords, the Hugging Face token,
+share-server `dca_` keys, and Claude Code / Codex vendor keys are refused on
+save and on restore. The file never names Android's accessibility service, and
+restore does not turn that service on. `externalControlEnabled` and
+`allowUiActions` stay off. Android's own backup is off for this app
+(`android:allowBackup="false"`). Not tested on a real phone.
+
+Settings → Remote Control → Local backup (same buttons on Status and backup)
+exports a **versioned JSON** of this controller's **macros, mappings, and
+device pairings** (plus targets and last status-tray rows) to a file on this
+device. That JSON is one entry in the frozen cross-app bundle
 (`docs/specs/UNIFIED_BACKUP.md`). API keys, signing keys, passwords,
 and VictorSMS secrets are **not** included. Restore never turns
 external control / `remote.command` back on by itself. Restoring the on-phone

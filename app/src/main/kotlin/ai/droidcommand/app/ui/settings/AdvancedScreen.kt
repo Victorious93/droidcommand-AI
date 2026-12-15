@@ -152,6 +152,7 @@ private fun AdvancedContent(
     ) {
         val askCheckInNotifications by viewModel.askCheckInNotifications.collectAsState()
         val checkInNotice by viewModel.checkInNotice.collectAsState()
+        LaunchedEffect(Unit) { viewModel.reloadCapabilities() }
         val context = LocalContext.current
         val notificationLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission(),
