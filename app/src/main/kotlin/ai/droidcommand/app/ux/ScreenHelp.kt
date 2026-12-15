@@ -100,7 +100,8 @@ object ScreenHelpCatalog {
             "It uses the same model Chat is set to, including a .litertlm file when Faster engine is on. " +
             "You tap Approve on a card before anything runs. A big Stop button ends the run. " +
             "Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. " +
-            "Turn it on under Advanced → Built-in features. It needs Shizuku running. " +
+            "Turn it on under Advanced → Built-in features. To read and tap the screen it needs either DroidCommand screen control " +
+            "turned on in Android's Settings → Accessibility, or Shizuku running. " +
             "After a run you can save the steps as a recording and play them back later with no AI, " +
             "if Record and replay is also on. You still approve every step. " +
             "Remote control and Chat UI taps stay off.",
