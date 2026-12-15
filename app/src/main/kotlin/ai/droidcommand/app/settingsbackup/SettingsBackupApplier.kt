@@ -28,8 +28,9 @@ class SettingsBackupApplier(
             is SettingsBackup.Parse.Rejected -> SettingsBackupApply.Rejected(parsed.reason)
             is SettingsBackup.Parse.Ready -> {
                 capabilities.save(parsed.capabilities)
-                val share = if (parsed.localShareEncoded != null) {
-                    FileLocalShareSettingsStore.decodeForRestore(parsed.localShareEncoded)
+                val encodedShare = parsed.localShareEncoded
+                val share = if (encodedShare != null) {
+                    FileLocalShareSettingsStore.decodeForRestore(encodedShare)
                 } else {
                     previousShare.copy(enabled = false)
                 }
