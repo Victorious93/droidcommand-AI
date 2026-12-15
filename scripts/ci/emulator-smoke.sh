@@ -29,6 +29,8 @@ STARTS="${MATRIX_COLD_STARTS:-2}"
 # One entry per mandatory test. Adding a test to the gate means adding it here; the count check then follows.
 REQUIRED=(
   "ai.droidcommand.app.MainActivityLaunchTest#launchesToResumedWithoutCrashing"
+  "ai.droidcommand.app.ui.share.SharedImageDecoderTest#decodesOnlyMatchingBytesAndRefusesCancelledPreview"
+  "ai.droidcommand.app.ui.share.SharedImageIntentTest#recognizesOnlyMatchingTemporaryContentUriOffer"
   "ai.droidcommand.app.ui.share.SharedTextIntentTest#acceptsOnlyMatchingFrameworkTextClip"
   "ai.droidcommand.app.ui.share.SharedTextIntentTest#rejectsAttachmentsAndNestedIntentsWithoutOpeningThem"
   "ai.droidcommand.app.ui.share.SharedTextIntentTest#manifestKeepsThePreviewInItsOwnProcess"
@@ -80,6 +82,11 @@ bounded 180s bash -c 'until [[ "$(timeout 15s adb shell getprop sys.boot_complet
 # ("Failed to install-write all apks").
 bounded 600s adb install -r -t -d --no-incremental "$APP_APK"
 bounded 300s adb install -r -t -d --no-incremental "$TEST_APK"
+
+# CI-only independent sender; before app instrumentation starts the normal process.
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  bash scripts/ci/image-share-fixture/run.sh "$OUT/image-share-cross-uid.log"
+fi
 
 # ---- 1. mandatory instrumented tests ------------------------------------------------------------------------------
 req_args=()

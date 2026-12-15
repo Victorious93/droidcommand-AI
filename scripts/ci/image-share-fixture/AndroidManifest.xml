@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="ai.droidcommand.fixture.imagesender">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28" />
+    <application android:allowBackup="false" android:debuggable="true">
+        <provider android:name=".FixtureImages"
+            android:authorities="ai.droidcommand.fixture.imagesender.images"
+            android:exported="false" android:grantUriPermissions="true" />
+    </application>
+    <instrumentation android:name=".ShareImageSmoke"
+        android:targetPackage="ai.droidcommand.fixture.imagesender" />
+</manifest>
