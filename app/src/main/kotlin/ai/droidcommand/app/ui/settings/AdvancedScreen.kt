@@ -378,6 +378,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.SUPERVISED_PHONE_CONTROL to "Supervised phone control",
         AssistantCapability.QUICK_OFFLINE_COMMANDS to "Quick offline commands",
         AssistantCapability.FASTER_ENGINE to "Faster engine (LiteRT-LM)",
+        AssistantCapability.MODEL_SHELF to "Model shelf",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -419,6 +420,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.SUPERVISED_PHONE_CONTROL -> viewModel.setSupervisedPhoneControlEnabled(on)
                                 AssistantCapability.QUICK_OFFLINE_COMMANDS -> viewModel.setQuickOfflineCommandsEnabled(on)
                                 AssistantCapability.FASTER_ENGINE -> viewModel.setFasterEngineEnabled(on)
+                                AssistantCapability.MODEL_SHELF -> viewModel.setModelShelfEnabled(on)
                                 else -> Unit
                             }
                         },

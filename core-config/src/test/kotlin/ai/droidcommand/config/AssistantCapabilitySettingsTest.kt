@@ -11,6 +11,7 @@ class AssistantCapabilitySettingsTest {
         val settings = AssistantCapabilitySettings()
         assertEquals(AssistantCapabilitySettings.DISABLED, settings)
         assertTrue(settings.enabledCapabilities().isEmpty())
+        assertFalse(settings.modelShelfEnabled)
         for (capability in AssistantCapability.entries) {
             assertFalse(settings.isEnabled(capability))
             assertTrue(settings.disabledReason(capability).contains("disabled"))
@@ -26,6 +27,14 @@ class AssistantCapabilitySettingsTest {
         assertFalse(encoded.contains("password"))
         assertFalse(encoded.contains("api_key"))
         assertFalse(encoded.contains("secret"))
+        assertFalse(encoded.contains("huggingface.hub.token"))
+        assertFalse(encoded.contains("hf_"))
+        val shelfOn = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(modelShelfEnabled = true),
+        )
+        assertTrue(shelfOn.contains("modelShelfEnabled=true"))
+        assertFalse(shelfOn.contains("huggingface.hub.token"))
+        assertFalse(shelfOn.contains("hf_"))
     }
 
     @Test
@@ -57,6 +66,7 @@ class AssistantCapabilitySettingsTest {
         assertFalse(loaded.quickOfflineCommandsEnabled)
         assertFalse(loaded.supervisedPhoneControlEnabled)
         assertFalse(loaded.fasterEngineEnabled)
+        assertFalse(loaded.modelShelfEnabled)
         assertEquals(
             listOf(AssistantCapability.MCP_CLIENT, AssistantCapability.LINUX_ENVIRONMENT),
             loaded.enabledCapabilities(),

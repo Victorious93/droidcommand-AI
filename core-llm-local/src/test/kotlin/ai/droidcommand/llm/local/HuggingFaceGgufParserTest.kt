@@ -2,6 +2,7 @@ package ai.droidcommand.llm.local
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -48,6 +49,38 @@ class HuggingFaceGgufParserTest {
           }
         ]
     """.trimIndent()
+
+    private fun fixture(name: String): String =
+        HuggingFaceGgufParserTest::class.java.getResource("/hf/$name")!!.readText()
+
+    @Test
+    fun `recorded search fixture keeps free public gguf and drops private gemma and gated without a token`() {
+        val hits = HuggingFaceGgufParser.parseSearch(fixture("search-gguf.json"))
+        assertEquals(4, hits.size)
+        val publicFree = hits.filter { HuggingFaceGgufParser.searchable(it, allowGated = false) }
+        assertEquals(listOf("HuggingFaceTB/SmolLM2-360M-Instruct-GGUF"), publicFree.map { it.id })
+        val withToken = hits.filter { HuggingFaceGgufParser.searchable(it, allowGated = true) }
+        assertEquals(
+            listOf("HuggingFaceTB/SmolLM2-360M-Instruct-GGUF", "org/gated-instruct-gguf"),
+            withToken.map { it.id },
+        )
+        assertFalse(hits.any { it.privateRepo && HuggingFaceGgufParser.searchable(it, allowGated = true) })
+    }
+
+    @Test
+    fun `recorded tree fixture lists GGUF with size and skips reserved litertlm files`() {
+        val files = HuggingFaceGgufParser.parseTree(
+            fixture("tree-gguf.json"),
+            repoId = "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+            revision = "9217f5db79a29953eb74d5343926648285ec7e67",
+            license = "apache-2.0",
+        )
+        assertEquals(1, files.size)
+        assertEquals(ModelShelfFormat.GGUF, files.single().format)
+        assertEquals("qwen2.5-0.5b-instruct-q4_k_m.gguf", files.single().fileName)
+        assertEquals(491_400_032L, files.single().sizeBytes)
+        assertEquals("74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db", files.single().sha256)
+    }
 
     @Test
     fun `search parser keeps free public gguf repos and drops gated private or non-free`() {
