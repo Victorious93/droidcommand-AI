@@ -11,6 +11,7 @@ import ai.droidcommand.screen.supervised.SupervisedLimits
 import ai.droidcommand.screen.supervised.UiDumpParser
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -87,7 +88,7 @@ class AccessibilityPhoneScreenAccess(
         is PhoneAction.Back -> global(svc, AccessibilityService.GLOBAL_ACTION_BACK, "Back")
         is PhoneAction.Home -> global(svc, AccessibilityService.GLOBAL_ACTION_HOME, "Home")
         is PhoneAction.Type -> type(svc, action.text)
-        is PhoneAction.OpenApp -> openApp(svc, action.packageName)
+        is PhoneAction.OpenApp -> openApp(svc, action.packageName, timeoutMs)
         is PhoneAction.Done, is PhoneAction.HandBack -> PerformResult.Failed("That step cannot be run.")
     }
 
@@ -144,12 +145,38 @@ class AccessibilityPhoneScreenAccess(
         }
     }
 
-    private fun openApp(svc: AccessibilityService, packageName: String): PerformResult {
+    private fun openApp(svc: AccessibilityService, packageName: String, timeoutMs: Long): PerformResult {
+        // On Android 11+ getLaunchIntentForPackage only sees packages named in <queries>, which deliberately lists
+        // fleet apps only. Starting the package's launcher activity needs no visibility, so fall back to that.
         val intent = svc.packageManager.getLaunchIntentForPackage(packageName)
-            ?: return PerformResult.Failed("Could not open $packageName: it is not installed, has no launcher screen, or this app cannot see it.")
+            ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        svc.startActivity(intent)
-        return PerformResult.Ok("opened")
+        try {
+            svc.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            return PerformResult.Failed("Could not open $packageName: it is not installed or has no launcher screen.")
+        }
+        // Android holds back an app's activity starts for about five seconds after Home is pressed (the "app switch"
+        // delay), so the app can appear late. Report success only once it is really in front.
+        val deadline = SystemClock.uptimeMillis() + minOf(timeoutMs, OPEN_APP_WAIT_MS)
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (activePackage(svc) == packageName) return PerformResult.Ok("opened")
+            SystemClock.sleep(POLL_MS)
+        }
+        return if (activePackage(svc) == packageName) {
+            PerformResult.Ok("opened")
+        } else {
+            PerformResult.Failed("Asked Android to open $packageName, but it did not come to the front.")
+        }
+    }
+
+    private fun activePackage(svc: AccessibilityService): String? {
+        val root = svc.rootInActiveWindow ?: return null
+        return try {
+            root.packageName?.toString()
+        } finally {
+            recycle(root)
+        }
     }
 
     private fun snapshot(node: AccessibilityNodeInfo, depth: Int): A11yNodeSnapshot {
@@ -250,6 +277,8 @@ class AccessibilityPhoneScreenAccess(
         const val TAP_MS = 60L
         const val SWIPE_MS = 300L
         const val SETTLE_MS = 400L
+        const val OPEN_APP_WAIT_MS = 9_000L
+        const val POLL_MS = 250L
         const val SCREENSHOT_RETRY_MS = 1_100L
         const val SCREENSHOT_TIMEOUT_MS = 5_000L
         val screenshotExecutor = Executors.newSingleThreadExecutor()
