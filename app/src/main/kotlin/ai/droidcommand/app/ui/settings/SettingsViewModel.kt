@@ -134,6 +134,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setRecordAndReplayEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(recordAndReplayEnabled = enabled))
+        refreshCapabilities()
+    }
+
     fun onCheckInNotificationPermission(granted: Boolean) {
         mutableAskCheckInNotifications.value = false
         mutableCheckInNotice.value = if (granted) null else CheckInCoordinator.NOTIFICATIONS_OFF_NOTICE

@@ -26,6 +26,7 @@ enum class AssistantCapability(val wireName: String) {
     SKILL_SCRIPTS("skillScriptsEnabled"),
     SKILL_FILE_IMPORT("skillFileImportEnabled"),
     SUPERVISED_PHONE_CONTROL("supervisedPhoneControlEnabled"),
+    RECORD_AND_REPLAY("recordAndReplayEnabled"),
     KAI_BUILD("kaiBuildEnabled"),
     BRAIN("brainEnabled"),
     BOT_MAKER("botMakerEnabled"),
@@ -46,6 +47,7 @@ data class AssistantCapabilitySettings(
     val skillScriptsEnabled: Boolean = false,
     val skillFileImportEnabled: Boolean = false,
     val supervisedPhoneControlEnabled: Boolean = false,
+    val recordAndReplayEnabled: Boolean = false,
     val kaiBuildEnabled: Boolean = false,
     val brainEnabled: Boolean = false,
     val botMakerEnabled: Boolean = false,
@@ -65,6 +67,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.SKILL_SCRIPTS -> skillScriptsEnabled
         AssistantCapability.SKILL_FILE_IMPORT -> skillFileImportEnabled
         AssistantCapability.SUPERVISED_PHONE_CONTROL -> supervisedPhoneControlEnabled
+        AssistantCapability.RECORD_AND_REPLAY -> recordAndReplayEnabled
         AssistantCapability.KAI_BUILD -> kaiBuildEnabled
         AssistantCapability.BRAIN -> brainEnabled
         AssistantCapability.BOT_MAKER -> botMakerEnabled
@@ -96,6 +99,7 @@ data class AssistantCapabilitySettings(
                 skillScriptsEnabled = reader.optionalBoolean(ConfigKeys.SKILL_SCRIPTS_ENABLED),
                 skillFileImportEnabled = reader.optionalBoolean(ConfigKeys.SKILL_FILE_IMPORT_ENABLED),
                 supervisedPhoneControlEnabled = reader.optionalBoolean(ConfigKeys.SUPERVISED_PHONE_CONTROL_ENABLED),
+                recordAndReplayEnabled = reader.optionalBoolean(ConfigKeys.RECORD_AND_REPLAY_ENABLED),
                 kaiBuildEnabled = reader.optionalBoolean(ConfigKeys.KAI_BUILD_ENABLED),
                 brainEnabled = reader.optionalBoolean(ConfigKeys.BRAIN_ENABLED),
                 botMakerEnabled = reader.optionalBoolean(ConfigKeys.BOT_MAKER_ENABLED),

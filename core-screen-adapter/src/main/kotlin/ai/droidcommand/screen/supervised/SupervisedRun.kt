@@ -201,6 +201,7 @@ sealed class SupervisedDecision {
 
 sealed class AfterObservation {
     data class AskModel(val prompt: String, val observation: ScreenObservation) : AfterObservation()
+    data class AwaitingApproval(val pending: PendingStep) : AfterObservation()
     data class HandBack(val reason: String) : AfterObservation()
     data class LimitReached(val max: Int, val reason: String) : AfterObservation()
     data class Stopped(val reason: String) : AfterObservation()

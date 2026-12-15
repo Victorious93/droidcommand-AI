@@ -65,6 +65,7 @@ class AssistantCapabilitySettingsTest {
         assertFalse(loaded.cloudTransferEnabled)
         assertFalse(loaded.quickOfflineCommandsEnabled)
         assertFalse(loaded.supervisedPhoneControlEnabled)
+        assertFalse(loaded.recordAndReplayEnabled)
         assertFalse(loaded.fasterEngineEnabled)
         assertFalse(loaded.modelShelfEnabled)
         assertEquals(
