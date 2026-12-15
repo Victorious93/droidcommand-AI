@@ -10,13 +10,29 @@ A separate, owner-driven loop on **this** phone (not phone-to-phone streaming, a
 
 1. Turn on **Advanced → Built-in features → Supervised phone control** (off by default; a settings restore forces it off).
 2. Open **Advanced → This phone → Supervised phone control**.
-3. Type a goal and tap **Start**. The app reads the current screen (Shizuku `uiautomator dump` plus a screenshot).
+3. Type a goal and tap **Start**. The app reads the current screen, through either backend (see "Two ways to read and tap" below).
 4. The model Chat is set to proposes **one** step (a `.gguf` file, or a `.litertlm` file through LiteRT-LM when Faster engine is on). If Chat is on a `.litertlm` file and Faster engine is off, the run fails with a plain message; it does not silently pick a `.gguf` file or a cloud provider. You tap **Approve this step** or **Stop**. Nothing runs in the background and there is no batch approve.
 5. After each approved step it reads the screen again, until the goal is done, you stop, or 25 steps.
 
 Hands control back (stops and asks you to do it) on login/password fields, OTP/2FA, captchas, payment/checkout/banking, permission dialogs, and system settings. It will not tap Approve, Allow once, Send, Pay, Buy, Delete, Uninstall, or Install in any app, will not type passwords or card numbers, and will not control this app's own cards or VictoryPed, VictorLink64, MatchVictorious, or VictorOps Zombies. `allowUiActions` and `externalControlEnabled` are unchanged (still off / not exposed in Chat). FleetCatalog is not touched. Steps are logged on this phone only (audit log + a local receipt file with before/after screenshot paths).
 
-If Shizuku is not running, the screen says so in plain words and does not crash.
+If neither backend is on, the screen says so in plain words, offers **Open Accessibility settings** and **Check again**, and does not crash.
+
+### Two ways to read and tap (2026-12-15)
+
+| | DroidCommand screen control (accessibility service) | Shizuku / ADB shell |
+|---|---|---|
+| Owner turns on | Android Settings → Accessibility → DroidCommand screen control | Advanced → Built-in Shizuku, then grant |
+| Read the screen | `rootInActiveWindow` copied to plain data, written as `uiautomator`-shaped XML (`AccessibilityTreeXml`) | `uiautomator dump` |
+| Screenshot for the step log | `takeScreenshot` (Android 11+; none on older phones) | `screencap` |
+| Tap / scroll | `dispatchGesture`; scroll path scaled to the screen (`ScrollGesture`) | `input tap` / `input swipe` (fixed 1080x1920 path) |
+| Type | `ACTION_SET_TEXT` on the focused box; refuses a password box | `input text` |
+| Back / Home / open app | `performGlobalAction`; launch intent | `input keyevent`; `monkey` |
+| Survives a reboot | Yes, until the owner turns it off | No on an unrooted phone: Shizuku must be started again |
+
+`SupervisedRuntime` uses the accessibility service when it is connected, else Shizuku (`FirstAvailablePhoneScreenAccess`): the lower-privilege path first, as the repo's least-privilege order says. **Both sit behind the same `SupervisedRun` gate**: one proposed step, the owner's Approve tap, hand-back screens, blocked buttons, excluded apps, 25-step limit. The service itself asks only for window-change events and ignores them; it never reads or acts unless supervised control calls it after an approval, and the feature switch must also be on. Password text is never copied out of the tree (`AccessibilityTreeXml` blanks it, the `:app` copy does too). The service is not exported; only the system binds it (`BIND_ACCESSIBILITY_SERVICE`). `ManifestPolicyTest` pins the manifest entry and the config (no key filtering, touch exploration, fingerprint gestures or magnification).
+
+This closes the gap named in the 2026-12-14 best-of-kind report against Buddy: Buddy controls other apps through an accessibility service; DroidCommand can now do the same without Shizuku, with its per-step approval kept. **Checked on the CI emulator (API 28)** by `AccessibilityScreenControlTest` (emulator-smoke step 1b): turn the service on through `settings put secure`, read this app's screen, scroll with a gesture, press Home, read the launcher. Not checked: a real phone, a model-driven run end to end, typing, screenshots (the emulator is API 28; screenshots need 11+).
 
 ## Record and replay (2026-12-14)
 

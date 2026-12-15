@@ -3,6 +3,7 @@ package ai.droidcommand.app.supervised
 import ai.droidcommand.config.AssistantCapabilitySettingsStore
 import ai.droidcommand.screen.supervised.FileRecordingStore
 import ai.droidcommand.screen.supervised.FileSupervisedStepLog
+import ai.droidcommand.screen.supervised.FirstAvailablePhoneScreenAccess
 import ai.droidcommand.screen.supervised.PhoneScreenAccess
 import ai.droidcommand.screen.supervised.RecordingStore
 import ai.droidcommand.screen.supervised.SupervisedStepLog
@@ -21,7 +22,16 @@ class SupervisedRuntime @Inject constructor(
     val auditLog: JsonFileAuditLog,
     val ask: SupervisedAsk,
 ) {
-    val access: PhoneScreenAccess = ShizukuPhoneScreenAccess(context, shell)
+    /**
+     * The accessibility service comes first: it is the lower-privilege path and needs no Shizuku or ADB.
+     * Both backends sit behind the same per-step approval in SupervisedRun.
+     */
+    val access: PhoneScreenAccess = FirstAvailablePhoneScreenAccess(
+        listOf(
+            AccessibilityPhoneScreenAccess(context),
+            ShizukuPhoneScreenAccess(context, shell),
+        ),
+    )
 
     val stepLog: SupervisedStepLog = FileSupervisedStepLog(
         context.filesDir.toPath().resolve("supervised").resolve("steps.tsv"),
