@@ -121,6 +121,28 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn custom assistants on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(customAssistantsEnabled = true, brainEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.customAssistantsEnabled)
+        assertTrue(live.brainEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.customAssistantsEnabled)
+        assertTrue(restored.brainEnabled)
+        assertFalse(restored.generatedUiEnabled)
+        assertFalse(restored.modelShelfEnabled)
+        assertFalse(restored.fasterEngineEnabled)
+        assertFalse(restored.quickOfflineCommandsEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
     fun `restoring a settings backup cannot silently turn the Model shelf on or restore a token`() {
         val encoded = FileAssistantCapabilitySettingsStore.encode(
             AssistantCapabilitySettings(modelShelfEnabled = true, brainEnabled = true),
@@ -138,6 +160,7 @@ class AssistantCapabilitySettingsStoreTest {
         assertFalse(restored.fasterEngineEnabled)
         assertFalse(restored.quickOfflineCommandsEnabled)
         assertFalse(restored.recordAndReplayEnabled)
+        assertFalse(restored.customAssistantsEnabled)
         assertFalse(encoded.contains("huggingface.hub.token"))
         assertFalse(encoded.contains("hf_"))
         assertFalse(encoded.contains("externalControlEnabled"))

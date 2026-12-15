@@ -6,6 +6,7 @@ import ai.droidcommand.app.bots.BotMakerScreen
 import ai.droidcommand.app.checkins.CheckInNavInbox
 import ai.droidcommand.app.checkins.CheckInScreen
 import ai.droidcommand.app.clipboard.ClipboardScreen
+import ai.droidcommand.app.customassistants.AssistantsScreen
 import ai.droidcommand.app.shortcuts.QuickAction
 import ai.droidcommand.app.shortcuts.QuickActionInbox
 import ai.droidcommand.app.skills.SkillFilesScreen
@@ -122,6 +123,7 @@ object Routes {
     const val VOICE_PREVIEW_REVIEW = "advanced/communications/voice-preview/{draftId}"
     const val NOTES_STUDIO = "advanced/notes-studio"
     const val BOT_MAKER = "advanced/bot-maker"
+    const val ASSISTANTS = "advanced/custom-assistants"
     const val CHECKINS = "advanced/check-ins"
     const val SUPERVISED = "advanced/supervised-phone"
     const val SKILL_FILES = "advanced/skill-files"
@@ -258,6 +260,7 @@ fun DroidCommandNavHost(
                     onOpenCommunications = { navController.navigate(Routes.COMMUNICATIONS) },
                     onOpenStudio = { navController.navigate(Routes.NOTES_STUDIO) },
                     onOpenBotMaker = { navController.navigate(Routes.BOT_MAKER) },
+                    onOpenAssistants = { navController.navigate(Routes.ASSISTANTS) },
                     onOpenCheckIns = { navController.navigate(Routes.CHECKINS) },
                     onOpenSupervised = { navController.navigate(Routes.SUPERVISED) },
                     onOpenSkillFiles = { navController.navigate(Routes.SKILL_FILES) },
@@ -289,6 +292,7 @@ fun DroidCommandNavHost(
                     navController.navigate(Routes.CHAT) { launchSingleTop = true }
                 })
             }
+            composable(Routes.ASSISTANTS) { AssistantsScreen() }
             composable(Routes.CHECKINS) { CheckInScreen() }
             composable(Routes.SUPERVISED) { SupervisedScreen() }
             composable(Routes.SKILL_FILES) { SkillFilesScreen() }
@@ -404,6 +408,7 @@ private val advancedChildRoutes = setOf(
     Routes.VOICE_PREVIEW_REVIEW,
     Routes.NOTES_STUDIO,
     Routes.BOT_MAKER,
+    Routes.ASSISTANTS,
     Routes.CHECKINS,
     Routes.SUPERVISED,
     Routes.SKILL_FILES,
