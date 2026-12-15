@@ -133,6 +133,31 @@ if [[ $a11y_verdict -ne 0 || $a11y_status -eq 124 || $a11y_status -eq 137 ]]; th
   exit 1
 fi
 
+# ---- 1c. mandatory screen-benchmark harness check (scripted oracle, no AI) ----------------------------------------
+# Runs docs/SCREEN_BENCHMARK.md's task set with the scripted oracle planner through the real SupervisedRun and the
+# accessibility backend. It proves the harness and the backend; it is not an AI score. Real scores need a model
+# (`benchmark_planner=pc` or `app`), which CI never calls.
+BENCH_TEST="ai.droidcommand.app.supervised.ScreenBenchmarkTest#runsTheScreenBenchmark"
+set +e
+timeout --kill-after=15s 600s adb shell am instrument -w -r -e class "$BENCH_TEST" -e benchmark_planner oracle "$RUNNER" 2>&1 | tee "$OUT/benchmark-instrument.log"
+bench_status=${PIPESTATUS[0]}
+set -e
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1 || true
+mkdir -p "$OUT/benchmark"
+adb pull /sdcard/Android/data/ai.droidcommand.app/files/benchmark/. "$OUT/benchmark/" > /dev/null 2>&1 || true
+for f in "$OUT"/benchmark/*.md; do [[ -f "$f" ]] && cp "$f" "$OUT/benchmark-oracle-report.md"; done
+for f in "$OUT"/benchmark/*.json; do [[ -f "$f" ]] && cp "$f" "$OUT/benchmark-oracle-report.txt"; done
+set +e
+python3 -I scripts/ci/verify-instrumentation.py "$OUT/benchmark-instrument.log" \
+  --require "$BENCH_TEST" --expect-count 1 --summary "$OUT/benchmark-verdict.md"
+bench_verdict=$?
+set -e
+if [[ $bench_verdict -ne 0 || $bench_status -eq 124 || $bench_status -eq 137 ]]; then
+  echo "::error::screen benchmark harness check did not pass (see emulator-logs/benchmark-instrument.log and benchmark-oracle-report.md)"
+  save_failure_logs
+  exit 1
+fi
+
 # ---- 2. mandatory cold-start fault matrix -------------------------------------------------------------------------
 FAKES="$OUT/fake-providers"
 mkdir -p "$FAKES"
@@ -185,6 +210,9 @@ fi
   echo "- Cold-start fault matrix, ${STARTS} cold starts per scenario: $(grep -c $'\tPASS\t' "$OUT/startup-matrix.tsv") passed, $(grep -c $'\tFAIL\t' "$OUT/startup-matrix.tsv" || true) failed (scenarios: no companion, 7 VictorLaunch-theme provider fault shapes, 3 VictorSuite My PC provider fault shapes)."
   echo "- Accessibility screen control (read this app, scroll gesture, Home, read the launcher; no Shizuku):"
   cat "$OUT/a11y-verdict.md"
+  echo "- Screen benchmark harness, scripted oracle (not an AI score):"
+  cat "$OUT/benchmark-verdict.md"
+  [[ -f "$OUT/benchmark-oracle-report.md" ]] && sed -n '3p' "$OUT/benchmark-oracle-report.md"
   echo "- Screenshot walk (every primary screen plus the approval and System Toolbox dialogs):"
   cat "$OUT/screenshot-verdict.md"
 } > "$OUT/validation-summary.md"
