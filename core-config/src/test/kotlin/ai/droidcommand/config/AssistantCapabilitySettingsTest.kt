@@ -7,6 +7,13 @@ import kotlin.test.assertTrue
 
 class AssistantCapabilitySettingsTest {
     @Test
+    fun `custom assistants toggle defaults off`() {
+        assertFalse(AssistantCapabilitySettings().customAssistantsEnabled)
+        assertFalse(AssistantCapabilitySettings.DISABLED.customAssistantsEnabled)
+        assertFalse(AssistantCapabilitySettings.DISABLED.isEnabled(AssistantCapability.CUSTOM_ASSISTANTS))
+    }
+
+    @Test
     fun `defaults are all off`() {
         val settings = AssistantCapabilitySettings()
         assertEquals(AssistantCapabilitySettings.DISABLED, settings)
@@ -68,6 +75,7 @@ class AssistantCapabilitySettingsTest {
         assertFalse(loaded.recordAndReplayEnabled)
         assertFalse(loaded.fasterEngineEnabled)
         assertFalse(loaded.modelShelfEnabled)
+        assertFalse(loaded.customAssistantsEnabled)
         assertEquals(
             listOf(AssistantCapability.MCP_CLIENT, AssistantCapability.LINUX_ENVIRONMENT),
             loaded.enabledCapabilities(),
