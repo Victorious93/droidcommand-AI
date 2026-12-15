@@ -36,6 +36,14 @@ object SettingsBackup {
         "signingkey",
         "keystore",
         "huggingfacehub",
+        "accessibilityservice",
+        "enabledaccessibilityservices",
+        "anthropicapikey",
+        "openaikey",
+    )
+
+    private val FORBIDDEN_VALUE_PREFIXES = listOf(
+        "sk-",
     )
 
     fun encode(
@@ -213,6 +221,9 @@ object SettingsBackup {
                 compactKey.contains(fragment) || compactValue.contains(fragment)
             }
             if (hit != null) {
+                return "A settings backup cannot include secrets, $outcome"
+            }
+            if (FORBIDDEN_VALUE_PREFIXES.any { prefix -> value.startsWith(prefix, ignoreCase = true) }) {
                 return "A settings backup cannot include secrets, $outcome"
             }
         }
