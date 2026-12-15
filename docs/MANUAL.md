@@ -118,6 +118,12 @@ Pair confirmation opens; installing never makes an app trusted. **Auto-update** 
 - **Where text may go.** The inference policy (this device only / my PC only / prefer PC then device / confirmed
   cloud fallback; default "use the model I pick") decides which places may receive your text. See
   `docs/INFERENCE_POLICY.md`. Bot-to-bot replies follow the same policy.
+- **Share with other apps on this phone.** Advanced → Built-in features → **Share on-phone model with my apps**
+  (off until you turn it on and confirm). Other apps on this same phone can then call a small OpenAI-style HTTP
+  API on `127.0.0.1` with a per-app key you create. Text from the loaded `.gguf` or LiteRT-LM file only — no
+  tools (including a custom assistant's tools), no cloud, no Wi-Fi. A notification stays up while it is on;
+  Stop turns it off. Restoring a settings backup turns it off and does not restore keys. See
+  `docs/LOCAL_SHARE.md`.
 
 ## 5. Bot maker
 
@@ -451,7 +457,9 @@ targets and last status-tray rows) to a file on this device. That JSON
 is one entry in the frozen cross-app bundle
 (`docs/specs/UNIFIED_BACKUP.md`). API keys, signing keys, passwords,
 and VictorSMS secrets are **not** included. Restore never turns
-external control / `remote.command` back on by itself. No live bind.
+external control / `remote.command` back on by itself. Restoring the on-phone
+model-share settings file also forces that switch **off** and never restores
+per-app keys. No live bind.
 
 ---
 

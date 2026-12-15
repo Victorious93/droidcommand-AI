@@ -332,11 +332,20 @@ class LocalProviderPool(
         this(repository, memory, null, null, backendFactory)
 
     private val providers = LinkedHashMap<String, LocalLlmProvider>()
+    private var resident: String? = null
+
+    /**
+     * The model id last handed out by [provider], or null if nothing is resident. Other apps that share this pool
+     * (the on-phone model server) use this so they serve the same copy Chat already loaded, not a second one.
+     */
+    @Synchronized
+    fun residentId(): String? = resident
 
     /** The provider for [modelId], created on first use. Throws what [backendFactory] throws (e.g. no native library). */
     @Synchronized
     fun provider(modelId: String): LocalLlmProvider {
         providers.filterKeys { it != modelId }.values.forEach { it.close() }
+        resident = modelId
         return providers.getOrPut(modelId) { LocalLlmProvider(modelId, repository, backendFactory(), memory = memory, admission = admission, peakProbe = peakProbe) }
     }
 
@@ -352,11 +361,13 @@ class LocalProviderPool(
     @Synchronized
     fun close(modelId: String) {
         providers.remove(modelId)?.close()
+        if (resident == modelId) resident = null
     }
 
     @Synchronized
     fun closeAll() {
         providers.values.forEach { it.close() }
         providers.clear()
+        resident = null
     }
 }
