@@ -100,6 +100,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setModelShelfEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(modelShelfEnabled = enabled))
+        refreshCapabilities()
+    }
+
     fun setFasterEngineEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(fasterEngineEnabled = enabled))
         refreshCapabilities()

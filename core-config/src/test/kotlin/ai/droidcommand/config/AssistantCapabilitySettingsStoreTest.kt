@@ -121,6 +121,30 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn the Model shelf on or restore a token`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(modelShelfEnabled = true, brainEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.modelShelfEnabled)
+        assertTrue(live.brainEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\nhuggingface.hub.token=hf_notreal\n",
+        )
+        assertFalse(restored.modelShelfEnabled)
+        assertTrue(restored.brainEnabled)
+        assertFalse(restored.generatedUiEnabled)
+        assertFalse(restored.supervisedPhoneControlEnabled)
+        assertFalse(restored.fasterEngineEnabled)
+        assertFalse(restored.quickOfflineCommandsEnabled)
+        assertFalse(encoded.contains("huggingface.hub.token"))
+        assertFalse(encoded.contains("hf_"))
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
     fun `restoring a settings backup cannot silently turn supervised phone control on`() {
         val encoded = FileAssistantCapabilitySettingsStore.encode(
             AssistantCapabilitySettings(supervisedPhoneControlEnabled = true, brainEnabled = true),
@@ -134,6 +158,7 @@ class AssistantCapabilitySettingsStoreTest {
         assertFalse(restored.supervisedPhoneControlEnabled)
         assertTrue(restored.brainEnabled)
         assertFalse(restored.generatedUiEnabled)
+        assertFalse(restored.modelShelfEnabled)
         assertFalse(encoded.contains("externalControlEnabled"))
         assertFalse(encoded.contains("allowUiActions"))
         assertFalse(encoded.contains("password"))
@@ -155,6 +180,7 @@ class AssistantCapabilitySettingsStoreTest {
         assertTrue(restored.brainEnabled)
         assertFalse(restored.generatedUiEnabled)
         assertFalse(restored.supervisedPhoneControlEnabled)
+        assertFalse(restored.modelShelfEnabled)
         assertFalse(encoded.contains("externalControlEnabled"))
         assertFalse(encoded.contains("allowUiActions"))
         assertFalse(encoded.contains("password"))
@@ -179,6 +205,16 @@ class AssistantCapabilitySettingsStoreTest {
         store.save(AssistantCapabilitySettings(supervisedPhoneControlEnabled = true))
         assertTrue(store.load().supervisedPhoneControlEnabled)
         assertEquals(listOf(AssistantCapability.SUPERVISED_PHONE_CONTROL), store.load().enabledCapabilities())
+    }
+
+    @Test
+    fun `the Model shelf stays off unless the owner enables it`() {
+        val store = InMemoryAssistantCapabilitySettingsStore()
+        assertFalse(store.load().modelShelfEnabled)
+        assertFalse(AssistantCapabilitySettings().modelShelfEnabled)
+        store.save(AssistantCapabilitySettings(modelShelfEnabled = true))
+        assertTrue(store.load().modelShelfEnabled)
+        assertEquals(listOf(AssistantCapability.MODEL_SHELF), store.load().enabledCapabilities())
     }
 
     @Test
@@ -210,6 +246,7 @@ class AssistantCapabilitySettingsStoreTest {
         assertFalse(restored.generatedUiEnabled)
         assertFalse(restored.supervisedPhoneControlEnabled)
         assertFalse(restored.fasterEngineEnabled)
+        assertFalse(restored.modelShelfEnabled)
         assertFalse(encoded.contains("externalControlEnabled"))
         assertFalse(encoded.contains("password"))
         assertFalse(encoded.contains("secret"))

@@ -73,6 +73,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.KAI_BUILD.wireName}=${settings.kaiBuildEnabled}")
             appendLine("${AssistantCapability.BRAIN.wireName}=${settings.brainEnabled}")
             appendLine("${AssistantCapability.BOT_MAKER.wireName}=${settings.botMakerEnabled}")
+            appendLine("${AssistantCapability.MODEL_SHELF.wireName}=${settings.modelShelfEnabled}")
             appendLine("${AssistantCapability.QUICK_OFFLINE_COMMANDS.wireName}=${settings.quickOfflineCommandsEnabled}")
             appendLine("${AssistantCapability.FASTER_ENGINE.wireName}=${settings.fasterEngineEnabled}")
         }
@@ -108,6 +109,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 kaiBuildEnabled = flag(AssistantCapability.KAI_BUILD.wireName),
                 brainEnabled = flag(AssistantCapability.BRAIN.wireName),
                 botMakerEnabled = flag(AssistantCapability.BOT_MAKER.wireName),
+                modelShelfEnabled = flag(AssistantCapability.MODEL_SHELF.wireName),
                 quickOfflineCommandsEnabled = flag(AssistantCapability.QUICK_OFFLINE_COMMANDS.wireName),
                 fasterEngineEnabled = flag(AssistantCapability.FASTER_ENGINE.wireName),
             )
@@ -115,9 +117,10 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
 
         /**
          * Backup/restore decode. Always leaves answer cards, scheduled check-ins,
-         * skill file import, supervised phone control, the faster engine, and
-         * quick offline commands off: restoring a file must not silently turn
-         * those switches on. The owner still has to flip them in Settings.
+         * skill file import, supervised phone control, the Model shelf, the
+         * faster engine, and quick offline commands off: restoring a file must
+         * not silently turn those switches on. The owner still has to flip them
+         * in Settings. A Hugging Face token is never in this file.
          */
         fun decodeForRestore(text: String): AssistantCapabilitySettings =
             decode(text).copy(
@@ -125,6 +128,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 scheduledCheckInsEnabled = false,
                 skillFileImportEnabled = false,
                 supervisedPhoneControlEnabled = false,
+                modelShelfEnabled = false,
                 fasterEngineEnabled = false,
                 quickOfflineCommandsEnabled = false,
             )

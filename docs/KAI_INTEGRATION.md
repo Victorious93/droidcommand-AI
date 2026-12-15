@@ -193,6 +193,12 @@ Chat labels). The native SDK is packaged for **arm64-v8a only**. Not
 run on a real phone. An x86 emulator cannot load the native library
 and falls back with a plain message; the app still builds and launches.
 
+**Model shelf (2026-12-14, not from Kai):** Hugging Face GGUF search
+and a “Will it run on my phone?” estimate sit on the existing catalog
+downloader. Gate `modelShelfEnabled` (default off). `.litertlm` is a
+reserved listing hook only; this slice does not download or run
+LiteRT-LM. That engine lives behind the separate Faster engine switch.
+
 ---
 
 ## KAI-006 — MCP client (beside the existing MCP server)
