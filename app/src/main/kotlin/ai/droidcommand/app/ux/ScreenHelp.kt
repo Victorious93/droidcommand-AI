@@ -97,6 +97,7 @@ object ScreenHelpCatalog {
     val SUPERVISED_PHONE = ScreenHelp(
         title = "What is supervised phone control?",
         body = "The AI looks at this phone's screen and proposes one step at a time (tap, type, scroll, Back, Home, or open an app). " +
+            "It uses the same model Chat is set to, including a .litertlm file when Faster engine is on. " +
             "You tap Approve on a card before anything runs. A big Stop button ends the run. " +
             "Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. " +
             "Turn it on under Advanced → Built-in features. It needs Shizuku running. " +
