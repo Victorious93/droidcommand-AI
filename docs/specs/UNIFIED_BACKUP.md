@@ -195,8 +195,10 @@ Order:
    `scheduledCheckInsEnabled`, `skillFileImportEnabled`,
    `supervisedPhoneControlEnabled`, `recordAndReplayEnabled`,
    `fasterEngineEnabled`, `quickOfflineCommandsEnabled`, and
-   `modelShelfEnabled`) are **not** in this bundle. If they are added
-   later, import must use
+   `modelShelfEnabled`) are **not** in this bundle. They live in a
+   separate on-phone file (Advanced → Status and backup → Save/Restore
+   settings backup, `core-config.SettingsBackup`, Storage Access Framework).
+   Import of that file uses
    `FileAssistantCapabilitySettingsStore.decodeForRestore`, which
    forces `generatedUiEnabled=false`, `scheduledCheckInsEnabled=false`,
    `skillFileImportEnabled=false`, `supervisedPhoneControlEnabled=false`,
