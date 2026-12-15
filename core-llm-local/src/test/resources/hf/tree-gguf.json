@@ -1,0 +1,17 @@
+[
+  {"path": "README.md", "size": 1800},
+  {
+    "path": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "size": 491400032,
+    "lfs": {"oid": "sha256:74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db", "size": 491400032}
+  },
+  {
+    "path": "qwen2.5-0.5b-instruct.litertlm",
+    "size": 120000000,
+    "lfs": {"oid": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "size": 120000000}
+  },
+  {
+    "path": "broken.gguf",
+    "size": 0
+  }
+]

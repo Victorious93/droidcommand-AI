@@ -2,7 +2,9 @@ package ai.droidcommand.app.ui.models
 
 import ai.droidcommand.llm.local.BackendKind
 import ai.droidcommand.llm.local.RamFitVerdict
+import ai.droidcommand.llm.local.SavedSpeedTest
 import ai.droidcommand.llm.local.WarmBenchmarkSample
+import ai.droidcommand.llm.local.WillItRunVerdict
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,7 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ModelsPresentationTest {
-    private data class Row(val name: String, val verdict: RamFitVerdict, val size: Long)
+    private data class Row(val name: String, val verdict: WillItRunVerdict, val size: Long)
 
     private fun order(vararg rows: Row) =
         ModelsPresentation.orderedByFit(rows.toList(), { it.verdict }, { it.size }).map { it.name }
@@ -45,11 +47,11 @@ class ModelsPresentationTest {
     @Test
     fun `models that fit come first, then tight, then too big, smallest first in each group`() {
         val result = order(
-            Row("huge", RamFitVerdict.TOO_BIG, 9_000),
-            Row("tight-small", RamFitVerdict.TIGHT, 1_000),
-            Row("fits-big", RamFitVerdict.FITS, 800),
-            Row("fits-small", RamFitVerdict.FITS, 300),
-            Row("tight-big", RamFitVerdict.TIGHT, 2_000),
+            Row("huge", WillItRunVerdict.TOO_BIG, 9_000),
+            Row("tight-small", WillItRunVerdict.TIGHT, 1_000),
+            Row("fits-big", WillItRunVerdict.GOOD, 800),
+            Row("fits-small", WillItRunVerdict.GOOD, 300),
+            Row("tight-big", WillItRunVerdict.TIGHT, 2_000),
         )
         assertEquals(listOf("fits-small", "fits-big", "tight-small", "tight-big", "huge"), result)
     }
@@ -57,19 +59,46 @@ class ModelsPresentationTest {
     @Test
     fun `ordering keeps equal rows in their original order`() {
         val result = order(
-            Row("a", RamFitVerdict.FITS, 100),
-            Row("b", RamFitVerdict.FITS, 100),
-            Row("c", RamFitVerdict.FITS, 100),
+            Row("a", WillItRunVerdict.GOOD, 100),
+            Row("b", WillItRunVerdict.GOOD, 100),
+            Row("c", WillItRunVerdict.GOOD, 100),
         )
         assertEquals(listOf("a", "b", "c"), result)
     }
 
     @Test
     fun `every fit verdict has distinct words and a tone that is not the same as another verdict`() {
-        val verdicts = RamFitVerdict.entries
+        val verdicts = WillItRunVerdict.entries
         assertEquals(verdicts.size, verdicts.map { ModelsPresentation.fitText(it) }.toSet().size)
         assertEquals(verdicts.size, verdicts.map { ModelsPresentation.fitTone(it) }.toSet().size)
-        assertEquals("Too big", ModelsPresentation.fitText(RamFitVerdict.TOO_BIG))
+        assertEquals("Good", ModelsPresentation.fitText(WillItRunVerdict.GOOD))
+        assertEquals("Tight", ModelsPresentation.fitText(WillItRunVerdict.TIGHT))
+        assertEquals("Too big", ModelsPresentation.fitText(WillItRunVerdict.TOO_BIG))
+        assertEquals("Too big", ModelsPresentation.ramFitText(RamFitVerdict.TOO_BIG))
+    }
+
+    @Test
+    fun `download button names the size when known`() {
+        assertEquals("Download", ModelsPresentation.downloadButtonLabel(null))
+        assertEquals("Download", ModelsPresentation.downloadButtonLabel(0))
+        assertEquals("Download 468 MB", ModelsPresentation.downloadButtonLabel(468L * 1024 * 1024))
+    }
+
+    @Test
+    fun `saved speed tests stay local and name tokens per second`() {
+        val sample = SavedSpeedTest(
+            modelId = "m1",
+            tokensPerSecond = 12.5,
+            backend = "CPU",
+            savedAtMs = 1,
+            loadMillis = 800,
+            firstTextMillis = 25.0,
+        )
+        val lines = ModelsPresentation.savedSpeedTestLines(sample)
+        assertTrue(lines.first().contains("Saved on this phone"))
+        assertTrue(lines.first().contains("12.5 tokens/s"))
+        assertTrue(lines.any { it.contains("Load: 800 ms") })
+        assertTrue(ModelsPresentation.savedSpeedTestLines(null).isEmpty())
     }
 
     @Test

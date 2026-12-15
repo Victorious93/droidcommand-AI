@@ -135,7 +135,7 @@ here unless the audit says what was actually run.
 | Area | What exists in-repo |
 |---|---|
 | 🧠 **Agent core** | State machine, tool registry/executor, planner, Forge objective loop, Pilot/Forge session (`core-agent`) |
-| 🔌 **LLM providers** | Anthropic, OpenAI, Google Gemini, Groq, on-device (llama.cpp/GGUF), and **PC-hosted** models (Ollama / OpenAI-compatible) behind one factory; an owner **inference policy** decides where text may go ([`docs/INFERENCE_POLICY.md`](docs/INFERENCE_POLICY.md), [`docs/PC_HOSTED_MODELS.md`](docs/PC_HOSTED_MODELS.md)). Mock-server tests — **no live API calls in CI** |
+| 🔌 **LLM providers** | Anthropic, OpenAI, Google Gemini, Groq, on-device (llama.cpp/GGUF by default, optional LiteRT-LM for `.litertlm` files you already have), and **PC-hosted** models (Ollama / OpenAI-compatible) behind one factory; an owner **inference policy** decides where text may go ([`docs/INFERENCE_POLICY.md`](docs/INFERENCE_POLICY.md), [`docs/PC_HOSTED_MODELS.md`](docs/PC_HOSTED_MODELS.md)). Optional **Model shelf** (off by default) searches Hugging Face for GGUF files and shows a Will-it-run estimate. Mock-server tests — **no live API calls in CI** |
 | 🛡️ **Security** | Fail-closed `SecurityPolicyEnforcer` / `SecureToolExecutor` (allow / require-approval / deny), grants, audit log, secrets vault ([`docs/SECURITY.md`](docs/SECURITY.md)) |
 | 🔨 **Build & deploy (Forge)** | Workspace/pipeline, local process executor (refuses Android project type), remote build delegation, APK lifecycle pipeline (real device executor PLANNED) |
 | 📱 **Execution targets** | Android device-control tools (ADB seam), shell allow-list, root-gated tools (`NullRootExecutor` default), Termux `RUN_COMMAND`, Shizuku |
@@ -145,6 +145,7 @@ here unless the audit says what was actually run.
 | 📱 **Supervised phone control** | The AI looks at this phone's screen (Shizuku or ADB dump + screenshot) and proposes **one** tap, type, scroll, Back, Home, or open-app step. You approve each step on a card. **Off by default**; restoring a settings backup forces it off. Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. Never run on a real phone in this repo |
 | 📼 **Record and replay** | After a supervised run, save the steps and play them back with **no AI**. You still approve each step. Second switch, **off by default**; a settings restore forces it off. Recordings stay on this phone. Never run on a real phone ([`docs/RECORD_AND_REPLAY.md`](docs/RECORD_AND_REPLAY.md)) |
 | 🃏 **Answer cards** | `core-generated-ui`: tappable answer cards in Chat |
+| ⚡ **Quick offline commands** | `core-quick-commands`: short phrases (flashlight, battery, volume, camera, alarm, Do Not Disturb) after a confirm tap. **Off by default**; never uses the internet. See [`docs/QUICK_OFFLINE_COMMANDS.md`](docs/QUICK_OFFLINE_COMMANDS.md) |
 | 📚 **Knowledge** | Conversations (Room), RAG, knowledge graph, on-device Markdown notes vault (`core-notes`), web search |
 | 🎙️ **Voice** | STT/TTS logic and on-device neural voice wrappers (never run on a device) |
 | 💬 **Communications** | `core-communications`: owner-grant based `communications.*` capabilities for VictorBots/VictorSMS — JVM-tested; Android transport built but never run ([`docs/COMPANION_COMMS.md`](docs/COMPANION_COMMS.md)) |
@@ -293,9 +294,9 @@ signing/             Committed DEBUG keystore only
 docs/                Architecture, audit, security, fleet, manual, integration plans
 ```
 
-`settings.gradle.kts` is the source of truth: **57** modules are always included. Android modules join with
+`settings.gradle.kts` is the source of truth: **59** modules are always included (including `core-llm-litert` and `core-quick-commands`). Android modules join with
 `-PincludeAndroid=true`: `:app`, `:core-conversations`, `:core-companion`, `:core-rag-android`,
-`:core-templates-android`, `:core-knowledge-android`, `:core-llm-local-android`, `:core-voice-android`,
+`:core-templates-android`, `:core-knowledge-android`, `:core-llm-local-android`, `:core-llm-litert-android`, `:core-voice-android`,
 `:core-voice-neural-android`. Re-check the file before trusting these counts as they age.
 
 ## 📖 Documentation map
@@ -311,6 +312,7 @@ docs/                Architecture, audit, security, fleet, manual, integration p
 | [`docs/ON_DEVICE_GGUF_CHECKLIST.md`](docs/ON_DEVICE_GGUF_CHECKLIST.md) · [`docs/FIRST_DEVICE_RUN.md`](docs/FIRST_DEVICE_RUN.md) | Device checklists |
 | [`docs/SIGNING.md`](docs/SIGNING.md) | Debug vs release signing |
 | [`docs/KAI_INTEGRATION.md`](docs/KAI_INTEGRATION.md) · [`docs/KAI_INTEGRATION_PLAN.md`](docs/KAI_INTEGRATION_PLAN.md) | Kai capability map and phased plan (Phase 2 needs owner approval) |
+| [`docs/QUICK_OFFLINE_COMMANDS.md`](docs/QUICK_OFFLINE_COMMANDS.md) | Short on-phone commands (flashlight, volume, alarm) after a confirm tap |
 
 ## 🏷️ Status conventions
 
