@@ -16,7 +16,7 @@ Idea only from [droidrun/Mobilerun](https://github.com/droidrun/Mobilerun) (MIT)
 
 Imported recordings start **off**. You see their steps first. Turn one on only after you have looked at it.
 
-Needs **Shizuku** (or an ADB shell), same as supervised control.
+Needs DroidCommand screen control (Android Settings → Accessibility) **or** Shizuku (or an ADB shell), same as supervised control.
 
 ## Replay rules
 

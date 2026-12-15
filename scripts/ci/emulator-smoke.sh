@@ -111,6 +111,28 @@ if [[ $verdict -ne 0 || $adb_status -eq 124 || $adb_status -eq 137 ]]; then
   exit 1
 fi
 
+# ---- 1b. mandatory accessibility screen-control check ------------------------------------------------------------
+# Its own instrumentation process: a UiAutomation connected with default flags in the batch above would suppress
+# accessibility services for that process. The test turns DroidCommand screen control on through `settings put secure`
+# and puts the old value back; the delete below is a backstop in case the process died before its @After ran.
+A11Y_TEST="ai.droidcommand.app.supervised.AccessibilityScreenControlTest#readsTheScreenScrollsAndGoesHomeWithoutShizuku"
+set +e
+timeout --kill-after=15s 300s adb shell am instrument -w -r -e class "$A11Y_TEST" "$RUNNER" 2>&1 | tee "$OUT/a11y-instrument.log"
+a11y_status=${PIPESTATUS[0]}
+set -e
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1 || true
+adb logcat -d -s A11YCONTROL:I > "$OUT/a11y-logcat.txt" 2>/dev/null || true
+set +e
+python3 -I scripts/ci/verify-instrumentation.py "$OUT/a11y-instrument.log" \
+  --require "$A11Y_TEST" --expect-count 1 --summary "$OUT/a11y-verdict.md"
+a11y_verdict=$?
+set -e
+if [[ $a11y_verdict -ne 0 || $a11y_status -eq 124 || $a11y_status -eq 137 ]]; then
+  echo "::error::accessibility screen-control test did not pass (see emulator-logs/a11y-instrument.log)"
+  save_failure_logs
+  exit 1
+fi
+
 # ---- 2. mandatory cold-start fault matrix -------------------------------------------------------------------------
 FAKES="$OUT/fake-providers"
 mkdir -p "$FAKES"
@@ -161,6 +183,8 @@ fi
   echo "Emulator validation for commit \`${GITHUB_SHA:-unknown}\` ($(adb shell getprop ro.product.cpu.abi | tr -d '\r'), API $(adb shell getprop ro.build.version.sdk | tr -d '\r')):"
   cat "$OUT/instrument-verdict.md"
   echo "- Cold-start fault matrix, ${STARTS} cold starts per scenario: $(grep -c $'\tPASS\t' "$OUT/startup-matrix.tsv") passed, $(grep -c $'\tFAIL\t' "$OUT/startup-matrix.tsv" || true) failed (scenarios: no companion, 7 VictorLaunch-theme provider fault shapes, 3 VictorSuite My PC provider fault shapes)."
+  echo "- Accessibility screen control (read this app, scroll gesture, Home, read the launcher; no Shizuku):"
+  cat "$OUT/a11y-verdict.md"
   echo "- Screenshot walk (every primary screen plus the approval and System Toolbox dialogs):"
   cat "$OUT/screenshot-verdict.md"
 } > "$OUT/validation-summary.md"
