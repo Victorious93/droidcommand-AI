@@ -8,4 +8,6 @@
     <string name="shortcut_toolbox">Toolbox</string>
     <string name="shortcut_notes">Notes</string>
     <string name="shortcut_automation">VictorTasker</string>
+    <string name="screen_control_service_label">DroidCommand screen control</string>
+    <string name="screen_control_service_description">Lets DroidCommand AI read this screen and tap, type or scroll for supervised phone control. It does nothing on its own: each step waits until you tap Approve in DroidCommand, and Supervised phone control must also be switched on under Advanced. Login, password, payment and permission screens are handed back to you. Password text is never read.</string>
 </resources>
