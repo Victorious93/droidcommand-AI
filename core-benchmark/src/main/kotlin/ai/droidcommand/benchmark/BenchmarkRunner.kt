@@ -201,10 +201,11 @@ data class BenchmarkReport(
         appendLine("Planner: $planner. Model: ${model.ifBlank { "n/a" }}. Device: $device. Started: $startedAt.")
         if (planner == "oracle") appendLine("This run used the scripted oracle: it checks the harness, not an AI.")
         appendLine()
-        appendLine("| Task | Result | Steps | Model calls | Seconds | Ended because |")
-        appendLine("|---|---|---|---|---|---|")
+        appendLine("| Task | Result | Steps | Model calls | Seconds | App in front at the end | Ended because |")
+        appendLine("|---|---|---|---|---|---|---|")
         results.forEach {
-            appendLine("| ${it.id} | ${it.outcome} | ${it.steps} | ${it.modelCalls} | ${it.durationMs / 1000} | ${it.endReason.replace('|', '/').take(160)} |")
+            val reason = it.endReason.replace('|', '/').take(160)
+            appendLine("| ${it.id} | ${it.outcome} | ${it.steps} | ${it.modelCalls} | ${it.durationMs / 1000} | ${it.endPackage.ifBlank { "-" }} | $reason |")
         }
     }
 

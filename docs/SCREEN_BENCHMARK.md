@@ -22,7 +22,7 @@ still has no auto-approve.
 | `open_clock` | Open the Clock app. | Clock is in front |
 | `open_calendar` | Open the Calendar app. | Calendar is in front |
 | `home_from_contacts` | Go back to the home screen. | The launcher is in front |
-| `back_out_of_clock` | Leave Clock with Back. | The launcher is in front |
+| `back_out_of_contacts` | Leave Contacts with Back. | The launcher is in front |
 | `clock_timer_tab` | Open Clock and switch to Timer. | A `timer_setup` element is on screen |
 | `contacts_new_name` | Start a new contact, type Ada, don't save. | A Contacts text box holds "Ada" |
 

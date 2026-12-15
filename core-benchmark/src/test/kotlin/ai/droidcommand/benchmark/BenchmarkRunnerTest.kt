@@ -87,7 +87,7 @@ class BenchmarkRunnerTest {
     fun `the scripted oracle passes every task the fake phone supports`() {
         val phone = FakePhone()
         val runner = BenchmarkRunner(phone, phone)
-        val ids = listOf("open_contacts", "open_clock", "home_from_contacts", "back_out_of_clock", "clock_timer_tab")
+        val ids = listOf("open_contacts", "open_clock", "home_from_contacts", "back_out_of_contacts", "clock_timer_tab")
         ids.forEach { id ->
             val result = runner.run(task(id), OraclePlanner(task(id).oracle))
             assertEquals(Outcome.PASSED, result.outcome, "$id: ${result.endReason}")
