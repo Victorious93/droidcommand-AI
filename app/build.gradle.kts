@@ -248,6 +248,9 @@ dependencies {
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.01.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    // Screen-control benchmark harness (it presses Approve for each step), kept out of the APK: test APK only.
+    androidTestImplementation(project(":core-benchmark"))
+    androidTestImplementation(project(":core-llm-openai"))
 }
 
 kotlin {
