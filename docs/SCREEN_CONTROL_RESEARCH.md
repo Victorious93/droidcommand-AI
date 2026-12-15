@@ -11,7 +11,7 @@ A separate, owner-driven loop on **this** phone (not phone-to-phone streaming, a
 1. Turn on **Advanced → Built-in features → Supervised phone control** (off by default; a settings restore forces it off).
 2. Open **Advanced → This phone → Supervised phone control**.
 3. Type a goal and tap **Start**. The app reads the current screen (Shizuku `uiautomator dump` plus a screenshot).
-4. The model proposes **one** step. You tap **Approve this step** or **Stop**. Nothing runs in the background and there is no batch approve.
+4. The model Chat is set to proposes **one** step (a `.gguf` file, or a `.litertlm` file through LiteRT-LM when Faster engine is on). If Chat is on a `.litertlm` file and Faster engine is off, the run fails with a plain message; it does not silently pick a `.gguf` file or a cloud provider. You tap **Approve this step** or **Stop**. Nothing runs in the background and there is no batch approve.
 5. After each approved step it reads the screen again, until the goal is done, you stop, or 25 steps.
 
 Hands control back (stops and asks you to do it) on login/password fields, OTP/2FA, captchas, payment/checkout/banking, permission dialogs, and system settings. It will not tap Approve, Allow once, Send, Pay, Buy, Delete, Uninstall, or Install in any app, will not type passwords or card numbers, and will not control this app's own cards or VictoryPed, VictorLink64, MatchVictorious, or VictorOps Zombies. `allowUiActions` and `externalControlEnabled` are unchanged (still off / not exposed in Chat). FleetCatalog is not touched. Steps are logged on this phone only (audit log + a local receipt file with before/after screenshot paths).
