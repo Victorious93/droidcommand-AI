@@ -137,6 +137,7 @@ class AssistantCapabilitySettingsStoreTest {
         assertFalse(restored.supervisedPhoneControlEnabled)
         assertFalse(restored.fasterEngineEnabled)
         assertFalse(restored.quickOfflineCommandsEnabled)
+        assertFalse(restored.recordAndReplayEnabled)
         assertFalse(encoded.contains("huggingface.hub.token"))
         assertFalse(encoded.contains("hf_"))
         assertFalse(encoded.contains("externalControlEnabled"))
@@ -166,6 +167,27 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `record and replay defaults off and restoring a settings backup cannot silently turn it on`() {
+        val defaults = AssistantCapabilitySettings()
+        assertFalse(defaults.recordAndReplayEnabled)
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(recordAndReplayEnabled = true, supervisedPhoneControlEnabled = true),
+        )
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertTrue(live.recordAndReplayEnabled)
+        assertTrue(live.supervisedPhoneControlEnabled)
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.recordAndReplayEnabled)
+        assertFalse(restored.supervisedPhoneControlEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("allowUiActions"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
     fun `restoring a settings backup cannot silently turn the faster engine on`() {
         val encoded = FileAssistantCapabilitySettingsStore.encode(
             AssistantCapabilitySettings(fasterEngineEnabled = true, brainEnabled = true),
@@ -181,6 +203,7 @@ class AssistantCapabilitySettingsStoreTest {
         assertFalse(restored.generatedUiEnabled)
         assertFalse(restored.supervisedPhoneControlEnabled)
         assertFalse(restored.modelShelfEnabled)
+        assertFalse(restored.recordAndReplayEnabled)
         assertFalse(encoded.contains("externalControlEnabled"))
         assertFalse(encoded.contains("allowUiActions"))
         assertFalse(encoded.contains("password"))
@@ -218,6 +241,16 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `record and replay stays off unless the owner enables it`() {
+        val store = InMemoryAssistantCapabilitySettingsStore()
+        assertFalse(store.load().recordAndReplayEnabled)
+        assertFalse(AssistantCapabilitySettings().recordAndReplayEnabled)
+        store.save(AssistantCapabilitySettings(recordAndReplayEnabled = true))
+        assertTrue(store.load().recordAndReplayEnabled)
+        assertEquals(listOf(AssistantCapability.RECORD_AND_REPLAY), store.load().enabledCapabilities())
+    }
+
+    @Test
     fun `brain stays off unless the owner enables it and that does not enable other gates`() {
         val file = Files.createTempDirectory("kai-settings").resolve("assistant.settings")
         val store = FileAssistantCapabilitySettingsStore(file)
@@ -247,6 +280,7 @@ class AssistantCapabilitySettingsStoreTest {
         assertFalse(restored.supervisedPhoneControlEnabled)
         assertFalse(restored.fasterEngineEnabled)
         assertFalse(restored.modelShelfEnabled)
+        assertFalse(restored.recordAndReplayEnabled)
         assertFalse(encoded.contains("externalControlEnabled"))
         assertFalse(encoded.contains("password"))
         assertFalse(encoded.contains("secret"))

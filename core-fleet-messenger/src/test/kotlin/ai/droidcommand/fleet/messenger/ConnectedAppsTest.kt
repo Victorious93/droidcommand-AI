@@ -56,6 +56,7 @@ class ConnectedAppsTest {
         assertFalse("skillFileImportEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
         assertFalse("modelShelfEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
         assertFalse("supervisedPhoneControlEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
+        assertFalse("recordAndReplayEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
         assertFalse("quickOfflineCommandsEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
         assertFalse("fasterEngineEnabled" in ConnectedAppPurposes.gatesWithoutAHome)
     }

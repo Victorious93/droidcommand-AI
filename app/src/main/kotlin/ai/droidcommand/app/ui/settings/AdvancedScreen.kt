@@ -376,6 +376,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.GENERATED_UI to "Answer cards",
         AssistantCapability.SCHEDULED_CHECKINS to "Scheduled check-ins",
         AssistantCapability.SUPERVISED_PHONE_CONTROL to "Supervised phone control",
+        AssistantCapability.RECORD_AND_REPLAY to "Record and replay",
         AssistantCapability.QUICK_OFFLINE_COMMANDS to "Quick offline commands",
         AssistantCapability.FASTER_ENGINE to "Faster engine (LiteRT-LM)",
         AssistantCapability.MODEL_SHELF to "Model shelf",
@@ -418,6 +419,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.GENERATED_UI -> viewModel.setGeneratedUiEnabled(on)
                                 AssistantCapability.SCHEDULED_CHECKINS -> viewModel.setScheduledCheckInsEnabled(on)
                                 AssistantCapability.SUPERVISED_PHONE_CONTROL -> viewModel.setSupervisedPhoneControlEnabled(on)
+                                AssistantCapability.RECORD_AND_REPLAY -> viewModel.setRecordAndReplayEnabled(on)
                                 AssistantCapability.QUICK_OFFLINE_COMMANDS -> viewModel.setQuickOfflineCommandsEnabled(on)
                                 AssistantCapability.FASTER_ENGINE -> viewModel.setFasterEngineEnabled(on)
                                 AssistantCapability.MODEL_SHELF -> viewModel.setModelShelfEnabled(on)
