@@ -71,4 +71,23 @@ class SubscriptionCodingAgentsTest {
         assertFailsWith<IllegalArgumentException> { ForegroundSessionRequest("", "echo hi") }
         assertFailsWith<IllegalArgumentException> { ForegroundSessionRequest("x", " ") }
     }
+
+    private val token = "0123456789abcdef".repeat(4)
+
+    @Test
+    fun `phone control registers the loopback endpoint with Claude Code and masks the token on screen`() {
+        val req = PhoneControlForAgents.connectRequest("http://127.0.0.1:47821/mcp", token, RunCommandTargets.TERMUX)
+        assertTrue(req.script.contains("claude mcp add --scope user --transport http dca-phone http://127.0.0.1:47821/mcp --header \"Authorization: Bearer $token\""))
+        assertTrue(req.script.contains("claude mcp remove dca-phone -s user"))
+        assertTrue(req.shownScript.contains("0123…cdef"))
+        assertTrue(!req.shownScript.contains(token))
+        assertEquals(listOf("-l", "-c", req.script), req.arguments)
+    }
+
+    @Test
+    fun `phone control refuses anything but the loopback endpoint and a hex token`() {
+        assertFailsWith<IllegalArgumentException> { PhoneControlForAgents.connectClaudeCode("http://10.0.0.2:47821/mcp", token) }
+        assertFailsWith<IllegalArgumentException> { PhoneControlForAgents.connectClaudeCode("http://127.0.0.1:47821/mcp; rm -rf ~", token) }
+        assertFailsWith<IllegalArgumentException> { PhoneControlForAgents.connectClaudeCode("http://127.0.0.1:47821/mcp", "\"; id; \"" + "a".repeat(60)) }
+    }
 }
