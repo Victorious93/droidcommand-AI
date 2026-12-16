@@ -68,9 +68,10 @@ class PcVoicePinnedTrustManagerTest {
         val failed = CertificateException("fixture trust rejection")
         val platform = FakePlatform().apply { error = failed }
         val trust = PcVoicePinnedTrustManager(platform, pin(peer))
-        assertSame(failed, assertFailsWith<CertificateException> {
+        val denied = assertFailsWith<CertificateException> {
             trust.checkServerTrusted(arrayOf(peer), "RSA")
-        })
+        }
+        assertSame(failed, denied)
     }
 
     @Test
