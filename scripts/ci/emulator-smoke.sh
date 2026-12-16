@@ -227,6 +227,9 @@ if [[ -f "$VICTORSUITE_APK" ]]; then
   bounded 60s adb root
   bounded 120s adb wait-for-device
   bounded 120s bash -c 'until [[ "$(timeout 15s adb shell id -u 2>/dev/null | tr -d "\r")" == "0" ]]; do sleep 2; done'
+  # The test's own shell commands are not root, so the screen is opened here; the test waits for it.
+  { adb shell am start -W -n com.termux/com.termux.victor.shellbroker.android.ShellBrokerSettingsActivity 2>&1 || true; } | tee "$OUT/victorsuite-settings-start.log"
+  grep -q "Status: ok" "$OUT/victorsuite-settings-start.log" || { echo "::error::could not open VictorSuite's Remote shell access screen as root"; save_failure_logs; exit 1; }
   set +e
   timeout --kill-after=15s 600s adb shell am instrument -w -r -e class "$LIVE_TEST" -e victorsuite_live 1 "$RUNNER" 2>&1 | tee "$OUT/victorsuite-live-instrument.log"
   live_status=${PIPESTATUS[0]}

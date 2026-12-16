@@ -36,9 +36,10 @@ import java.util.regex.Pattern
  * What is real: both APKs (VictorSuite is built from a pinned commit by android-emulator.yml), the AIDL binder, VictorSuite's
  * caller pinning (package + signing certificate), its owner switch, its approval screen and its executor. What is simulated:
  * the VictorLinux coordinator (a [TerminalRelay] in this test) and the owner's taps (UiAutomator). The settings screen is opened
- * with a root `am start` because it is not exported; on a phone the owner opens it from VictorSuite's drawer.
+ * by emulator-smoke.sh with a root `adb shell am start` because it is not exported; on a phone the owner opens it from
+ * VictorSuite's drawer.
  *
- * Runs only with `-e victorsuite_live 1`, because it needs VictorSuite installed and the emulator's adbd running as root.
+ * Runs only with `-e victorsuite_live 1`, because it needs VictorSuite installed and its Remote shell access screen open.
  */
 @RunWith(AndroidJUnit4::class)
 class VictorSuiteLiveShellTest {
@@ -130,8 +131,10 @@ class VictorSuiteLiveShellTest {
             assertTrue(early.output.isEmpty() && early.relayCalls.isEmpty())
 
             // 2. The owner turns remote shell access on and trusts DroidCommand AI in VictorSuite's own screen.
-            val started = shell("am start -W -n $VICTORSUITE/$SETTINGS_ACTIVITY")
-            assertTrue("could not open VictorSuite's settings (adbd must be root): $started", device.wait(Until.hasObject(By.text("Allow remote shell requests")), 20_000))
+            // emulator-smoke.sh opens the screen with a root `adb shell am start` before this test starts: the screen is not
+            // exported, and this process's own shell commands do not run as root. A local run can open it by hand.
+            if (!device.wait(Until.hasObject(By.text("Allow remote shell requests")), 10_000)) shell("am start -n $VICTORSUITE/$SETTINGS_ACTIVITY")
+            assertTrue("VictorSuite's Remote shell access screen is not showing (emulator-smoke.sh opens it as root)", device.wait(Until.hasObject(By.text("Allow remote shell requests")), 20_000))
             device.findObject(By.text("Allow remote shell requests")).click()
             assertTrue(waitFor(5_000) { device.findObject(By.text("Allow remote shell requests"))?.isChecked == true })
             device.findObject(By.textStartsWith("Trust an installed app")).click()
