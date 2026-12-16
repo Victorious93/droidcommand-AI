@@ -1,6 +1,7 @@
 package ai.droidcommand.app.checkins
 
 import ai.droidcommand.agent.InMemoryConversationStore
+import ai.droidcommand.app.litert.LiteRtModelRuntime
 import ai.droidcommand.app.localmodels.LocalModelRuntime
 import ai.droidcommand.checkins.CheckInAsk
 import ai.droidcommand.checkins.CheckInLlmOutcome
@@ -29,6 +30,7 @@ class CheckInAskImpl @Inject constructor(
     private val vault: EncryptedSecretsVault,
     private val transport: HttpTransport,
     private val localModels: LocalModelRuntime,
+    private val liteRtModels: LiteRtModelRuntime,
 ) : CheckInAsk {
     override fun complete(prompt: String): CheckInLlmOutcome {
         val result = if (inference.policy().routed) {
@@ -49,9 +51,10 @@ class CheckInAskImpl @Inject constructor(
                 InMemoryConversationStore(),
                 transport = transport,
                 local = localModels.resources,
+                liteRt = liteRtModels.resources,
             )
             return try {
-                session.sendLocal(localId, prompt)
+                session.sendOnDevice(localId, prompt)
             } finally {
                 session.close()
             }

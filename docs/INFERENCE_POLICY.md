@@ -7,6 +7,12 @@ PC server setup: `docs/PC_HOSTED_MODELS.md`. On-device models: `docs/ON_DEVICE_G
 
 Chat → Options → **Where replies come from**.
 
+Each choice shows its possible destinations in fallback order before you select it. This is a policy comparison, not
+a network test, per-task preset, or a prediction for the next reply. For private notes use **This device only**;
+for inference confined to your own PC use **My PC only**. Manual mode can still use cloud models if you pick one.
+Cloud fallback keeps its existing explicit confirmation.
+
+
 | Policy | Tried, in this order | Never receives anything |
 |---|---|---|
 | Use the model I pick (default) | Whatever is picked in Chat, as before this feature existed | n/a: nothing is restricted |

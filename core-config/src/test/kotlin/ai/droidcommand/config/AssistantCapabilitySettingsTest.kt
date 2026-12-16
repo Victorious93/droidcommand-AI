@@ -7,10 +7,18 @@ import kotlin.test.assertTrue
 
 class AssistantCapabilitySettingsTest {
     @Test
+    fun `custom assistants toggle defaults off`() {
+        assertFalse(AssistantCapabilitySettings().customAssistantsEnabled)
+        assertFalse(AssistantCapabilitySettings.DISABLED.customAssistantsEnabled)
+        assertFalse(AssistantCapabilitySettings.DISABLED.isEnabled(AssistantCapability.CUSTOM_ASSISTANTS))
+    }
+
+    @Test
     fun `defaults are all off`() {
         val settings = AssistantCapabilitySettings()
         assertEquals(AssistantCapabilitySettings.DISABLED, settings)
         assertTrue(settings.enabledCapabilities().isEmpty())
+        assertFalse(settings.modelShelfEnabled)
         for (capability in AssistantCapability.entries) {
             assertFalse(settings.isEnabled(capability))
             assertTrue(settings.disabledReason(capability).contains("disabled"))
@@ -26,6 +34,14 @@ class AssistantCapabilitySettingsTest {
         assertFalse(encoded.contains("password"))
         assertFalse(encoded.contains("api_key"))
         assertFalse(encoded.contains("secret"))
+        assertFalse(encoded.contains("huggingface.hub.token"))
+        assertFalse(encoded.contains("hf_"))
+        val shelfOn = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(modelShelfEnabled = true),
+        )
+        assertTrue(shelfOn.contains("modelShelfEnabled=true"))
+        assertFalse(shelfOn.contains("huggingface.hub.token"))
+        assertFalse(shelfOn.contains("hf_"))
     }
 
     @Test
@@ -54,6 +70,12 @@ class AssistantCapabilitySettingsTest {
         assertFalse(loaded.mailboxAccessEnabled)
         assertFalse(loaded.smsAccessEnabled)
         assertFalse(loaded.cloudTransferEnabled)
+        assertFalse(loaded.quickOfflineCommandsEnabled)
+        assertFalse(loaded.supervisedPhoneControlEnabled)
+        assertFalse(loaded.recordAndReplayEnabled)
+        assertFalse(loaded.fasterEngineEnabled)
+        assertFalse(loaded.modelShelfEnabled)
+        assertFalse(loaded.customAssistantsEnabled)
         assertEquals(
             listOf(AssistantCapability.MCP_CLIENT, AssistantCapability.LINUX_ENVIRONMENT),
             loaded.enabledCapabilities(),

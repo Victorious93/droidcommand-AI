@@ -6,7 +6,8 @@ import ai.droidcommand.config.AssistantCapabilitySettings
 /**
  * Owner-facing labels for the Kai-integration gates.
  * The gates themselves stay default OFF. Brain, Bot Maker, Skill files, Skill file import,
- * Answer cards, and Scheduled check-ins can be turned on.
+ * Answer cards, Scheduled check-ins, Supervised phone control, Record and replay,
+ * Quick offline commands, Faster engine, the Model shelf, and Custom assistants can be turned on.
  */
 data class KaiCapabilityRow(
     val capability: AssistantCapability,
@@ -32,6 +33,18 @@ object KaiCapabilityCopy {
                         "Tappable choices, yes/no, or a tiny form in Chat. A tap only sends your reply as a chat message. Off until you turn it on."
                     AssistantCapability.SCHEDULED_CHECKINS ->
                         "The AI runs a short prompt on a schedule and shows the result as a notification and a note. It cannot send messages, run tools, or change anything. Off until you turn it on."
+                    AssistantCapability.CUSTOM_ASSISTANTS ->
+                        "Named Chat assistants with their own instructions, model, and a shorter list of skills and tools. Off until you turn it on."
+                    AssistantCapability.SUPERVISED_PHONE_CONTROL ->
+                        "The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. Off until you turn it on."
+                    AssistantCapability.RECORD_AND_REPLAY ->
+                        "After a supervised run, save the steps and play them back later with no AI. You still approve each step. Off until you turn it on."
+                    AssistantCapability.QUICK_OFFLINE_COMMANDS ->
+                        "Short phrases like turn on the flashlight run on this phone, offline, after you tap Do it. Off until you turn it on."
+                    AssistantCapability.FASTER_ENGINE ->
+                        "A second on-phone engine (LiteRT-LM) for .litertlm files you already have. GGUF stays the default. Off until you turn it on."
+                    AssistantCapability.MODEL_SHELF ->
+                        "Search Hugging Face for GGUF files, see a Will it run on my phone? estimate, and download through the existing catalog downloader. Off until you turn it on."
                     else -> "Off until a later phase turns this on."
                 },
                 enabled = settings.isEnabled(capability),
@@ -47,10 +60,16 @@ object KaiCapabilityCopy {
         AssistantCapability.CLOUD_TRANSFER -> "Cloud file transfer"
         AssistantCapability.GENERATED_UI -> "Answer cards"
         AssistantCapability.SCHEDULED_CHECKINS -> "Scheduled check-ins"
+        AssistantCapability.SUPERVISED_PHONE_CONTROL -> "Supervised phone control"
+        AssistantCapability.RECORD_AND_REPLAY -> "Record and replay"
         AssistantCapability.SKILL_SCRIPTS -> "Skill scripts"
         AssistantCapability.SKILL_FILE_IMPORT -> "Skill file import"
         AssistantCapability.KAI_BUILD -> "Kai Build"
         AssistantCapability.BRAIN -> "Brain notes"
         AssistantCapability.BOT_MAKER -> "Bot Maker"
+        AssistantCapability.MODEL_SHELF -> "Model shelf"
+        AssistantCapability.QUICK_OFFLINE_COMMANDS -> "Quick offline commands"
+        AssistantCapability.FASTER_ENGINE -> "Faster engine (LiteRT-LM)"
+        AssistantCapability.CUSTOM_ASSISTANTS -> "Custom assistants"
     }
 }

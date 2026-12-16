@@ -37,6 +37,8 @@ on:
       - "app/**"
       - "signing/**"
       - ".github/workflows/android-emulator.yml"
+      - "scripts/ci/emulator-smoke.sh"
+      - "scripts/ci/image-share-fixture/**"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle.properties"
@@ -50,8 +52,66 @@ permissions:
   contents: read
 
 jobs:
+  # The live fleet check (emulator-smoke.sh step 4) runs DroidCommand AI against the real VictorSuite app. No VictorSuite
+  # release carries the shell broker yet (the newest, v0.118.3.65, predates it), so VictorSuite's own debug APK is built
+  # here from a pinned commit of github.com/Victorious93/VictorSuite. Move VICTORSUITE_REF forward deliberately; a
+  # VictorSuite change that breaks the DroidCommand contract then shows up as a red check on that bump.
+  victorsuite-apk:
+    name: Build VictorSuite (pinned) for the live fleet check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VICTORSUITE_REF: a82adf27d36d99241a9d9b7dfeae0ce75874c60b
+    steps:
+      - name: Check out VictorSuite at the pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: Victorious93/VictorSuite
+          ref: ${{ env.VICTORSUITE_REF }}
+          path: victorsuite
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
+      - name: Install VictorSuite's SDK components
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
+
+      - name: Assemble VictorSuite debug APKs (one retry for transient downloads)
+        working-directory: victorsuite
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon || { echo "retrying once"; sleep 30; ./gradlew :app:assembleDebug --no-daemon; }
+
+      - name: Keep the x86_64 APK
+        run: |
+          set -euo pipefail
+          apk="$(ls victorsuite/app/build/outputs/apk/debug/*_x86_64.apk)"
+          mkdir -p victorsuite-apk
+          cp "$apk" victorsuite-apk/victorsuite-x86_64-debug.apk
+          echo "$VICTORSUITE_REF" > victorsuite-apk/REF
+          (cd victorsuite-apk && sha256sum victorsuite-x86_64-debug.apk > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Upload VictorSuite APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: victorsuite-x86_64-debug
+          path: victorsuite-apk/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
   emulator:
     name: Launch :app on emulator (API 28, x86_64)
+    needs: victorsuite-apk
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -129,6 +189,16 @@ jobs:
           done
           echo "assemble failed after all retries"
           exit 1
+
+      - name: Download the pinned VictorSuite APK
+        uses: actions/download-artifact@v4
+        with:
+          name: victorsuite-x86_64-debug
+          path: victorsuite-apk
+
+      - name: Verify the VictorSuite APK checksum
+        working-directory: victorsuite-apk
+        run: sha256sum -c SHA256SUMS
 
       - name: Run launch smoke test on emulator
         uses: reactivecircus/android-emulator-runner@v2
