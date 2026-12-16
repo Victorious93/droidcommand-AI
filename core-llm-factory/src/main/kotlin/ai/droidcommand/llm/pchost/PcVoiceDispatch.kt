@@ -16,13 +16,13 @@ internal data class PcVoiceRoute(
     val settingsRevision: String,
     val policy: InferencePolicy,
     val target: PcHostTarget,
-    val authenticatedPrivateConnection: Boolean,
+    val binding: PcVoicePrivateBinding?,
     val inspectedLocation: PcModelLocation,
     val inspectedUpstream: String? = null,
 ) {
     val eligible: Boolean
         get() = settingsRevision.isNotBlank() && policy == InferencePolicy.PC_ONLY &&
-            authenticatedPrivateConnection && target.model.isNotBlank() &&
+            binding != null && target.model.isNotBlank() &&
             target.location == PcModelLocation.SERVER_LOCAL && target.upstream == null &&
             inspectedLocation == PcModelLocation.SERVER_LOCAL && inspectedUpstream == null
 }

@@ -16,7 +16,7 @@ class PcVoiceDispatchTest {
     private val route = PcVoiceRoute(
         "settings-1", InferencePolicy.PC_ONLY,
         PcHostTarget(PcHostKind.OLLAMA, address, "test-model", PcModelLocation.SERVER_LOCAL, toolsForced = true),
-        authenticatedPrivateConnection = true, inspectedLocation = PcModelLocation.SERVER_LOCAL,
+        binding = PcVoicePrivateBinding("a".repeat(64), "fixture-path"), inspectedLocation = PcModelLocation.SERVER_LOCAL,
     )
     private fun dispatch() = assertNotNull(PcVoiceDispatch.fromSendTap(route, "  reviewed text  "))
 
@@ -36,11 +36,12 @@ class PcVoiceDispatchTest {
     @Test fun `unverified or changed routes and background sends fail closed`() {
         listOf(
             null,
-            route.copy(authenticatedPrivateConnection = false),
+            route.copy(binding = null),
             route.copy(inspectedLocation = PcModelLocation.UNKNOWN),
             route.copy(inspectedUpstream = "another-provider"),
             route.copy(target = route.target.copy(model = "replacement")),
             route.copy(settingsRevision = "settings-2"),
+            route.copy(binding = route.binding?.copy(privatePathId = "replacement-path")),
         ).forEach { candidate ->
             val d = dispatch()
             assertNull(d.claim(true, candidate))

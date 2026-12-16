@@ -18,7 +18,7 @@ class PcVoiceRunnerTest {
     private val route = PcVoiceRoute(
         "test-route", InferencePolicy.PC_ONLY,
         PcHostTarget(PcHostKind.OLLAMA, address, "test-model", PcModelLocation.SERVER_LOCAL, toolsForced = true),
-        authenticatedPrivateConnection = true, inspectedLocation = PcModelLocation.SERVER_LOCAL,
+        binding = PcVoicePrivateBinding("a".repeat(64), "fixture-path"), inspectedLocation = PcModelLocation.SERVER_LOCAL,
     )
     private var foreground = true
     private var requestCount = 0

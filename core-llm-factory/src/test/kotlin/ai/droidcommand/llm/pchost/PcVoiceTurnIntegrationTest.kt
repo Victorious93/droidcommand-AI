@@ -21,10 +21,10 @@ class PcVoiceTurnIntegrationTest {
         "synthetic-settings-1",
         InferencePolicy.PC_ONLY,
         PcHostTarget(PcHostKind.OLLAMA, address, "fixture-model", PcModelLocation.SERVER_LOCAL),
-        authenticatedPrivateConnection = true,
+        binding = PcVoicePrivateBinding("a".repeat(64), "fixture-path"),
         inspectedLocation = PcModelLocation.SERVER_LOCAL,
     )
-    private class Fixture(initial: PcVoiceRoute) {
+    private class Fixture(private val initial: PcVoiceRoute) {
         val gate = PcVoiceTurnGate<PcVoiceRoute>()
         var foreground = true
         var route: PcVoiceRoute? = initial
@@ -34,7 +34,22 @@ class PcVoiceTurnIntegrationTest {
         val pending = mutableMapOf<PcVoiceTurnGate.Token, PcVoiceDispatch>()
         var reply: () -> LlmResponse = { LlmResponse.Text("fixture reply") }
 
-        private fun verifiedRoute(): PcVoiceRoute? = route?.takeIf { foreground && it.eligible }
+        private fun verifiedRoute(): PcVoiceRoute? {
+            val candidate = route ?: return null
+            val observedBinding = candidate.binding ?: return null
+            val expectedBinding = initial.binding ?: return null
+            if (!foreground) return null
+            return PcVoiceRouteProof.verify(
+                PcVoiceSelection(candidate.settingsRevision, candidate.policy, candidate.target, expectedBinding),
+                PcVoiceInspectedBinding(
+                    candidate.target,
+                    observedBinding,
+                    PcModelFacts(location = candidate.inspectedLocation, upstream = candidate.inspectedUpstream),
+                    1_000L,
+                ),
+                1_001L,
+            )
+        }
 
         private val runner = PcVoiceRunner({ foreground }) {
             verifiedRoute()?.let { proof ->
@@ -90,7 +105,8 @@ class PcVoiceTurnIntegrationTest {
 
     @Test
     fun `untrusted proof and a changed queued target never connect`() {
-        val ui = Fixture(expected.copy(authenticatedPrivateConnection = false))
+        val ui = Fixture(expected)
+        ui.route = expected.copy(binding = null)
         assertNull(ui.begin())
         ui.route = expected
         val token = assertNotNull(ui.begin())
