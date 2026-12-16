@@ -216,9 +216,11 @@ dependencies {
     // needs AGP 9. That one version gap is also why `hiltViewModel()` still resolves to the
     // androidx.hilt.navigation.compose (not androidx.hilt.lifecycle.viewmodel.compose) overload,
     // producing a harmless deprecation warning at every call site until the AGP 9 upgrade.
-    // 2026-12-16: runtime, compiler and the Hilt Gradle plugin (settings.gradle.kts) are kept on one
-    // Dagger version. They had drifted (plugin 2.58, runtime 2.60.1); 2.61's compiler is built
-    // against KSP API 2.3.12, the KSP version this project uses.
+    // 2026-12-16: runtime and compiler on 2.61 (its compiler is built against KSP API 2.3.12, the
+    // KSP version this project uses). The Hilt *Gradle plugin* (settings.gradle.kts) cannot follow:
+    // every plugin release from 2.59.1 on refuses AGP below 9.0.0 at apply time, so 2.59 (needs
+    // AGP >= 8.4.0) is the newest one AGP 8.13.2 accepts. Move the plugin to this version with the
+    // AGP 9 upgrade. The runtime AAR itself declares no AGP minimum.
     implementation("com.google.dagger:hilt-android:2.61")
     ksp("com.google.dagger:hilt-android-compiler:2.61")
     implementation("androidx.hilt:hilt-navigation-compose:1.3.0")
