@@ -114,6 +114,11 @@ class VictorSuiteLiveShellTest {
     private fun worker(coordinator: FakeCoordinator, broker: VictorSuiteBrokerClient) =
         LiveFeatures({ dev }, broker, null, coordinator.relay, { type, payload -> if (type == "terminal_status") coordinator.statuses += payload })
 
+    /** What is on screen, for failure messages: the foreground package and the visible texts. */
+    private fun screen(): String =
+        "package=${device.currentPackageName} texts=" +
+            device.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { runCatching { it.text }.getOrNull() }.take(30)
+
     private fun button(label: String) = By.text(Pattern.compile("(?i)" + Pattern.quote(label)))
 
     @Test
@@ -134,14 +139,17 @@ class VictorSuiteLiveShellTest {
             // emulator-smoke.sh opens the screen with a root `adb shell am start` before this test starts: the screen is not
             // exported, and this process's own shell commands do not run as root. A local run can open it by hand.
             if (!device.wait(Until.hasObject(By.text("Allow remote shell requests")), 10_000)) shell("am start -n $VICTORSUITE/$SETTINGS_ACTIVITY")
-            assertTrue("VictorSuite's Remote shell access screen is not showing (emulator-smoke.sh opens it as root)", device.wait(Until.hasObject(By.text("Allow remote shell requests")), 20_000))
+            assertTrue(
+                "VictorSuite's Remote shell access screen is not showing (emulator-smoke.sh opens it as root). On screen: ${screen()}",
+                device.wait(Until.hasObject(By.text("Allow remote shell requests")), 20_000),
+            )
             device.findObject(By.text("Allow remote shell requests")).click()
             assertTrue(waitFor(5_000) { device.findObject(By.text("Allow remote shell requests"))?.isChecked == true })
             device.findObject(By.textStartsWith("Trust an installed app")).click()
             assertTrue(device.wait(Until.hasObject(By.clazz("android.widget.EditText")), 10_000))
             device.findObject(By.clazz("android.widget.EditText")).text = context.packageName
             device.findObject(button("Next")).click()
-            assertTrue("VictorSuite's trust confirmation must show the certificate", device.wait(Until.hasObject(By.textContains("Signing certificate")), 10_000))
+            assertTrue("VictorSuite's trust confirmation must show the certificate. On screen: ${screen()}", device.wait(Until.hasObject(By.textContains("Signing certificate")), 10_000))
             device.findObject(button("Trust")).click()
             assertTrue(device.wait(Until.hasObject(By.textContains(context.packageName)), 10_000))
             device.pressHome()
@@ -152,7 +160,7 @@ class VictorSuiteLiveShellTest {
             val command = "echo dca-live-ok uid=\$(id -u)"
             worker(allowed, broker).onInbound("terminal_open", terminalOpen("ci-allow", command))
             assertEquals(listOf("awaiting_approval"), allowed.states("ci-allow"))
-            assertTrue("VictorSuite's approval screen must appear", device.wait(Until.hasObject(By.text("Allow a shell on this phone?")), 20_000))
+            assertTrue("VictorSuite's approval screen must appear. On screen: ${screen()}", device.wait(Until.hasObject(By.text("Allow a shell on this phone?")), 20_000))
             assertNotNull("the approval screen must show the exact command", device.findObject(By.text(command)))
             assertTrue("nothing may run before Allow", allowed.output.isEmpty())
             device.findObject(button("Allow")).click()
