@@ -89,27 +89,43 @@ class VoiceController(
         if (!tts.available) return fail("Text-to-speech is not available on this device.")
         val text = SpeechText.clean(reply)
         if (text.isEmpty()) return
-        stopSpeaking()
-        val mine = synchronized(lock) { ++speech }
-        update { it.copy(speaking = true, error = null) }
-        try {
-            tts.speak(text) { ok ->
-                // A callback from an utterance we already replaced or stopped must not touch current state.
-                if (synchronized(lock) { mine != speech }) return@speak
-                update { it.copy(speaking = false, error = if (ok) it.error else "Speech failed.") }
+        synchronized(lock) {
+            val mine = ++speech
+            stopEngineSpeech()
+            if (mine != speech) return
+            update { it.copy(speaking = true, error = null) }
+            // A synchronous observer may end or replace this utterance before engine start.
+            if (mine != speech) return
+            try {
+                tts.speak(text) done@{ ok ->
+                    synchronized(lock) {
+                        if (mine != speech) return@done
+                        speech += 1
+                        update { it.copy(speaking = false, error = if (ok) it.error else "Speech failed.") }
+                    }
+                }
+            } catch (e: Exception) {
+                if (mine == speech) {
+                    speech += 1
+                    update { it.copy(speaking = false, error = "Could not speak: ${e.message ?: e.javaClass.simpleName}") }
+                }
             }
-        } catch (e: Exception) {
-            update { it.copy(speaking = false, error = "Could not speak: ${e.message ?: e.javaClass.simpleName}") }
         }
     }
 
     fun stopSpeaking() {
-        synchronized(lock) { speech += 1 }
+        synchronized(lock) {
+            val mine = ++speech
+            stopEngineSpeech()
+            if (mine == speech) update { it.copy(speaking = false) }
+        }
+    }
+
+    private fun stopEngineSpeech() {
         try {
             tts.stop()
         } catch (_: Exception) {
         }
-        update { it.copy(speaking = false) }
     }
 
     fun clearError() = update { it.copy(error = null) }
