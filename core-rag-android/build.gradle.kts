@@ -3,7 +3,6 @@
 // Tested with Robolectric on the JVM; never run on a device.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
     id("com.google.devtools.ksp")
 }
 

@@ -3,7 +3,6 @@
 // K1 only: storage. No retrieval wiring, no extraction trigger, no UI (see the scoping doc).
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
     id("com.google.devtools.ksp")
 }
 
