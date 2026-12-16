@@ -28,6 +28,12 @@ interface InferenceBackend {
     /** Streams generated text to [onToken]; stops early when [onToken] returns `false`. */
     fun generate(request: GenerationRequest, onToken: (String) -> Boolean)
 
+    /** Exact generated non-EOG tokens when available; text callbacks are not tokens. */
+    fun generateWithTokenCount(request: GenerationRequest, onToken: (String) -> Boolean): Int? {
+        generate(request, onToken)
+        return null
+    }
+
     /**
      * Asks a [generate] that is running on another thread to return as soon as it can, including while it is still
      * reading the prompt (before the first token, where [generate]'s `onToken` cannot be consulted). Safe to call

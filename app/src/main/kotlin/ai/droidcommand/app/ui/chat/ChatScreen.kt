@@ -1,6 +1,9 @@
 package ai.droidcommand.app.ui.chat
 
 import ai.droidcommand.app.localmodels.OpenGgufDocument
+import ai.droidcommand.app.quickcommands.QuickCommandBar
+import ai.droidcommand.app.quickcommands.QuickCommandInbox
+import ai.droidcommand.app.quickcommands.QuickCommandViewModel
 import ai.droidcommand.app.ui.components.DroidSwitchRow
 import ai.droidcommand.app.ui.components.ScreenTitleWithHelp
 import ai.droidcommand.app.ui.components.SectionLabel
@@ -15,7 +18,6 @@ import ai.droidcommand.generatedui.AnswerCardPresentation
 import ai.droidcommand.llm.factory.CloudProviderCatalog
 import ai.droidcommand.llm.pchost.PcHostModels
 import ai.droidcommand.llm.pchost.PcHostToolNotices
-import ai.droidcommand.llm.pchost.PcModelLocation
 import ai.droidcommand.llm.routing.InferencePolicy
 import ai.droidcommand.voice.SpeakMode
 import android.Manifest
@@ -113,9 +115,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 @Composable
 fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> Unit = {}, onOpenPcHosts: () -> Unit = {}) {
     val state by viewModel.state.collectAsState()
+    val quickCommands: QuickCommandViewModel = hiltViewModel()
     LaunchedEffect(Unit) {
         viewModel.pickUpBot()
         viewModel.refreshGeneratedUi()
+        viewModel.refreshAssistants()
+        quickCommands.refresh()
+    }
+    val focusQuick by QuickCommandInbox.state.collectAsState()
+    LaunchedEffect(focusQuick) {
+        if (QuickCommandInbox.consume()) quickCommands.focusFromTile()
     }
     DisposableEffect(Unit) {
         viewModel.startWakeWordIfEnabled()
@@ -183,7 +192,7 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Header(
-            subtitle = if (state.sending) "Thinking…" else subtitleFor(state),
+            subtitle = if (state.sending) "Thinking…" else assistantSubtitle(state),
             active = !state.sending,
             optionsOpen = optionsOpen,
             onToggleOptions = { optionsOpen = !optionsOpen },
@@ -192,6 +201,21 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
             libraryOpen = libraryOpen,
             onToggleLibrary = { libraryOpen = !libraryOpen },
         )
+        if (state.assistantsEnabled && state.assistants.isNotEmpty()) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).testTag("chat_assistant_picker"),
+            ) {
+                items(state.assistants, key = { it.id }) { assistant ->
+                    FilterChip(
+                        selected = assistant.id == state.activeAssistantId,
+                        onClick = { viewModel.selectAssistant(assistant.id) },
+                        label = { Text(assistant.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.testTag("chat_assistant_${assistant.id}"),
+                    )
+                }
+            }
+        }
 
         // Options and Library open in bottom sheets that scroll on their own. Inline they sat above the message list
         // with no scrolling, so on a phone the lower half (policy, memory, brain notes) ran under the navigation bar.
@@ -210,7 +234,8 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
             if (rows.isEmpty()) {
                 EmptyChat(
                     message = FriendlyErrors.emptyChat(state.activeLocalModelId != null || state.activePcHost != null || state.cloudKeyReady),
-                    onSuggestion = { input = it },
+                    draftIsBlank = input.isBlank(),
+                    onSuggestion = { input = fillBlankChatDraft(input, it) },
                     onOpenOptions = { optionsOpen = true },
                     modifier = Modifier.align(Alignment.Center),
                 )
@@ -228,6 +253,7 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
                         cardsEnabled = state.generatedUiEnabled,
                         interactive = state.generatedUiEnabled && !line.fromUser && lastCompleted && !state.sending,
                         onCardReply = viewModel::sendFromCard,
+                        documentNames = state.documents.associate { it.docId to it.name },
                     )
                 }
             }
@@ -296,6 +322,8 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
             )
         }
 
+        QuickCommandBar(quickCommands)
+
         InputBar(
             visibleToggles = state.toolbar,
             documents = state.documents,
@@ -332,19 +360,9 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
     }
 }
 
-/** Header line: the policy when one is set; otherwise the on-device model while one is active, or the cloud provider and its model. */
-private fun subtitleFor(state: ChatUiState): String {
-    if (state.inferencePolicy.routed) {
-        val unconfirmed = state.inferencePolicy == InferencePolicy.CLOUD_FALLBACK && !state.cloudFallbackConfirmed
-        return "Policy · " + (if (unconfirmed) InferencePolicy.PC_THEN_DEVICE.label else state.inferencePolicy.label)
-    }
-    state.activePcHost?.let { kind ->
-        val saved = state.pcHosts[kind]
-        val cloud = if (saved?.location == PcModelLocation.CLOUD_BACKED) " (cloud-backed)" else ""
-        return "On your PC · ${kind.label} · ${saved?.model?.ifBlank { null } ?: "no model"}$cloud"
-    }
-    if (state.activeLocalModelId == null) return "${state.provider.label} · ${state.model}"
-    return "On device · " + (state.localModels.firstOrNull { it.id == state.activeLocalModelId }?.label ?: "model")
+private fun assistantSubtitle(state: ChatUiState): String {
+    val modelLine = ChatEngineDisplay.subtitle(state)
+    return if (state.assistantsEnabled) "${state.activeAssistantName} · $modelLine" else modelLine
 }
 
 @Composable
@@ -424,17 +442,16 @@ private fun ChatSheet(title: String, onDismiss: () -> Unit, content: @Composable
 /** Far more than any one reply is tall; scrollBy clamps at the end of the content. */
 private const val CHAT_TAIL_SCROLL_PX = 100_000f
 
-private val SUGGESTIONS = listOf(
-    "Explain something simply",
-    "Help me write an email",
-    "Summarise this for me",
-    "Plan my day",
-)
-
 /** The empty conversation: say what to do next (and what is missing), and offer starters that only fill the input. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmptyChat(message: String, onSuggestion: (String) -> Unit, onOpenOptions: () -> Unit, modifier: Modifier = Modifier) {
+private fun EmptyChat(
+    message: String,
+    draftIsBlank: Boolean,
+    onSuggestion: (ChatTaskStarter) -> Unit,
+    onOpenOptions: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier.padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -442,9 +459,12 @@ private fun EmptyChat(message: String, onSuggestion: (String) -> Unit, onOpenOpt
     ) {
         Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SUGGESTIONS.forEach { text ->
-                SuggestionChip(onClick = { onSuggestion(text) }, label = { Text(text) })
+        if (draftIsBlank) {
+            Text("Pick a starter to fill your draft. Nothing is sent.", style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChatTaskStarter.entries.forEach { starter ->
+                    SuggestionChip(onClick = { onSuggestion(starter) }, label = { Text(starter.label) })
+                }
             }
         }
         DroidTextButton(onClick = onOpenOptions) { Text("Choose model or where replies come from") }
@@ -461,6 +481,7 @@ private fun InferencePolicyPicker(state: ChatUiState, viewModel: ChatViewModel) 
         SectionLabel("Where replies come from")
         InferencePolicy.entries.forEach { policy ->
             val selected = state.inferencePolicy == policy
+            val preview = inferenceChoicePreview(policy)
             Surface(
                 onClick = { viewModel.setInferencePolicy(policy) },
                 enabled = !state.sending,
@@ -477,6 +498,15 @@ private fun InferencePolicyPicker(state: ChatUiState, viewModel: ChatViewModel) 
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(policy.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            preview.destinations + if (preview.requestsCloudConfirmation && !state.cloudFallbackConfirmed) {
+                                " · Cloud requires confirmation"
+                            } else {
+                                ""
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         // Only the chosen policy shows its explanation; five paragraphs at once was the wall of text.
                         if (selected) {
                             Text(policy.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -509,14 +539,19 @@ private fun OptionsPanel(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val activeLocal = state.localModels.firstOrNull { it.id == state.activeLocalModelId }
+    val activeLiteRt = state.liteRtModels.firstOrNull { it.id == state.activeLocalModelId }
     Column {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionLabel("Model")
+            ChatEngineDisplay.engineLine(state)?.let { line ->
+                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Box(modifier = Modifier.fillMaxWidth()) {
                 DroidSecondaryButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         when {
                             state.activePcHost != null -> "On your PC: ${state.activePcHost.label}"
+                            activeLiteRt != null -> "Faster engine: ${activeLiteRt.label}"
                             state.activeLocalModelId != null -> "On device: ${activeLocal?.label ?: "model"}"
                             else -> state.provider.label
                         },
@@ -539,6 +574,14 @@ private fun OptionsPanel(
                             menuOpen = false
                         })
                     }
+                    if (state.fasterEngineEnabled) {
+                        state.liteRtModels.forEach { model ->
+                            DropdownMenuItem(text = { Text("Faster engine: ${model.label}") }, onClick = {
+                                viewModel.selectLocalModel(model.id)
+                                menuOpen = false
+                            })
+                        }
+                    }
                     DropdownMenuItem(
                         text = { Text(if (state.localImporting) "Importing…" else "Import a .gguf file…") },
                         enabled = !state.localImporting,
@@ -547,6 +590,16 @@ private fun OptionsPanel(
                             onImportModel()
                         },
                     )
+                    if (state.fasterEngineEnabled) {
+                        DropdownMenuItem(
+                            text = { Text(if (state.localImporting) "Importing…" else "Import a .litertlm file…") },
+                            enabled = !state.localImporting,
+                            onClick = {
+                                menuOpen = false
+                                onImportModel()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("On-device catalog…") },
                         onClick = {
@@ -733,6 +786,7 @@ private fun MessageBubble(
     cardsEnabled: Boolean = false,
     interactive: Boolean = false,
     onCardReply: (String) -> Unit = {},
+    documentNames: Map<String, String> = emptyMap(),
 ) {
     val scheme = MaterialTheme.colorScheme
     if (line.fromUser) {
@@ -765,9 +819,43 @@ private fun MessageBubble(
                             SelectionContainer { Text(presentation.text, color = scheme.onSurface) }
                         }
                     }
+                    if (line.documentPassages.isNotEmpty()) {
+                        DocumentSources(line.documentPassages, documentNames)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DocumentSources(passages: List<ai.droidcommand.rag.Chunk>, documentNames: Map<String, String>) {
+    var expanded by remember(passages) { mutableStateOf(false) }
+    DroidSecondaryButton(onClick = { expanded = true }) {
+        Text("Sources used (${passages.size})")
+    }
+    if (expanded) {
+        AlertDialog(
+            onDismissRequest = { expanded = false },
+            title = { Text("Sources used") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Passages supplied to the on-device model. They aren’t model citations.")
+                    passages.forEachIndexed { rank, passage ->
+                        val name = documentNames[passage.docId] ?: "Attached document"
+                        Text(
+                            "${rank + 1}. $name · Part ${passage.index + 1}",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        SelectionContainer { Text(passage.text) }
+                    }
+                }
+            },
+            confirmButton = { DroidTextButton(onClick = { expanded = false }) { Text("Close") } },
+        )
     }
 }
 

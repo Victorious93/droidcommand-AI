@@ -9,7 +9,9 @@ import ai.droidcommand.app.fleetworker.BatchOfferHost
 import ai.droidcommand.app.fleetworker.ComposeBatchOfferPrompt
 import ai.droidcommand.app.fleetworker.FleetWorkerController
 import ai.droidcommand.app.fleetworker.FleetWorkerSettings
+import ai.droidcommand.app.localshare.LocalShareController
 import ai.droidcommand.app.navigation.DroidCommandNavHost
+import ai.droidcommand.app.quickcommands.QuickCommandInbox
 import ai.droidcommand.app.shortcuts.QuickAction
 import ai.droidcommand.app.shortcuts.QuickActionInbox
 import ai.droidcommand.app.theme.AppThemeSettings
@@ -48,6 +50,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var fleetWorkerController: FleetWorkerController
+
+    @Inject
+    lateinit var localShareController: LocalShareController
 
     @Inject
     lateinit var fleetThemeClient: AndroidFleetThemeClient
@@ -114,6 +119,7 @@ class MainActivity : ComponentActivity() {
         // Optional fleet worker: brings its service back only if the owner left the switch on. The first read touches the
         // Keystore-backed vault, so it runs off the main thread.
         if (fleetWorkerSettings.workerEnabled.value) Thread { runCatching { fleetWorkerController.resumeIfEnabled() } }.start()
+        if (localShareController.shouldRun()) Thread { runCatching { localShareController.resumeIfEnabled() } }.start()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -125,6 +131,7 @@ class MainActivity : ComponentActivity() {
 
     private fun offerQuickAction(intent: Intent?) {
         QuickActionInbox.offer(QuickAction.fromIntentAction(intent?.action))
+        QuickCommandInbox.offer(intent?.getBooleanExtra(QuickCommandInbox.EXTRA, false) == true)
     }
 
     private fun offerCheckIn(intent: Intent?) {

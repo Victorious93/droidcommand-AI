@@ -40,11 +40,15 @@ class HttpsModelDownloader internal constructor(
     private val stallMs: Long = STALL_MS,
     private val minBytesPerWindow: Long = MIN_BYTES_PER_WINDOW,
     private val pollMs: Long = POLL_MS,
+    private val allowUrl: ((String) -> Boolean)? = null,
 ) : ModelDownloader {
-    constructor() : this(true)
+    constructor() : this(true, allowUrl = HuggingFaceHostPolicy::isAllowedDownloadUrl)
 
     override fun download(url: String, dest: File, maxBytes: Long, onBytes: (Long) -> Unit, cancelled: () -> Boolean) {
         require(!httpsOnly || url.startsWith("https://")) { "https only" }
+        if (allowUrl != null && !allowUrl.invoke(url)) {
+            throw IOException("Download address is not huggingface.co or a Hugging Face CDN host")
+        }
         val existing = if (dest.isFile) dest.length() else 0L
         val conn = URI(url).toURL().openConnection() as HttpURLConnection
         conn.connectTimeout = CONNECT_TIMEOUT_MS
@@ -52,6 +56,10 @@ class HttpsModelDownloader internal constructor(
         if (existing > 0) conn.setRequestProperty("Range", "bytes=$existing-")
         try {
             val code = awaitResponseCode(conn, cancelled)
+            val finalUrl = conn.url.toString()
+            if (allowUrl != null && !allowUrl.invoke(finalUrl)) {
+                throw IOException("Download redirected off huggingface.co / Hugging Face CDN hosts")
+            }
             val resuming = when {
                 code == 206 && existing > 0 && conn.getHeaderField("Content-Range")?.startsWith("bytes $existing-") == true -> true
                 code == 200 -> false

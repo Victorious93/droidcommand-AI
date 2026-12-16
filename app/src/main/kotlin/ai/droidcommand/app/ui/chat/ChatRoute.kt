@@ -1,5 +1,7 @@
 package ai.droidcommand.app.ui.chat
 
+import ai.droidcommand.llm.litert.OnDeviceEnginePick
+import ai.droidcommand.llm.litert.OnDeviceEngineSelection
 import ai.droidcommand.llm.pchost.PcHostEndpoint
 import ai.droidcommand.llm.pchost.PcHostErrors
 import ai.droidcommand.llm.pchost.PcHostKind
@@ -12,6 +14,15 @@ import ai.droidcommand.llm.pchost.PcHostTarget
 sealed interface ChatRoute {
     /** The selected on-device model answers. Nothing about this turn uses the network. */
     data class OnDevice(val modelId: String) : ChatRoute
+
+    /** The selected `.litertlm` file answers on the faster engine. Nothing about this turn uses the network. */
+    data class LiteRt(val modelId: String) : ChatRoute
+
+    /**
+     * A LiteRT-LM model is selected but Faster engine is off. The message is NOT sent to GGUF or the cloud
+     * provider instead: the owner still has to choose.
+     */
+    data class LiteRtOff(val message: String) : ChatRoute
 
     /** The cloud provider answers: none on-device is selected, or this one message named a provider with a slash command. */
     data object Cloud : ChatRoute
@@ -53,12 +64,20 @@ sealed interface ChatRoute {
             slashCommandNamesCloud: Boolean,
             pcHost: PcHostKind? = null,
             pcHostEndpoint: PcHostEndpoint? = null,
+            liteRtIds: Set<String> = emptySet(),
+            fasterEngineEnabled: Boolean = false,
         ): ChatRoute = when {
             slashCommandNamesCloud -> Cloud
             pcHost != null -> pcHostEndpoint?.target(pcHost)?.let(::PcHosted) ?: PcHostNotReady(pcNotReady(pcHost))
-            selectedLocalId == null -> Cloud
-            selectedLocalId in installedIds -> OnDevice(selectedLocalId)
-            else -> OnDeviceMissing(MISSING_MESSAGE)
+            else -> when (
+                val pick = OnDeviceEngineSelection.decide(selectedLocalId, installedIds, liteRtIds, fasterEngineEnabled)
+            ) {
+                is OnDeviceEnginePick.Gguf -> OnDevice(pick.modelId)
+                is OnDeviceEnginePick.LiteRt -> LiteRt(pick.modelId)
+                is OnDeviceEnginePick.LiteRtOff -> LiteRtOff(pick.message)
+                is OnDeviceEnginePick.Missing -> OnDeviceMissing(pick.message)
+                OnDeviceEnginePick.None -> Cloud
+            }
         }
     }
 }

@@ -166,8 +166,9 @@ seams Phase 1 already shipped.
 **Depends on:** Phase 2 (skills reuse the tool-registry pattern the
 MCP client establishes).
 
-- KAI-005 — optional `core-llm-litert` beside GGUF; shared digest/
-  download/lifecycle.
+- KAI-005 — optional `core-llm-litert` beside GGUF. First slice (2026-12-14):
+  toggle off by default, pick a `.litertlm` already on the phone, no new
+  download. Shared digest/download/lifecycle still later.
 - KAI-007 — SKILL.md parse/install/slash-command; install ≠ tool
   grant; scripts need `skillScriptsEnabled` + an execution target.
 - KAI-008 partial — TIME/CRON/HEARTBEAT taxonomy on `MacroScheduler`.

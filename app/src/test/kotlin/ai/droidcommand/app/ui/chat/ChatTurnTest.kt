@@ -16,6 +16,22 @@ class ChatTurnTest {
     )
 
     @Test
+    fun `retrieved sources stay on the matching reply and removal invalidates an overlapping turn`() {
+        val passages = listOf(ai.droidcommand.rag.Chunk("document", 0, "actual passage"))
+        val reply = ChatResult.Reply("the answer", documentPassages = passages)
+        val next = inFlight.afterTurn(reply, "q", null, null)
+        assertEquals(passages, next.lines.last().documentPassages)
+        assertEquals(emptyList(), next.lines[next.lines.lastIndex - 1].documentPassages)
+
+        val removing = next.beginDocumentRemoval()
+        assertEquals(emptyList(), removing.lines.last().documentPassages)
+        assertEquals(emptyList(), removing.afterTurn(reply, "q", null, null).lines.last().documentPassages)
+        val removed = removing.copy(documentRemovalsInProgress = 0)
+        val late = removed.afterTurn(reply, "q", null, null, sourceEpoch = next.documentSourceEpoch)
+        assertEquals(emptyList(), late.lines.last().documentPassages)
+    }
+
+    @Test
     fun `a reply adds the question and the answer and ends the turn`() {
         val chats = listOf(SavedChat("c1", "earlier question"), SavedChat("c2", "new"))
         val next = inFlight.afterTurn(ChatResult.Reply("the answer", notice = "web search failed"), "  the question \n", localNotice = null, refreshedChats = chats)

@@ -69,9 +69,15 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.SCHEDULED_CHECKINS.wireName}=${settings.scheduledCheckInsEnabled}")
             appendLine("${AssistantCapability.SKILL_SCRIPTS.wireName}=${settings.skillScriptsEnabled}")
             appendLine("${AssistantCapability.SKILL_FILE_IMPORT.wireName}=${settings.skillFileImportEnabled}")
+            appendLine("${AssistantCapability.SUPERVISED_PHONE_CONTROL.wireName}=${settings.supervisedPhoneControlEnabled}")
+            appendLine("${AssistantCapability.RECORD_AND_REPLAY.wireName}=${settings.recordAndReplayEnabled}")
             appendLine("${AssistantCapability.KAI_BUILD.wireName}=${settings.kaiBuildEnabled}")
             appendLine("${AssistantCapability.BRAIN.wireName}=${settings.brainEnabled}")
             appendLine("${AssistantCapability.BOT_MAKER.wireName}=${settings.botMakerEnabled}")
+            appendLine("${AssistantCapability.MODEL_SHELF.wireName}=${settings.modelShelfEnabled}")
+            appendLine("${AssistantCapability.QUICK_OFFLINE_COMMANDS.wireName}=${settings.quickOfflineCommandsEnabled}")
+            appendLine("${AssistantCapability.FASTER_ENGINE.wireName}=${settings.fasterEngineEnabled}")
+            appendLine("${AssistantCapability.CUSTOM_ASSISTANTS.wireName}=${settings.customAssistantsEnabled}")
         }
 
         /**
@@ -101,22 +107,42 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 scheduledCheckInsEnabled = flag(AssistantCapability.SCHEDULED_CHECKINS.wireName),
                 skillScriptsEnabled = flag(AssistantCapability.SKILL_SCRIPTS.wireName),
                 skillFileImportEnabled = flag(AssistantCapability.SKILL_FILE_IMPORT.wireName),
+                supervisedPhoneControlEnabled = flag(AssistantCapability.SUPERVISED_PHONE_CONTROL.wireName),
+                recordAndReplayEnabled = flag(AssistantCapability.RECORD_AND_REPLAY.wireName),
                 kaiBuildEnabled = flag(AssistantCapability.KAI_BUILD.wireName),
                 brainEnabled = flag(AssistantCapability.BRAIN.wireName),
                 botMakerEnabled = flag(AssistantCapability.BOT_MAKER.wireName),
+                modelShelfEnabled = flag(AssistantCapability.MODEL_SHELF.wireName),
+                quickOfflineCommandsEnabled = flag(AssistantCapability.QUICK_OFFLINE_COMMANDS.wireName),
+                fasterEngineEnabled = flag(AssistantCapability.FASTER_ENGINE.wireName),
+                customAssistantsEnabled = flag(AssistantCapability.CUSTOM_ASSISTANTS.wireName),
             )
         }
 
         /**
-         * Backup/restore decode. Always leaves answer cards, scheduled check-ins, and
-         * skill file import off: restoring a file must not silently turn those switches
-         * on. The owner still has to flip them in Settings.
+         * Backup/restore decode. Always leaves answer cards, scheduled check-ins,
+         * skill file import, supervised phone control, record-and-replay, the
+         * Model shelf, the faster engine, quick offline commands, and custom
+         * assistants off: restoring a file must not silently turn those switches
+         * on. The owner still has to flip them in Settings. A Hugging Face token
+         * is never in this file. Used by [SettingsBackup.parse].
          */
         fun decodeForRestore(text: String): AssistantCapabilitySettings =
             decode(text).copy(
                 generatedUiEnabled = false,
                 scheduledCheckInsEnabled = false,
                 skillFileImportEnabled = false,
+                supervisedPhoneControlEnabled = false,
+                recordAndReplayEnabled = false,
+                modelShelfEnabled = false,
+                fasterEngineEnabled = false,
+                quickOfflineCommandsEnabled = false,
+                customAssistantsEnabled = false,
             )
+    }
+
+    /** Writes a restored snapshot. Built-in feature switches are forced off; secrets are not in [text]. */
+    fun restoreFromBackup(text: String) {
+        save(decodeForRestore(text))
     }
 }

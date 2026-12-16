@@ -21,6 +21,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -87,6 +90,7 @@ class CodingViewModel @Inject constructor(
 fun CodingScreen(viewModel: CodingViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
     val paired = viewModel.usingPairedTunnel()
+    val preflight = CodingPresentation.preflight(paired)
     var goal by rememberDraft()
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -96,19 +100,18 @@ fun CodingScreen(viewModel: CodingViewModel = hiltViewModel()) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ScreenTitle("Coding session", modifier = Modifier.weight(1f))
-                StatusPill("Preview", PillTone.Warning)
+                StatusPill(if (paired) "Offline" else "Preview", PillTone.Warning)
             }
         }
         item {
-            DroidNote(
-                if (paired) {
-                    "Paired tunnel is selected and not connected, so no session will start. A live Cursor or Codex backend is not built."
-                } else {
-                    "This is a preview of the flow. It does not write code: it records your goal and walks a fixed plan, edit and report. " +
-                        "No cloud model is called and no repository is touched."
-                },
-                tone = PillTone.Warning,
-            )
+            DroidCard {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SectionLabel("Before you start")
+                    Text("Backend: ${preflight.title}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Workspace: ${preflight.workspace}", style = MaterialTheme.typography.bodyMedium)
+                    DroidNote(preflight.detail, tone = PillTone.Warning)
+                }
+            }
         }
         item {
             DroidCard {
@@ -116,7 +119,7 @@ fun CodingScreen(viewModel: CodingViewModel = hiltViewModel()) {
                     OutlinedTextField(
                         value = goal,
                         onValueChange = { goal = it },
-                        enabled = !paired,
+                        enabled = preflight.canStart,
                         label = { Text("What should the session work on?") },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2,
@@ -127,9 +130,9 @@ fun CodingScreen(viewModel: CodingViewModel = hiltViewModel()) {
                             viewModel.start(goal)
                             goal = ""
                         },
-                        enabled = !paired && goal.isNotBlank(),
+                        enabled = preflight.canStart && goal.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Start session") }
+                    ) { Text(if (preflight.canStart) "Start preview" else "Preview unavailable") }
                     state.error?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
@@ -141,7 +144,7 @@ fun CodingScreen(viewModel: CodingViewModel = hiltViewModel()) {
                 DroidEmptyState(
                     icon = Icons.Filled.Code,
                     title = "No sessions yet",
-                    body = "Write a goal above and start one to see how plan, edit and report follow each other.",
+                    body = "Write a goal above and start one to see the plan, review and result previews.",
                 )
             }
         } else {
@@ -158,13 +161,14 @@ fun CodingScreen(viewModel: CodingViewModel = hiltViewModel()) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SessionCard(session: CodingSession, paired: Boolean, onAdvance: () -> Unit, onCancel: () -> Unit) {
     val open = session.phase == CodingPhase.PLAN || session.phase == CodingPhase.EDIT
-    var showEarlier by rememberSaveable(session.id) { mutableStateOf(false) }
+    var selected by rememberSaveable(session.id) { mutableStateOf<CodingSection?>(null) }
     val (phaseText, phaseTone) = CodingPresentation.phaseLabel(session.phase)
-    val (latestTitle, latestBody) = CodingPresentation.latestTitleAndBody(session)
-    val earlier = CodingPresentation.earlier(session)
+    val available = CodingPresentation.sections(session).map { it.section }.toSet()
+    val visible = CodingPresentation.visibleSection(session, selected)
     DroidCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,21 +176,39 @@ private fun SessionCard(session: CodingSession, paired: Boolean, onAdvance: () -
                 StatusPill(phaseText, phaseTone)
             }
             PhaseStepper(CodingPresentation.steps(session))
-            PhaseBlock(latestTitle, latestBody)
-            if (earlier.isNotEmpty()) {
-                DroidTextButton(onClick = { showEarlier = !showEarlier }) { Text(if (showEarlier) "Hide earlier steps" else "Show earlier steps") }
-                if (showEarlier) earlier.forEach { (title, body) -> PhaseBlock(title, body) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CodingSection.entries.forEach { section ->
+                    FilterChip(
+                        selected = visible?.section == section,
+                        onClick = { selected = section },
+                        enabled = section in available,
+                        label = { Text(section.label) },
+                    )
+                }
             }
+            visible?.let { PhaseBlock(it.section.label, it.body) }
             val continueLabel = CodingPresentation.continueLabel(session.phase)
             if (open && !paired && continueLabel != null) {
-                DroidPrimaryButton(onClick = onAdvance, modifier = Modifier.fillMaxWidth()) { Text(continueLabel) }
-                DroidTextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel this session") }
+                DroidPrimaryButton(
+                    onClick = {
+                        selected = null
+                        onAdvance()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(continueLabel) }
+                DroidTextButton(
+                    onClick = {
+                        selected = null
+                        onCancel()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Cancel this session") }
             }
         }
     }
 }
 
-/** Plan, Edit, Report as three dots joined by a line: a tick when done, filled when current, an x when stopped. */
+/** Plan, Review, Result as three dots joined by a line: a tick when done, filled when current, an x when stopped. */
 @Composable
 private fun PhaseStepper(steps: List<CodingStep>) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

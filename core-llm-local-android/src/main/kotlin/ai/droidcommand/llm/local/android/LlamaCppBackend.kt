@@ -52,6 +52,10 @@ class LlamaCppBackend
         }
 
         override fun generate(request: GenerationRequest, onToken: (String) -> Boolean) {
+            generateWithTokenCount(request, onToken)
+        }
+
+        override fun generateWithTokenCount(request: GenerationRequest, onToken: (String) -> Boolean): Int? {
             val h = handle
             check(h != 0L) { "generate() called before load()" }
             val turns = request.messages.filter { it.role != Role.SYSTEM }
@@ -60,7 +64,7 @@ class LlamaCppBackend
             val emit = onToken
             val decoder = Utf8StreamDecoder()
             var stopped = false
-            nativeGenerate(
+            val generated = nativeGenerateCounted(
                 h,
                 request.systemPrompt,
                 roles,
@@ -81,8 +85,9 @@ class LlamaCppBackend
             )
             if (!stopped) {
                 val tail = decoder.flush()
-                if (tail.isNotEmpty()) emit(tail)
+                if (tail.isNotEmpty() && !emit(tail)) stopped = true
             }
+            return generated.takeIf { it >= 0 && !stopped }
         }
 
         /**
@@ -125,7 +130,7 @@ class LlamaCppBackend
 
         private external fun nativeLoad(modelPath: String, contextTokens: Int, backend: Int): Long
 
-        private external fun nativeGenerate(
+        private external fun nativeGenerateCounted(
             handle: Long,
             systemPrompt: String?,
             roles: Array<String>,
@@ -134,7 +139,7 @@ class LlamaCppBackend
             temperature: Double,
             grammar: String?,
             sink: TokenSink,
-        )
+        ): Int
 
         private external fun nativeRequestStop(handle: Long)
 
@@ -159,8 +164,8 @@ class LlamaCppBackend
     }
 
 /**
- * Called from native code (`llama_jni.cpp`'s `CallBooleanMethod(sink, onToken, ...)`) once per
- * generated token, with the token's raw bytes. A dedicated interface rather than `(String) -> Boolean` directly: Kotlin
+ * Called from native code (`llama_jni.cpp`'s `CallBooleanMethod(sink, onToken, ...)`) only for
+ * generated tokens with nonempty raw bytes. A dedicated interface rather than `(String) -> Boolean` directly: Kotlin
  * function types compile to `kotlin.jvm.functions.Function1` with a boxed `Object invoke(Object)`,
  * which would need JNI-side unboxing; this keeps the native call signature primitive.
  */
