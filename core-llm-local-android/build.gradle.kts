@@ -60,9 +60,9 @@ dependencies {
     api(project(":core-llm-local"))
     // LlamaCppBackend uses core-agent's Message/Role; core-llm-local only declares it as implementation.
     api(project(":core-agent"))
-    testImplementation(kotlin("test"))
+    testImplementation(kotlin("test-junit"))
     testImplementation("junit:junit:4.13.2")
-    androidTestImplementation(kotlin("test"))
+    androidTestImplementation(kotlin("test-junit"))
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
 }

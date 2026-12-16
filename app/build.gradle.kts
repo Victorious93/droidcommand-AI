@@ -235,7 +235,9 @@ dependencies {
     // Theme picker persistence. 1.1.7 is the current stable line and builds against compileSdk 36.
     implementation("androidx.datastore:datastore-preferences:1.1.7")
 
-    testImplementation(kotlin("test"))
+    // kotlin-test-junit, not kotlin("test"): with AGP 9's built-in Kotlin, kotlin("test") no longer
+    // picks its JUnit variant by itself, so kotlin.test.Test / BeforeTest / AfterTest went unresolved.
+    testImplementation(kotlin("test-junit"))
 
     // Instrumented launch smoke test (app/src/androidTest). These androidx.test
     // versions are the current stable line and build against compileSdk 36 / AGP
