@@ -176,6 +176,34 @@ class VoiceControllerTest {
     }
 
     @Test
+    fun `stopping from a state observer prevents a queued engine start`() {
+        val tts = FakeTts()
+        lateinit var controller: VoiceController
+        controller = VoiceController(FakeStt(), tts) { state ->
+            if (state.speaking) controller.stopSpeaking()
+        }
+        controller.speak("never read this")
+        assertTrue(tts.spoken.isEmpty())
+        assertFalse(controller.snapshot().speaking)
+    }
+
+    @Test
+    fun `duplicate callbacks and late errors after stop cannot change the voice state`() {
+        val tts = FakeTts()
+        val (c, state, _) = controller(tts = tts)
+        c.speak("complete")
+        tts.callbacks[0](true)
+        tts.callbacks[0](false)
+        assertNull(state().error)
+
+        c.speak("stop")
+        c.stopSpeaking()
+        tts.callbacks[1](false)
+        assertFalse(state().speaking)
+        assertNull(state().error)
+    }
+
+    @Test
     fun `unavailable or throwing tts degrades and listening stops speech first`() {
         val (c1, s1, _) = controller(tts = NullTextToSpeech())
         c1.speak("x")
