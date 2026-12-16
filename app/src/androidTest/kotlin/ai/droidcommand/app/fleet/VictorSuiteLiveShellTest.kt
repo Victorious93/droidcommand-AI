@@ -9,6 +9,8 @@ import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import kotlinx.serialization.json.JsonArray
@@ -124,6 +126,14 @@ class VictorSuiteLiveShellTest {
 
     private fun button(label: String) = By.text(Pattern.compile("(?i)" + Pattern.quote(label)))
 
+    /** Taps [selector], scrolling the screen down first if the control is below the fold (VictorSuite's screens are ScrollViews). */
+    private fun tap(selector: BySelector, what: String) {
+        val target = device.wait(Until.findObject(selector), 5_000)
+            ?: device.findObject(By.scrollable(true))?.scrollUntil(Direction.DOWN, Until.findObject(selector))
+        assertNotNull("$what is not on screen. On screen: ${screen()}", target)
+        target!!.click()
+    }
+
     @Test
     fun oneShotRunsInsideVictorSuiteOnlyAfterTheOwnersAllow() {
         assumeTrue("needs -e victorsuite_live 1 (VictorSuite installed, adbd as root)", InstrumentationRegistry.getArguments().getString("victorsuite_live") == "1")
@@ -146,14 +156,14 @@ class VictorSuiteLiveShellTest {
                 "VictorSuite's Remote shell access screen is not showing (emulator-smoke.sh opens it as root). On screen: ${screen()}",
                 device.wait(Until.hasObject(ownerSwitch), 20_000),
             )
-            device.findObject(ownerSwitch).click()
+            tap(ownerSwitch, "the Allow remote shell requests switch")
             assertTrue(waitFor(5_000) { device.findObject(ownerSwitch)?.isChecked == true })
-            device.findObject(By.text(Pattern.compile("(?i)trust an installed app.*"))).click()
+            tap(By.text(Pattern.compile("(?i)trust an installed app.*")), "Trust an installed app")
             assertTrue(device.wait(Until.hasObject(By.clazz("android.widget.EditText")), 10_000))
             device.findObject(By.clazz("android.widget.EditText")).text = context.packageName
-            device.findObject(button("Next")).click()
+            tap(button("Next"), "Next")
             assertTrue("VictorSuite's trust confirmation must show the certificate. On screen: ${screen()}", device.wait(Until.hasObject(By.textContains("Signing certificate")), 10_000))
-            device.findObject(button("Trust")).click()
+            tap(button("Trust"), "Trust")
             assertTrue(device.wait(Until.hasObject(By.textContains(context.packageName)), 10_000))
             device.pressHome()
             assertTrue("broker must report ready after the owner's grant: ${broker.status()}", waitFor(10_000) { broker.status().state == "ready" })
@@ -166,7 +176,7 @@ class VictorSuiteLiveShellTest {
             assertTrue("VictorSuite's approval screen must appear. On screen: ${screen()}", device.wait(Until.hasObject(By.text("Allow a shell on this phone?")), 20_000))
             assertNotNull("the approval screen must show the exact command", device.findObject(By.text(command)))
             assertTrue("nothing may run before Allow", allowed.output.isEmpty())
-            device.findObject(button("Allow")).click()
+            tap(button("Allow"), "Allow")
             assertTrue("session must close after the command: ${allowed.statuses}", waitFor(30_000) { "closed" in allowed.states("ci-allow") })
             assertEquals(listOf("awaiting_approval", "open", "closed"), allowed.states("ci-allow"))
             assertEquals(LiveProtocol.terminalBindingHash("ci-allow", dev, desktop, "user", "oneshot", command, "n-ci-allow"), (allowed.statuses.first { (it["state"] as JsonPrimitive).content == "open" }["binding"] as JsonPrimitive).content)
@@ -178,7 +188,7 @@ class VictorSuiteLiveShellTest {
             val denied = FakeCoordinator()
             worker(denied, broker).onInbound("terminal_open", terminalOpen("ci-deny", "echo should-not-run"))
             assertTrue(device.wait(Until.hasObject(By.text("Allow a shell on this phone?")), 20_000))
-            device.findObject(button("Deny")).click()
+            tap(button("Deny"), "Deny")
             assertTrue("session must end denied: ${denied.statuses}", waitFor(15_000) { "denied" in denied.states("ci-deny") })
             assertEquals(listOf("awaiting_approval", "denied"), denied.states("ci-deny"))
             assertFalse(denied.output.contains("should-not-run"))
