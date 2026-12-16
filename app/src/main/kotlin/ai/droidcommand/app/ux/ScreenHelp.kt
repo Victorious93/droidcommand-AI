@@ -30,6 +30,9 @@ object ScreenHelpCatalog {
         title = "What are Models?",
         body = "A model is the on-phone brain Chat uses when you do not want a cloud key. " +
             "Pick a .gguf file you already have, or download a free one from the catalog. " +
+            "With Faster engine on you can also pick a .litertlm file already on this phone. " +
+            "With Model shelf on (Advanced → Built-in features, off by default) you can search Hugging Face, " +
+            "see a Will it run on my phone? estimate, and download through the same downloader. " +
             "The file stays on this device. Removing a copy in app storage deletes that copy only.",
     )
 
@@ -52,9 +55,12 @@ object ScreenHelpCatalog {
         title = "What is Advanced?",
         body = "One-step commands, plans, memory, Brain notes, extra tools, the activity log, your own n8n server, " +
             "remote-control toggles, built-in Shizuku, and later Kai capabilities live here. " +
-            "Those capabilities stay off except Brain, which you can turn on. " +
+            "Those capabilities stay off until you turn them on (Brain, helper bots, skill files, " +
+            "answer cards, scheduled check-ins, supervised phone control, record and replay, " +
+            "quick offline commands, Faster engine, the Model shelf, and custom assistants). " +
             "Remote control stays off until you turn it on and confirm. " +
             "Shizuku Start on boot stays off until you turn that on. " +
+            "Sharing the on-phone model with other apps on this phone stays off until you turn that on and confirm. " +
             "You do not need this tab to chat or to pair an app.",
     )
 
@@ -88,12 +94,33 @@ object ScreenHelpCatalog {
             "use it unless you allow that in Access, and it still asks every time.",
     )
 
+    val SUPERVISED_PHONE = ScreenHelp(
+        title = "What is supervised phone control?",
+        body = "The AI looks at this phone's screen and proposes one step at a time (tap, type, scroll, Back, Home, or open an app). " +
+            "It uses the same model Chat is set to, including a .litertlm file when Faster engine is on. " +
+            "You tap Approve on a card before anything runs. A big Stop button ends the run. " +
+            "Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. " +
+            "Turn it on under Advanced → Built-in features. To read and tap the screen it needs either DroidCommand screen control " +
+            "turned on in Android's Settings → Accessibility, or Shizuku running. " +
+            "After a run you can save the steps as a recording and play them back later with no AI, " +
+            "if Record and replay is also on. You still approve every step. " +
+            "Remote control and Chat UI taps stay off.",
+    )
+
     val CHECK_INS = ScreenHelp(
         title = "What are scheduled check-ins?",
         body = "A check-in is a short prompt that runs on a schedule (daily, or every few hours). " +
             "The AI answers in text only. You get a notification and a note you can open here. " +
             "It cannot send messages, run tools, approve anything, or change this phone. " +
             "Turn it on under Advanced → Built-in features. Timing is approximate: the phone may delay a run to save battery.",
+    )
+
+    val CUSTOM_ASSISTANTS = ScreenHelp(
+        title = "What are custom assistants?",
+        body = "A custom assistant is a named Chat personality: instructions, a colour, a model you already have, " +
+            "and an optional shorter list of skills and tools. Tools can only be taken from what this app already allows. " +
+            "Approvals, rate limits and safety checks stay the same. Turn Custom assistants on under Advanced → Built-in features. " +
+            "The built-in Default assistant is today's Chat. Imported assistants start off and have no tool permissions until you tick them.",
     )
 
     val BOT_MAKER = ScreenHelp(

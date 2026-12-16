@@ -29,6 +29,8 @@ STARTS="${MATRIX_COLD_STARTS:-2}"
 # One entry per mandatory test. Adding a test to the gate means adding it here; the count check then follows.
 REQUIRED=(
   "ai.droidcommand.app.MainActivityLaunchTest#launchesToResumedWithoutCrashing"
+  "ai.droidcommand.app.ui.share.SharedImageDecoderTest#decodesOnlyMatchingBytesAndRefusesCancelledPreview"
+  "ai.droidcommand.app.ui.share.SharedImageIntentTest#recognizesOnlyMatchingTemporaryContentUriOffer"
   "ai.droidcommand.app.ui.share.SharedTextIntentTest#acceptsOnlyMatchingFrameworkTextClip"
   "ai.droidcommand.app.ui.share.SharedTextIntentTest#rejectsAttachmentsAndNestedIntentsWithoutOpeningThem"
   "ai.droidcommand.app.ui.share.SharedTextIntentTest#manifestKeepsThePreviewInItsOwnProcess"
@@ -81,6 +83,11 @@ bounded 180s bash -c 'until [[ "$(timeout 15s adb shell getprop sys.boot_complet
 bounded 600s adb install -r -t -d --no-incremental "$APP_APK"
 bounded 300s adb install -r -t -d --no-incremental "$TEST_APK"
 
+# CI-only independent sender; before app instrumentation starts the normal process.
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  bash scripts/ci/image-share-fixture/run.sh "$OUT/image-share-cross-uid.log"
+fi
+
 # ---- 1. mandatory instrumented tests ------------------------------------------------------------------------------
 req_args=()
 for t in "${REQUIRED[@]}"; do req_args+=(--require "$t"); done
@@ -100,6 +107,63 @@ verdict=$?
 set -e
 if [[ $verdict -ne 0 || $adb_status -eq 124 || $adb_status -eq 137 ]]; then
   echo "::error::mandatory instrumented tests did not pass (see emulator-logs/instrument.log)"
+  save_failure_logs
+  exit 1
+fi
+
+# ---- 1b. mandatory accessibility screen-control check ------------------------------------------------------------
+# Its own instrumentation process: a UiAutomation connected with default flags in the batch above would suppress
+# accessibility services for that process. The test turns DroidCommand screen control on through `settings put secure`
+# and puts the old value back; the delete below is a backstop in case the process died before its @After ran.
+A11Y_TEST="ai.droidcommand.app.supervised.AccessibilityScreenControlTest#readsTheScreenScrollsAndGoesHomeWithoutShizuku"
+set +e
+timeout --kill-after=15s 300s adb shell am instrument -w -r -e class "$A11Y_TEST" "$RUNNER" 2>&1 | tee "$OUT/a11y-instrument.log"
+a11y_status=${PIPESTATUS[0]}
+set -e
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1 || true
+adb logcat -d -s A11YCONTROL:I > "$OUT/a11y-logcat.txt" 2>/dev/null || true
+set +e
+python3 -I scripts/ci/verify-instrumentation.py "$OUT/a11y-instrument.log" \
+  --require "$A11Y_TEST" --expect-count 1 --summary "$OUT/a11y-verdict.md"
+a11y_verdict=$?
+set -e
+if [[ $a11y_verdict -ne 0 || $a11y_status -eq 124 || $a11y_status -eq 137 ]]; then
+  echo "::error::accessibility screen-control test did not pass (see emulator-logs/a11y-instrument.log)"
+  save_failure_logs
+  exit 1
+fi
+
+# ---- 1c. mandatory screen-benchmark harness check (scripted oracle, no AI) ----------------------------------------
+# Runs docs/SCREEN_BENCHMARK.md's task set with the scripted oracle planner through the real SupervisedRun and the
+# accessibility backend. It proves the harness and the backend; it is not an AI score. Real scores need a model
+# (`benchmark_planner=pc` or `app`), which CI never calls.
+BENCH_TEST="ai.droidcommand.app.supervised.ScreenBenchmarkTest#runsTheScreenBenchmark"
+# Environment setup, as AndroidWorld does: grant the stock apps their own runtime permissions so a first-run
+# permission prompt (which supervised control rightly hands back) does not stand in front of every task.
+for grant in \
+  "com.android.contacts android.permission.READ_CONTACTS" "com.android.contacts android.permission.WRITE_CONTACTS" \
+  "com.android.contacts android.permission.GET_ACCOUNTS" "com.android.contacts android.permission.READ_PHONE_STATE" \
+  "com.android.contacts android.permission.CALL_PHONE" \
+  "com.android.calendar android.permission.READ_CALENDAR" "com.android.calendar android.permission.WRITE_CALENDAR" \
+  "com.android.calendar android.permission.READ_CONTACTS"; do
+  adb shell pm grant $grant > /dev/null 2>&1 || true
+done
+set +e
+timeout --kill-after=15s 600s adb shell am instrument -w -r -e class "$BENCH_TEST" -e benchmark_planner oracle "$RUNNER" 2>&1 | tee "$OUT/benchmark-instrument.log"
+bench_status=${PIPESTATUS[0]}
+set -e
+adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1 || true
+mkdir -p "$OUT/benchmark"
+adb pull /sdcard/Android/data/ai.droidcommand.app/files/benchmark/. "$OUT/benchmark/" > /dev/null 2>&1 || true
+for f in "$OUT"/benchmark/*.md; do [[ -f "$f" ]] && cp "$f" "$OUT/benchmark-oracle-report.md"; done
+for f in "$OUT"/benchmark/*.json; do [[ -f "$f" ]] && cp "$f" "$OUT/benchmark-oracle-report.txt"; done
+set +e
+python3 -I scripts/ci/verify-instrumentation.py "$OUT/benchmark-instrument.log" \
+  --require "$BENCH_TEST" --expect-count 1 --summary "$OUT/benchmark-verdict.md"
+bench_verdict=$?
+set -e
+if [[ $bench_verdict -ne 0 || $bench_status -eq 124 || $bench_status -eq 137 ]]; then
+  echo "::error::screen benchmark harness check did not pass (see emulator-logs/benchmark-instrument.log and benchmark-oracle-report.md)"
   save_failure_logs
   exit 1
 fi
@@ -149,12 +213,62 @@ if [[ $walk_verdict -ne 0 || $walk_status -eq 124 || $walk_status -eq 137 ]]; th
   exit 1
 fi
 
+# ---- 4. mandatory live fleet check: DroidCommand AI -> the real VictorSuite shell broker -------------------------------
+# Last on purpose: installing VictorSuite (package com.termux) adds the real fleet providers the startup matrix simulates,
+# and this step switches adbd to root. The test drives VictorSuite's own owner screens (switch, trust, approval) with
+# UiAutomator and stands in for the VictorLinux coordinator; see VictorSuiteLiveShellTest. VictorSuite's APK is built from a
+# pinned commit by android-emulator.yml's victorsuite-apk job, because no VictorSuite release has the broker yet.
+VICTORSUITE_APK="${VICTORSUITE_APK:-$ROOT/victorsuite-apk/victorsuite-x86_64-debug.apk}"
+LIVE_TEST="ai.droidcommand.app.fleet.VictorSuiteLiveShellTest#oneShotRunsInsideVictorSuiteOnlyAfterTheOwnersAllow"
+live_ran=false
+if [[ -f "$VICTORSUITE_APK" ]]; then
+  bounded 600s adb install -r -t -d --no-incremental "$VICTORSUITE_APK"
+  # VictorSuite's settings screen is not exported; on a phone the owner opens it from VictorSuite's drawer.
+  bounded 60s adb root
+  bounded 120s adb wait-for-device
+  bounded 120s bash -c 'until [[ "$(timeout 15s adb shell id -u 2>/dev/null | tr -d "\r")" == "0" ]]; do sleep 2; done'
+  # The test's own shell commands are not root, so the screen is opened here; the test waits for it.
+  { adb shell am start -W -n com.termux/com.termux.victor.shellbroker.android.ShellBrokerSettingsActivity 2>&1 || true; } | tee "$OUT/victorsuite-settings-start.log"
+  grep -q "Status: ok" "$OUT/victorsuite-settings-start.log" || { echo "::error::could not open VictorSuite's Remote shell access screen as root"; save_failure_logs; exit 1; }
+  set +e
+  timeout --kill-after=15s 600s adb shell am instrument -w -r -e class "$LIVE_TEST" -e victorsuite_live 1 "$RUNNER" 2>&1 | tee "$OUT/victorsuite-live-instrument.log"
+  live_status=${PIPESTATUS[0]}
+  python3 -I scripts/ci/verify-instrumentation.py "$OUT/victorsuite-live-instrument.log" \
+    --require "$LIVE_TEST" --expect-count 1 --summary "$OUT/victorsuite-live-verdict.md"
+  live_verdict=$?
+  set -e
+  if [[ $live_verdict -ne 0 || $live_status -eq 124 || $live_status -eq 137 ]]; then
+    echo "::error::live fleet check against VictorSuite did not pass (see emulator-logs/victorsuite-live-instrument.log)"
+    adb logcat -d -v threadtime 2>/dev/null | grep -E "ShellBroker|VictorSuiteLiveShellTest|TestRunner" | tail -200 > "$OUT/victorsuite-live-logcat.txt" || true
+    # Printed to the job log too: Actions artifacts are not always reachable for whoever reads the failure.
+    echo "---- foreground activity"; adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|mFocusedActivity" | head -5 || true
+    echo "---- crash buffer (com.termux / ai.droidcommand)"; adb logcat -b crash -d -v brief 2>/dev/null | grep -A25 -E "Process: (com.termux|ai.droidcommand)" | head -80 || true
+    save_failure_logs
+    exit 1
+  fi
+  live_ran=true
+elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  echo "::error::VictorSuite APK missing at $VICTORSUITE_APK; the live fleet check is mandatory in CI"
+  exit 1
+else
+  echo "Skipping the live fleet check: set VICTORSUITE_APK to a VictorSuite x86_64 debug APK to run it."
+fi
+
 # ---- validation summary: what was ACTUALLY executed, for the release notes ----------------------------------------
 {
   echo "Emulator validation for commit \`${GITHUB_SHA:-unknown}\` ($(adb shell getprop ro.product.cpu.abi | tr -d '\r'), API $(adb shell getprop ro.build.version.sdk | tr -d '\r')):"
   cat "$OUT/instrument-verdict.md"
   echo "- Cold-start fault matrix, ${STARTS} cold starts per scenario: $(grep -c $'\tPASS\t' "$OUT/startup-matrix.tsv") passed, $(grep -c $'\tFAIL\t' "$OUT/startup-matrix.tsv" || true) failed (scenarios: no companion, 7 VictorLaunch-theme provider fault shapes, 3 VictorSuite My PC provider fault shapes)."
+  echo "- Accessibility screen control (read this app, scroll gesture, Home, read the launcher; no Shizuku):"
+  cat "$OUT/a11y-verdict.md"
+  echo "- Screen benchmark harness, scripted oracle (not an AI score):"
+  cat "$OUT/benchmark-verdict.md"
+  [[ -f "$OUT/benchmark-oracle-report.md" ]] && sed -n '3p' "$OUT/benchmark-oracle-report.md"
   echo "- Screenshot walk (every primary screen plus the approval and System Toolbox dialogs):"
   cat "$OUT/screenshot-verdict.md"
+  if [[ "$live_ran" == true ]]; then
+    echo "- Live fleet check, DroidCommand AI to VictorSuite's shell broker (VictorSuite commit \`$(cat "$ROOT/victorsuite-apk/REF" 2>/dev/null || echo local)\`; owner taps and the coordinator simulated):"
+    cat "$OUT/victorsuite-live-verdict.md"
+  fi
 } > "$OUT/validation-summary.md"
 echo "VALIDATION PASSED"

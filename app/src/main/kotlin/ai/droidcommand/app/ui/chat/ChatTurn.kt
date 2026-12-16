@@ -19,9 +19,14 @@ internal fun ChatUiState.afterTurn(
     sentText: String,
     localNotice: String?,
     refreshedChats: List<SavedChat>?,
+    sourceEpoch: Long = documentSourceEpoch,
 ): ChatUiState = when (result) {
     is ChatResult.Reply -> copy(
-        lines = lines + ChatLine(true, sentText.trim()) + ChatLine(false, result.text),
+        lines = lines + ChatLine(true, sentText.trim()) + ChatLine(
+            false,
+            result.text,
+            if (sourceEpoch == documentSourceEpoch && documentRemovalsInProgress == 0) result.documentPassages else emptyList(),
+        ),
         streaming = "",
         sending = false,
         notice = result.notice ?: localNotice,
@@ -29,3 +34,10 @@ internal fun ChatUiState.afterTurn(
     )
     is ChatResult.Failure -> copy(streaming = "", sending = false, error = result.message, pendingInput = sentText)
 }
+
+/** Clear the visible snapshots immediately and block replies overlapping this removal from restoring them. */
+internal fun ChatUiState.beginDocumentRemoval(): ChatUiState = copy(
+    lines = lines.map { if (it.documentPassages.isEmpty()) it else it.copy(documentPassages = emptyList()) },
+    documentRemovalsInProgress = documentRemovalsInProgress + 1,
+    documentSourceEpoch = documentSourceEpoch + 1,
+)

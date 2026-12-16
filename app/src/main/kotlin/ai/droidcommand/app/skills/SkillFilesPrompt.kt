@@ -22,13 +22,16 @@ object SkillFilesLocations {
  * the skip list is returned so Chat can show a note instead of crashing.
  */
 object SkillFilesPrompt {
-    fun assemble(filesDir: Path): BoundSkillPrompt {
+    fun assemble(filesDir: Path, allowedNames: Set<String>? = null): BoundSkillPrompt {
         val skillsDir = SkillFilesLocations.skillsDir(filesDir)
         val report = SkillDiscovery().discover(skillsDir)
         val registry = SkillRegistry()
         report.discovered.forEach { discovered -> registry.install(discovered.manifest) }
         registry.applyEnabledState(FileSkillStateStore(SkillFilesLocations.stateFile(filesDir)).load())
         val values = SkillParameterValues.load(SkillFilesLocations.valuesFile(filesDir))
-        return assembleBoundSkills(registry.list()) { skill, param -> values[skill]?.get(param) }
+        val listed = registry.list().let { skills ->
+            if (allowedNames == null) skills else skills.filter { it.manifest.name in allowedNames }
+        }
+        return assembleBoundSkills(listed) { skill, param -> values[skill]?.get(param) }
     }
 }

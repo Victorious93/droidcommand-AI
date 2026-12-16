@@ -130,9 +130,21 @@ stack.
 **Decision:** *extend existing* (UI + documented precedence). Do not
 add a parallel "soul" string.
 
-**Implementation status:** NOT STARTED (UI). Domain model exists.
-**Acceptance:** editing a persona changes the next turn's system
-prompt; policy denials still win over persona text.
+**Implementation status:** FIRST SLICE (Custom assistants, 2026-12-14).
+The owner-facing personality surface is **Custom assistants**, not a
+second soul string and not a rewrite of `Persona`. Each assistant has a
+name, a fleet-neon colour, instructions that become Chat system text,
+a chosen model already on this install, optional temperature/length,
+and an allowed list of skills and tools that can only *narrow* what
+the app already permits. Approvals, rate limits and safety gates are
+unchanged. The built-in Default assistant matches today's Chat. A
+Settings switch (Advanced → Built-in features → Custom assistants)
+defaults **off**; restoring a settings backup forces it off. Import is
+plain JSON/text only, starts disabled, and never carries tool
+permissions. `Persona` / `StyleProfile` stay the style layer; helper
+bots stay one-job bots. Never run on a device.
+**Acceptance:** editing a persona / assistant changes the next turn's
+system prompt; policy denials still win over that text.
 
 ---
 
@@ -167,15 +179,37 @@ endpoint is used; unsupported modalities are unavailable, not faked.
 ## KAI-005 — Local inference (LiteRT vs GGUF)
 
 **Kai:** LiteRT on-device models, pinned downloads, idle release.
-**DCA:** `core-llm-local` + `core-llm-local-android` (llama.cpp / GGUF),
-`ModelRepository` SHA-256, `ChatSession.sendLocal`. Different backend
-and format from LiteRT. No LiteRT module exists.
+**DCA:** GGUF stays the default on-phone engine (`core-llm-local` +
+`core-llm-local-android`, llama.cpp, `ChatSession.sendLocal`). A second,
+optional engine now exists beside it: `core-llm-litert` (JVM seam) +
+`core-llm-litert-android` (Google's published LiteRT-LM Android artifact
+`com.google.ai.edge.litertlm:litertlm-android:0.20.1`, Apache-2.0).
 
-**Decision:** *optional later phase* for a parallel `core-llm-litert`
-adapter; **do not replace** GGUF. Share download/digest/lifecycle.
+**How to turn it on:** Advanced → Built-in features → Faster engine
+(LiteRT-LM). It is **off by default**. Restoring a settings backup
+forces it off. Then pick a `.litertlm` file already on the phone
+(Models or Chat → import). Nothing here downloads a LiteRT model.
+CPU / GPU / NPU can be chosen; if GPU or NPU cannot start, the reply
+uses CPU and says so. Chat names the engine in use. Switching is
+always the owner's choice — turning the switch off does not silently
+fall back to GGUF or the cloud.
+
+**Decision:** parallel adapter; **do not replace** GGUF. This slice
+does **not** add a LiteRT download source (Kai's pinned-download /
+idle-release pieces stay later).
 
 **Implementation status:** GGUF path IMPLEMENTED (fake-backend JVM
-tests; device inference UNVERIFIED). LiteRT NOT STARTED.
+tests; device inference UNVERIFIED). LiteRT-LM first slice ON DISK /
+JVM-tested (engine pick, backend fallback, default-off, restore-forces-off,
+Chat labels). The native SDK is packaged for **arm64-v8a only**. Not
+run on a real phone. An x86 emulator cannot load the native library
+and falls back with a plain message; the app still builds and launches.
+
+**Model shelf (2026-12-14, not from Kai):** Hugging Face GGUF search
+and a “Will it run on my phone?” estimate sit on the existing catalog
+downloader. Gate `modelShelfEnabled` (default off). `.litertlm` is a
+reserved listing hook only; this slice does not download or run
+LiteRT-LM. That engine lives behind the separate Faster engine switch.
 
 ---
 
@@ -380,8 +414,14 @@ wired as Kai-style tools.
 permissions + `mailboxAccessEnabled` / `smsAccessEnabled` (default
 off) and `ApprovalFlow` `SENSITIVE` + confirmation.
 
+**Related, not a Kai tool:** Quick offline commands (`core-quick-commands`,
+2026-12-14) turn a short phrase into one allow-listed phone action after a
+confirm tap. They are not Kai personal tools, not SMS/call, and not a
+cloud call. See `docs/QUICK_OFFLINE_COMMANDS.md`.
+
 **Implementation status:** web search + voice PARTIAL; fetch_url /
-mail / SMS send NOT STARTED.
+mail / SMS send NOT STARTED. Quick offline commands are a separate
+first slice (JVM-tested; phone UI ON DISK, never run on a device).
 
 ---
 
@@ -433,6 +473,19 @@ owner asks by name. Never a core dependency.
 
 No 15th capability row is required.
 
+### Supervised phone control (not a Kai row)
+
+Owner-driven, one-step-at-a-time phone taps with an on-screen approval card
+(`core-screen-adapter` + Advanced). Default **off**; a settings restore
+forces it off. It is not a Kai capability, does not change
+`externalControlEnabled`, and does not turn on Chat `allowUiActions`.
+See `docs/SCREEN_CONTROL_RESEARCH.md`. Device UNVERIFIED.
+
+**Record and replay** (same module, second switch `recordAndReplayEnabled`,
+default **off**, restore forces off): save a finished supervised run and play
+the steps back with no model. The owner still sees the list and approves each
+step. File format: `docs/RECORD_AND_REPLAY.md`. Device UNVERIFIED.
+
 ---
 
 ## Foundation delivered this session (Phase 1)
@@ -479,9 +532,9 @@ feature.
 |---|---|---|---|
 | KAI-001 | Rich chat | extend existing + later attachments | PARTIAL (streaming exists) |
 | KAI-002 | Persistent memory | extend existing | PARTIAL (graph + Brain notes app; no Kai categories yet) |
-| KAI-003 | Personality | extend existing (UI) | NOT STARTED (model exists) |
+| KAI-003 | Personality | extend existing (UI) | FIRST SLICE — Custom assistants (off by default; device UNVERIFIED). `Persona` model unchanged. |
 | KAI-004 | Providers / fallback | extend existing | PARTIAL |
-| KAI-005 | Local inference (LiteRT) | optional later; keep GGUF | GGUF PARTIAL; LiteRT NOT STARTED |
+| KAI-005 | Local inference (LiteRT) | optional later; keep GGUF | GGUF PARTIAL; LiteRT-LM first slice ON DISK (toggle off by default; pick `.litertlm` on the phone; no new download; never run on a device) |
 | KAI-006 | MCP client | new adapter | server done; client wired into core-skills (`McpToolCatalog`) and the phone app (Advanced → Extra AI tools, helper-bot Chat path); off by default; device UNVERIFIED |
 | KAI-007 | SKILL.md | adapt source | loader + local SAF import IMPLEMENTED (off by default; device UNVERIFIED); Chat prompt-skills stay a separate concept |
 | KAI-008 | Tasks / heartbeat | extend existing + later | macros done; notify-only check-ins FIRST SLICE (off by default; device UNVERIFIED); Kai-style heartbeat/daemon NOT STARTED |

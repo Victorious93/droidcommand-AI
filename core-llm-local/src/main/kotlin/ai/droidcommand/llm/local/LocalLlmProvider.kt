@@ -258,6 +258,11 @@ class LocalLlmProvider(
      */
     fun requestStop() = backend.requestStop()
 
+    /** Measures only a context already loaded through ordinary admission. Never loads or switches a model. */
+    @Synchronized
+    internal fun benchmarkWarm(cancelled: () -> Boolean, nanoTime: () -> Long): WarmBenchmarkSample? =
+        if (loaded) measureWarmBenchmark(backend, cancelled, peakProbe, nanoTime) else null
+
     /** Releases the native context; the next call reloads (and re-verifies) the model. */
     @Synchronized
     fun close() {
@@ -327,23 +332,42 @@ class LocalProviderPool(
         this(repository, memory, null, null, backendFactory)
 
     private val providers = LinkedHashMap<String, LocalLlmProvider>()
+    private var resident: String? = null
+
+    /**
+     * The model id last handed out by [provider], or null if nothing is resident. Other apps that share this pool
+     * (the on-phone model server) use this so they serve the same copy Chat already loaded, not a second one.
+     */
+    @Synchronized
+    fun residentId(): String? = resident
 
     /** The provider for [modelId], created on first use. Throws what [backendFactory] throws (e.g. no native library). */
     @Synchronized
     fun provider(modelId: String): LocalLlmProvider {
         providers.filterKeys { it != modelId }.values.forEach { it.close() }
+        resident = modelId
         return providers.getOrPut(modelId) { LocalLlmProvider(modelId, repository, backendFactory(), memory = memory, admission = admission, peakProbe = peakProbe) }
     }
+
+    /** Call off the UI thread. Serialized with model switches and with chat on the resident provider. */
+    @Synchronized
+    fun benchmarkWarm(
+        modelId: String,
+        cancelled: () -> Boolean = { false },
+        nanoTime: () -> Long = System::nanoTime,
+    ): WarmBenchmarkSample? = providers[modelId]?.benchmarkWarm(cancelled, nanoTime)
 
     /** Unloads [modelId] if it is loaded, e.g. before its file is deleted. */
     @Synchronized
     fun close(modelId: String) {
         providers.remove(modelId)?.close()
+        if (resident == modelId) resident = null
     }
 
     @Synchronized
     fun closeAll() {
         providers.values.forEach { it.close() }
         providers.clear()
+        resident = null
     }
 }

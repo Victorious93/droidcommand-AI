@@ -143,6 +143,23 @@ class ManifestPolicyTest {
     }
 
     @Test
+    fun `the on-phone model share service is private, specialUse, has no intent filter, and is not started at boot`() {
+        val permissions = manifest.children("uses-permission").map { it.androidAttr("name") }
+        assertTrue("android.permission.FOREGROUND_SERVICE_SPECIAL_USE" in permissions)
+        val service = application.children("service").single { it.androidAttr("name") == ".localshare.LocalShareService" }
+        assertEquals("false", service.androidAttr("exported"))
+        assertEquals("specialUse", service.androidAttr("foregroundServiceType"))
+        assertTrue(service.children("intent-filter").isEmpty(), "only the app itself starts it")
+        val subtype = service.children("property").single { it.androidAttr("name") == "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" }
+        assertTrue(!subtype.androidAttr("value").isNullOrBlank(), "Play reviews this text")
+        val bootReceivers = application.children("receiver")
+            .filter { r -> r.children("intent-filter").any { f -> f.children("action").any { it.androidAttr("name") == "android.intent.action.BOOT_COMPLETED" } } }
+            .map { it.androidAttr("name") }
+        assertFalse(".localshare.LocalShareService" in bootReceivers)
+        assertFalse(bootReceivers.any { it?.contains("LocalShare") == true })
+    }
+
+    @Test
     fun `Shizuku provider permission and queries are declared`() {
         val permissions = manifest.children("uses-permission").map { it.androidAttr("name") }
         assertTrue(ShizukuPackages.API_PERMISSION in permissions)
@@ -159,6 +176,55 @@ class ManifestPolicyTest {
     fun `a missing microphone does not hide the app`() {
         val microphone = manifest.children("uses-feature").single { it.androidAttr("name") == "android.hardware.microphone" }
         assertEquals("false", microphone.androidAttr("required"))
+    }
+
+    @Test
+    fun `a missing camera or flash does not hide the app`() {
+        val camera = manifest.children("uses-feature").single { it.androidAttr("name") == "android.hardware.camera" }
+        val flash = manifest.children("uses-feature").single { it.androidAttr("name") == "android.hardware.camera.flash" }
+        assertEquals("false", camera.androidAttr("required"))
+        assertEquals("false", flash.androidAttr("required"))
+    }
+
+    @Test
+    fun `quick command tile is exported only to the system tile host`() {
+        val service = application.children("service").single {
+            it.androidAttr("name") == ".quickcommands.QuickCommandTileService"
+        }
+        assertEquals("true", service.androidAttr("exported"))
+        assertEquals("android.permission.BIND_QUICK_SETTINGS_TILE", service.androidAttr("permission"))
+        val actions = service.children("intent-filter").single().children("action").map { it.androidAttr("name") }
+        assertEquals(listOf("android.service.quicksettings.action.QS_TILE"), actions)
+    }
+
+    @Test
+    fun `screen control accessibility service is private, system-bound, and asks for no more than supervised control needs`() {
+        val service = application.children("service").single { it.androidAttr("name") == ".supervised.DcaAccessibilityService" }
+        assertEquals("false", service.androidAttr("exported"))
+        assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", service.androidAttr("permission"))
+        val actions = service.children("intent-filter").single().children("action").map { it.androidAttr("name") }
+        assertEquals(listOf("android.accessibilityservice.AccessibilityService"), actions)
+        val meta = service.children("meta-data").single()
+        assertEquals("android.accessibilityservice", meta.androidAttr("name"))
+        assertEquals("@xml/screen_control_service", meta.androidAttr("resource"))
+
+        val config = xml("src/main/res/xml/screen_control_service.xml")
+        // Window changes only, and the service ignores them; it acts only when supervised control calls it.
+        assertEquals("typeWindowStateChanged", config.androidAttr("accessibilityEventTypes"))
+        assertEquals("false", config.androidAttr("isAccessibilityTool"))
+        assertEquals("true", config.androidAttr("canRetrieveWindowContent"))
+        assertEquals("true", config.androidAttr("canPerformGestures"))
+        listOf(
+            "canRequestFilterKeyEvents",
+            "canRequestTouchExplorationMode",
+            "canRequestFingerprintGestures",
+            "canControlMagnification",
+            "canRequestEnhancedWebAccessibility",
+        ).forEach { assertEquals(null, config.androidAttr(it), "$it must not be requested") }
+        val flags = config.androidAttr("accessibilityFlags").orEmpty().split('|')
+        assertFalse("flagRequestFilterKeyEvents" in flags)
+        assertFalse("flagRequestTouchExplorationMode" in flags)
+        assertFalse("flagRequestAccessibilityButton" in flags)
     }
 
     @Test
@@ -190,6 +256,7 @@ class ManifestPolicyTest {
                 ".companionassist.CompanionAssistActivity",
                 ".companionexec.CompanionExecActivity",
                 ".communications.CompanionCommsService",
+                ".quickcommands.QuickCommandTileService",
                 ".automation.VictorTaskerPluginReceiver",
                 ".widget.StatusWidgetProvider",
                 ".fleet.FleetThemeChangedReceiver",
@@ -205,7 +272,7 @@ class ManifestPolicyTest {
     }
 
     @Test
-    fun `explicit share exposes only one plain text preview in its own process`() {
+    fun `explicit share exposes only one bounded preview in its own process`() {
         val activity = application.children("activity").single {
             it.androidAttr("name") == ".ui.share.SharedTextPreviewActivity"
         }
@@ -216,16 +283,19 @@ class ManifestPolicyTest {
         assertTrue(activity.hasAttributeNS(androidNs, "taskAffinity"))
         assertEquals("", activity.getAttributeNS(androidNs, "taskAffinity"))
 
-        val filter = activity.children("intent-filter").single()
-        val entries = (0 until filter.childNodes.length)
-            .map { filter.childNodes.item(it) }
-            .filterIsInstance<Element>()
-        assertEquals(listOf("action", "category", "data"), entries.map { it.tagName })
-        val (action, category, data) = entries
-        assertEquals("android.intent.action.SEND", action.androidAttr("name"))
-        assertEquals("android.intent.category.DEFAULT", category.androidAttr("name"))
-        assertEquals("text/plain", data.androidAttr("mimeType"))
-        assertTrue(entries.all { it.attributes.length == 1 }, "No extra schemes, hosts, or filters")
+        val filters = activity.children("intent-filter")
+        val expectedTypes = listOf(listOf("text/plain"), listOf("image/png", "image/jpeg"))
+        assertEquals(expectedTypes.size, filters.size)
+        filters.zip(expectedTypes).forEach { (filter, types) ->
+            val entries = (0 until filter.childNodes.length)
+                .map { filter.childNodes.item(it) }
+                .filterIsInstance<Element>()
+            assertEquals(listOf("action", "category") + types.map { "data" }, entries.map { it.tagName })
+            assertEquals("android.intent.action.SEND", entries[0].androidAttr("name"))
+            assertEquals("android.intent.category.DEFAULT", entries[1].androidAttr("name"))
+            assertEquals(types, entries.drop(2).map { it.androidAttr("mimeType") })
+            assertTrue(entries.all { it.attributes.length == 1 }, "No extra schemes, hosts, or filters")
+        }
         assertEquals(
             listOf(".ui.share.SharedTextPreviewActivity"),
             listOf("activity", "service", "receiver", "provider")
