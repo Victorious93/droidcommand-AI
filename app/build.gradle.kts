@@ -218,9 +218,9 @@ dependencies {
     // producing a harmless deprecation warning at every call site until the AGP 9 upgrade.
     // 2026-12-16: runtime and compiler on 2.61 (its compiler is built against KSP API 2.3.12, the
     // KSP version this project uses). The Hilt *Gradle plugin* (settings.gradle.kts) cannot follow:
-    // every plugin release from 2.59.1 on refuses AGP below 9.0.0 at apply time, so 2.59 (needs
-    // AGP >= 8.4.0) is the newest one AGP 8.13.2 accepts. Move the plugin to this version with the
-    // AGP 9 upgrade. The runtime AAR itself declares no AGP minimum.
+    // every plugin release from 2.59.1 on refuses AGP below 9.0.0 at apply time, and 2.59 accepts
+    // AGP 8 but then fails configuring :app (it calls AGP 9's ScopedArtifact.POST_COMPILATION_CLASSES).
+    // So the plugin stays on 2.58 until the AGP 9 upgrade. The runtime AAR declares no AGP minimum.
     implementation("com.google.dagger:hilt-android:2.61")
     ksp("com.google.dagger:hilt-android-compiler:2.61")
     implementation("androidx.hilt:hilt-navigation-compose:1.3.0")

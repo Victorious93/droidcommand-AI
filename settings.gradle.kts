@@ -9,8 +9,9 @@ pluginManagement {
         id("org.jetbrains.kotlin.plugin.compose") version "2.4.10"
         id("org.jetbrains.kotlin.plugin.parcelize") version "2.4.10"
         id("com.google.devtools.ksp") version "2.3.12"
-        // Newest Hilt Gradle plugin that accepts AGP 8.x; 2.59.1+ require AGP 9 (see app/build.gradle.kts).
-        id("com.google.dagger.hilt.android") version "2.59"
+        // Newest Hilt Gradle plugin that works on AGP 8.x. 2.59 calls an AGP 9 API and 2.59.1+ refuse
+        // AGP < 9 outright (see app/build.gradle.kts). Move it to the runtime's version with AGP 9.
+        id("com.google.dagger.hilt.android") version "2.58"
     }
     repositories {
         gradlePluginPortal()
