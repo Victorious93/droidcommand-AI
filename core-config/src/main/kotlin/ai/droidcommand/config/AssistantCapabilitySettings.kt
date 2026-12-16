@@ -25,9 +25,15 @@ enum class AssistantCapability(val wireName: String) {
     SCHEDULED_CHECKINS("scheduledCheckInsEnabled"),
     SKILL_SCRIPTS("skillScriptsEnabled"),
     SKILL_FILE_IMPORT("skillFileImportEnabled"),
+    SUPERVISED_PHONE_CONTROL("supervisedPhoneControlEnabled"),
+    RECORD_AND_REPLAY("recordAndReplayEnabled"),
     KAI_BUILD("kaiBuildEnabled"),
     BRAIN("brainEnabled"),
     BOT_MAKER("botMakerEnabled"),
+    MODEL_SHELF("modelShelfEnabled"),
+    QUICK_OFFLINE_COMMANDS("quickOfflineCommandsEnabled"),
+    FASTER_ENGINE("fasterEngineEnabled"),
+    CUSTOM_ASSISTANTS("customAssistantsEnabled"),
 }
 
 data class AssistantCapabilitySettings(
@@ -41,9 +47,15 @@ data class AssistantCapabilitySettings(
     val scheduledCheckInsEnabled: Boolean = false,
     val skillScriptsEnabled: Boolean = false,
     val skillFileImportEnabled: Boolean = false,
+    val supervisedPhoneControlEnabled: Boolean = false,
+    val recordAndReplayEnabled: Boolean = false,
     val kaiBuildEnabled: Boolean = false,
     val brainEnabled: Boolean = false,
     val botMakerEnabled: Boolean = false,
+    val modelShelfEnabled: Boolean = false,
+    val quickOfflineCommandsEnabled: Boolean = false,
+    val fasterEngineEnabled: Boolean = false,
+    val customAssistantsEnabled: Boolean = false,
 ) {
     fun isEnabled(capability: AssistantCapability): Boolean = when (capability) {
         AssistantCapability.MCP_CLIENT -> mcpClientEnabled
@@ -56,9 +68,15 @@ data class AssistantCapabilitySettings(
         AssistantCapability.SCHEDULED_CHECKINS -> scheduledCheckInsEnabled
         AssistantCapability.SKILL_SCRIPTS -> skillScriptsEnabled
         AssistantCapability.SKILL_FILE_IMPORT -> skillFileImportEnabled
+        AssistantCapability.SUPERVISED_PHONE_CONTROL -> supervisedPhoneControlEnabled
+        AssistantCapability.RECORD_AND_REPLAY -> recordAndReplayEnabled
         AssistantCapability.KAI_BUILD -> kaiBuildEnabled
         AssistantCapability.BRAIN -> brainEnabled
         AssistantCapability.BOT_MAKER -> botMakerEnabled
+        AssistantCapability.MODEL_SHELF -> modelShelfEnabled
+        AssistantCapability.QUICK_OFFLINE_COMMANDS -> quickOfflineCommandsEnabled
+        AssistantCapability.FASTER_ENGINE -> fasterEngineEnabled
+        AssistantCapability.CUSTOM_ASSISTANTS -> customAssistantsEnabled
     }
 
     fun disabledReason(capability: AssistantCapability): String =
@@ -83,9 +101,15 @@ data class AssistantCapabilitySettings(
                 scheduledCheckInsEnabled = reader.optionalBoolean(ConfigKeys.SCHEDULED_CHECKINS_ENABLED),
                 skillScriptsEnabled = reader.optionalBoolean(ConfigKeys.SKILL_SCRIPTS_ENABLED),
                 skillFileImportEnabled = reader.optionalBoolean(ConfigKeys.SKILL_FILE_IMPORT_ENABLED),
+                supervisedPhoneControlEnabled = reader.optionalBoolean(ConfigKeys.SUPERVISED_PHONE_CONTROL_ENABLED),
+                recordAndReplayEnabled = reader.optionalBoolean(ConfigKeys.RECORD_AND_REPLAY_ENABLED),
                 kaiBuildEnabled = reader.optionalBoolean(ConfigKeys.KAI_BUILD_ENABLED),
                 brainEnabled = reader.optionalBoolean(ConfigKeys.BRAIN_ENABLED),
                 botMakerEnabled = reader.optionalBoolean(ConfigKeys.BOT_MAKER_ENABLED),
+                modelShelfEnabled = reader.optionalBoolean(ConfigKeys.MODEL_SHELF_ENABLED),
+                quickOfflineCommandsEnabled = reader.optionalBoolean(ConfigKeys.QUICK_OFFLINE_COMMANDS_ENABLED),
+                fasterEngineEnabled = reader.optionalBoolean(ConfigKeys.FASTER_ENGINE_ENABLED),
+                customAssistantsEnabled = reader.optionalBoolean(ConfigKeys.CUSTOM_ASSISTANTS_ENABLED),
             )
         }
     }

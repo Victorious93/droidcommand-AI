@@ -1,5 +1,6 @@
 package ai.droidcommand.app.ui.settings
 
+import ai.droidcommand.app.localshare.LocalShareSection
 import ai.droidcommand.app.mcp.McpServersSection
 import ai.droidcommand.app.shizuku.ShizukuStatusSection
 import ai.droidcommand.app.ui.chat.shouldAskNotificationPermission
@@ -17,6 +18,7 @@ import ai.droidcommand.app.update.ApkDownload
 import ai.droidcommand.app.ux.KaiCapabilityCopy
 import ai.droidcommand.app.ux.ScreenHelpCatalog
 import ai.droidcommand.config.AssistantCapability
+import ai.droidcommand.llm.litert.LiteRtBackendKind
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.History
@@ -47,6 +50,8 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -80,7 +85,9 @@ fun AdvancedScreen(
     onOpenCommunications: () -> Unit = {},
     onOpenStudio: () -> Unit = {},
     onOpenBotMaker: () -> Unit = {},
+    onOpenAssistants: () -> Unit = {},
     onOpenCheckIns: () -> Unit = {},
+    onOpenSupervised: () -> Unit = {},
     onOpenSkillFiles: () -> Unit = {},
     onOpenStatus: () -> Unit = {},
     onOpenFleet: () -> Unit = {},
@@ -101,7 +108,9 @@ fun AdvancedScreen(
         onOpenCommunications = onOpenCommunications,
         onOpenStudio = onOpenStudio,
         onOpenBotMaker = onOpenBotMaker,
+        onOpenAssistants = onOpenAssistants,
         onOpenCheckIns = onOpenCheckIns,
+        onOpenSupervised = onOpenSupervised,
         onOpenSkillFiles = onOpenSkillFiles,
         onOpenStatus = onOpenStatus,
         onOpenFleet = onOpenFleet,
@@ -125,7 +134,9 @@ private fun AdvancedContent(
     onOpenCommunications: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenBotMaker: () -> Unit,
+    onOpenAssistants: () -> Unit,
     onOpenCheckIns: () -> Unit,
+    onOpenSupervised: () -> Unit,
     onOpenSkillFiles: () -> Unit,
     onOpenStatus: () -> Unit,
     onOpenFleet: () -> Unit,
@@ -141,6 +152,7 @@ private fun AdvancedContent(
     ) {
         val askCheckInNotifications by viewModel.askCheckInNotifications.collectAsState()
         val checkInNotice by viewModel.checkInNotice.collectAsState()
+        LaunchedEffect(Unit) { viewModel.reloadCapabilities() }
         val context = LocalContext.current
         val notificationLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission(),
@@ -229,6 +241,20 @@ private fun AdvancedContent(
             )
             DroidRowDivider()
             DroidListRow(
+                title = "Custom assistants",
+                subtitle = "Named Chat personalities with a model and a shorter tool list.",
+                icon = Icons.Filled.Face,
+                onClick = onOpenAssistants,
+                modifier = Modifier.testTag("advanced_custom_assistants"),
+                trailing = {
+                    StatusPillWithChevron(
+                        if (capabilities.isEnabled(AssistantCapability.CUSTOM_ASSISTANTS)) "On" else "Off",
+                        if (capabilities.isEnabled(AssistantCapability.CUSTOM_ASSISTANTS)) PillTone.Success else PillTone.Neutral,
+                    )
+                },
+            )
+            DroidRowDivider()
+            DroidListRow(
                 title = "Scheduled check-ins",
                 subtitle = "A prompt on a timer. Notify only: no tools, no sending, no approvals.",
                 icon = Icons.Filled.Notifications,
@@ -261,6 +287,20 @@ private fun AdvancedContent(
 
         SectionLabel("This phone")
         DroidGroup {
+            DroidListRow(
+                title = "Supervised phone control",
+                subtitle = "The AI proposes one tap at a time. You approve each step. Off until you turn it on.",
+                icon = Icons.Filled.Smartphone,
+                onClick = onOpenSupervised,
+                modifier = Modifier.testTag("advanced_supervised"),
+                trailing = {
+                    StatusPillWithChevron(
+                        if (capabilities.isEnabled(AssistantCapability.SUPERVISED_PHONE_CONTROL)) "On" else "Off",
+                        if (capabilities.isEnabled(AssistantCapability.SUPERVISED_PHONE_CONTROL)) PillTone.Success else PillTone.Neutral,
+                    )
+                },
+            )
+            DroidRowDivider()
             DroidListRow(
                 title = "System Toolbox (Shizuku / root)",
                 subtitle = "A shell, app manager, permissions and logcat through Shizuku or root.",
@@ -347,6 +387,7 @@ private fun AdvancedContent(
 @Composable
 private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: String?) {
     val settings by viewModel.capabilities.collectAsState()
+    val liteRtBackend by viewModel.liteRtBackend.collectAsState()
     val features = listOf(
         AssistantCapability.BRAIN to "Brain notes",
         AssistantCapability.BOT_MAKER to "Helper bots",
@@ -354,6 +395,12 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.SKILL_FILE_IMPORT to "Skill file import",
         AssistantCapability.GENERATED_UI to "Answer cards",
         AssistantCapability.SCHEDULED_CHECKINS to "Scheduled check-ins",
+        AssistantCapability.SUPERVISED_PHONE_CONTROL to "Supervised phone control",
+        AssistantCapability.RECORD_AND_REPLAY to "Record and replay",
+        AssistantCapability.QUICK_OFFLINE_COMMANDS to "Quick offline commands",
+        AssistantCapability.FASTER_ENGINE to "Faster engine (LiteRT-LM)",
+        AssistantCapability.MODEL_SHELF to "Model shelf",
+        AssistantCapability.CUSTOM_ASSISTANTS to "Custom assistants",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -392,10 +439,33 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.SKILL_FILE_IMPORT -> viewModel.setSkillFileImportEnabled(on)
                                 AssistantCapability.GENERATED_UI -> viewModel.setGeneratedUiEnabled(on)
                                 AssistantCapability.SCHEDULED_CHECKINS -> viewModel.setScheduledCheckInsEnabled(on)
+                                AssistantCapability.SUPERVISED_PHONE_CONTROL -> viewModel.setSupervisedPhoneControlEnabled(on)
+                                AssistantCapability.RECORD_AND_REPLAY -> viewModel.setRecordAndReplayEnabled(on)
+                                AssistantCapability.QUICK_OFFLINE_COMMANDS -> viewModel.setQuickOfflineCommandsEnabled(on)
+                                AssistantCapability.FASTER_ENGINE -> viewModel.setFasterEngineEnabled(on)
+                                AssistantCapability.MODEL_SHELF -> viewModel.setModelShelfEnabled(on)
+                                AssistantCapability.CUSTOM_ASSISTANTS -> viewModel.setCustomAssistantsEnabled(on)
                                 else -> Unit
                             }
                         },
                     )
+                }
+            }
+            if (settings.fasterEngineEnabled) {
+                Text(
+                    "Backend for the faster engine. If GPU or NPU cannot start, the reply uses CPU and says so.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("advanced_litert_backend")) {
+                    LiteRtBackendKind.entries.forEach { kind ->
+                        FilterChip(
+                            selected = liteRtBackend == kind,
+                            onClick = { viewModel.setLiteRtBackend(kind) },
+                            label = { Text(kind.chatLabel) },
+                            modifier = Modifier.testTag("advanced_litert_backend_${kind.name.lowercase()}"),
+                        )
+                    }
                 }
             }
             if (checkInNotice != null) {
@@ -406,6 +476,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                     modifier = Modifier.testTag("advanced_checkins_notice"),
                 )
             }
+            LocalShareSection()
         }
     }
 }

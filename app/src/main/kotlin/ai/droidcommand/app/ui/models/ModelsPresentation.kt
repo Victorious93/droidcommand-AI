@@ -1,7 +1,11 @@
 package ai.droidcommand.app.ui.models
 
 import ai.droidcommand.app.ui.components.PillTone
+import ai.droidcommand.llm.local.BackendKind
 import ai.droidcommand.llm.local.RamFitVerdict
+import ai.droidcommand.llm.local.SavedSpeedTest
+import ai.droidcommand.llm.local.WarmBenchmarkSample
+import ai.droidcommand.llm.local.WillItRunVerdict
 import java.util.Locale
 
 /** The three places a model can come from. One tab each, so the screen is no longer one long scroll. */
@@ -53,20 +57,44 @@ internal object ModelsPresentation {
     }
 
     /** Models that fit this phone first, then tight ones, then those that cannot run; smaller first inside each group. */
-    fun <T> orderedByFit(rows: List<T>, verdict: (T) -> RamFitVerdict, sizeBytes: (T) -> Long): List<T> =
+    fun <T> orderedByFit(rows: List<T>, verdict: (T) -> WillItRunVerdict, sizeBytes: (T) -> Long): List<T> =
         rows.sortedWith(compareBy<T>({ verdict(it).ordinal }, { sizeBytes(it) }))
 
-    /** The pill on a model: plain words first, colour second. */
-    fun fitText(verdict: RamFitVerdict): String = when (verdict) {
+    /** The pill on a model: Good / Tight / Too big. This is an estimate. */
+    fun fitText(verdict: WillItRunVerdict): String = when (verdict) {
+        WillItRunVerdict.GOOD -> "Good"
+        WillItRunVerdict.TIGHT -> "Tight"
+        WillItRunVerdict.TOO_BIG -> "Too big"
+    }
+
+    fun fitTone(verdict: WillItRunVerdict): PillTone = when (verdict) {
+        WillItRunVerdict.GOOD -> PillTone.Success
+        WillItRunVerdict.TIGHT -> PillTone.Warning
+        WillItRunVerdict.TOO_BIG -> PillTone.Error
+    }
+
+    /** Kept for tests that still speak in the RAM-only labels. */
+    fun ramFitText(verdict: RamFitVerdict): String = when (verdict) {
         RamFitVerdict.FITS -> "Fits this phone"
         RamFitVerdict.TIGHT -> "RAM is tight"
         RamFitVerdict.TOO_BIG -> "Too big"
     }
 
-    fun fitTone(verdict: RamFitVerdict): PillTone = when (verdict) {
-        RamFitVerdict.FITS -> PillTone.Success
-        RamFitVerdict.TIGHT -> PillTone.Warning
-        RamFitVerdict.TOO_BIG -> PillTone.Error
+    fun downloadButtonLabel(sizeBytes: Long?): String {
+        val size = sizeBytes?.takeIf { it > 0L } ?: return "Download"
+        return "Download ${sizeLabel(size)}"
+    }
+
+    fun savedSpeedTestLines(sample: SavedSpeedTest?): List<String> {
+        if (sample == null) return emptyList()
+        val rate = String.format(Locale.ROOT, "%.1f tokens/s", sample.tokensPerSecond)
+        val load = sample.loadMillis?.let { "Load: $it ms" }
+        val first = sample.firstTextMillis?.let { String.format(Locale.ROOT, "First text: %.1f ms", it) }
+        return listOfNotNull(
+            "Saved on this phone · $rate · ${sample.backend}",
+            load,
+            first,
+        )
     }
 
     /** "Qwen/Qwen2.5-0.5B-Instruct-GGUF" -> ("Qwen", "Qwen2.5-0.5B-Instruct-GGUF"). A repo with no owner has a null owner. */
@@ -80,6 +108,36 @@ internal object ModelsPresentation {
      * It is a hint for someone who does not know what the quant names mean, not a measurement made by this app.
      */
     fun isCommonPick(quant: String?): Boolean = quant.equals("Q4_K_M", ignoreCase = true)
+
+    fun warmBenchmarkLines(currentId: String?, testedId: String?, sample: WarmBenchmarkSample?): List<String> {
+        if (sample == null || currentId == null || currentId != testedId) return emptyList()
+        val backend = when (sample.backend) {
+            BackendKind.CPU -> "CPU"
+            BackendKind.OPENCL -> "OpenCL"
+            BackendKind.VULKAN -> "Vulkan"
+        }
+        val first = String.format(Locale.ROOT, "%.1f ms", sample.firstDeltaMillis)
+        val elapsed = String.format(Locale.ROOT, "%.1f ms", sample.elapsedMillis)
+        val tokens = sample.generatedTokens
+        val rate = String.format(Locale.ROOT, "%.1f/s", (tokens ?: sample.outputDeltas) * 1_000.0 / sample.elapsedMillis)
+        val output = if (tokens == null) {
+            "Output: ${sample.outputDeltas} text fragments ($rate)"
+        } else {
+            "Output: $tokens generated tokens ($rate including prompt processing)"
+        }
+        val peak = sample.observedPeakRssBytes
+        return listOf(
+            "Backend used: $backend",
+            "First text: $first",
+            "Generation: $elapsed",
+            output,
+        ) + if (peak == null) {
+            "Sampled app memory peak: unavailable"
+        } else {
+            val rss = String.format(Locale.ROOT, "%.1f MiB", peak / 1_048_576.0)
+            "Sampled app memory peak: $rss (not GPU memory)"
+        }
+    }
 
     /** What the search tab shows for a trimmed query; blank means nothing to search yet. */
     fun searchable(query: String): String? = query.trim().takeIf { it.isNotEmpty() }

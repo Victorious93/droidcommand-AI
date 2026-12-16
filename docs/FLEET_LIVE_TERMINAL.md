@@ -36,6 +36,7 @@ In **DroidCommand-AI → Settings → Fleet worker → VictorSuite shell connect
 
 - The existing `core-fleet-worker` `LiveCoordinatorIntegrationTest` covers the real Python coordinator, Kotlin worker and HTTPS transport with a **fake** shell broker.
 - New `FleetCapabilitiesTest` checks the live capability report and that a missing/disabled broker never claims a working terminal.
-- CI compilation and JVM tests can validate the production Android wiring, but a physical-device test is still mandatory for actual AIDL pairing, approval UI, Android service lifecycle, and real shell output. Do not report hardware verification until exercised on the paired phone.
+- `VictorSuiteLiveShellTest` (emulator CI, `scripts/ci/emulator-smoke.sh` step 4) covers the other half: the real Kotlin worker against the **real** VictorSuite APK (built from a pinned commit), its AIDL broker, owner switch, certificate-pinned trust, approval screen (Allow and Deny) and executor, with a fake coordinator relay. See [FLEET_REMAINING_WORK.md](FLEET_REMAINING_WORK.md#emulator-end-to-end-check-2026-12-16).
+- CI compilation and JVM tests can validate the production Android wiring, but a physical-device test is still mandatory for the paired coordinator over the network, Android service lifecycle on a real phone, and newer Android versions (the emulator is API 28). Do not report hardware verification until exercised on the paired phone.
 
 The fleet worker's task queue still owns other operations such as `hash_files`; the terminal protocol is a separate interactive/one-shot stream and does not bypass existing job authorization or batch approvals.

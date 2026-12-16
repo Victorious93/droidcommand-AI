@@ -1,5 +1,6 @@
 package ai.droidcommand.rag
 
+import java.util.Collections
 import kotlin.math.sqrt
 
 /**
@@ -126,6 +127,17 @@ class InMemoryVectorStore : VectorStore {
 }
 
 /**
+ * Exact ordered passages for one retrieval and the corresponding prompt context. These are input
+ * excerpts, not a claim that a model used or cited them. The result is not persisted by the retriever.
+ */
+class RetrievedDocumentContext internal constructor(
+    val promptContext: String,
+    passages: List<Chunk>,
+) {
+    val passages: List<Chunk> = Collections.unmodifiableList(passages.toList())
+}
+
+/**
  * Indexes documents and retrieves the passages most relevant to a question, formatted for a prompt.
  * Retrieved text is document content — untrusted — so [retrieveContext] frames it as reference material,
  * not instructions. Returns `null` when nothing is indexed or nothing scores above [minScore].
@@ -151,15 +163,20 @@ class DocumentRetriever(
 
     fun hasDocuments(): Boolean = store.documentIds().isNotEmpty()
 
-    fun retrieveContext(question: String): String? {
+    fun retrieveContext(question: String): String? = retrieveWithPassages(question)?.promptContext
+
+    /** Obtain actual indexed chunks and their exact prompt text together, without a second query. */
+    fun retrieveWithPassages(question: String): RetrievedDocumentContext? {
         if (!hasDocuments() || question.isBlank()) return null
         val q = embedder.embedQuery(question)
         val hits = store.search(q, topK).filter { it.score >= minScore }
         if (hits.isEmpty()) return null
-        return buildString {
+        val passages = hits.map(ScoredChunk::chunk)
+        val prompt = buildString {
             append(HEADING)
-            hits.forEachIndexed { i, h -> append("\n\n[${i + 1}] (${h.chunk.docId}, part ${h.chunk.index + 1})\n${h.chunk.text}") }
+            passages.forEachIndexed { i, chunk -> append("\n\n[${i + 1}] (${chunk.docId}, part ${chunk.index + 1})\n${chunk.text}") }
         }
+        return RetrievedDocumentContext(prompt, passages)
     }
 
     companion object {

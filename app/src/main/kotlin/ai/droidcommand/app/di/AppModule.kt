@@ -19,6 +19,7 @@ import ai.droidcommand.app.deviceconnect.VaultDeviceConnectStore
 import ai.droidcommand.app.fleet.AndroidMessengerChannel
 import ai.droidcommand.app.fleet.AndroidPackageIdentityResolver
 import ai.droidcommand.app.fleet.SharedPreferencesPairedNodeStore
+import ai.droidcommand.app.litert.LiteRtModelRuntime
 import ai.droidcommand.app.localmodels.LocalModelRuntime
 import ai.droidcommand.app.mode.AdvancedModeStore
 import ai.droidcommand.app.mode.EngineModes
@@ -39,6 +40,8 @@ import ai.droidcommand.app.systemsettings.SystemSettingsRuntime
 import ai.droidcommand.app.termux.AndroidPendingIntentRunCommandClient
 import ai.droidcommand.app.theme.DataStoreThemePreferenceStore
 import ai.droidcommand.app.widget.StatusWidgetProvider
+import ai.droidcommand.assistants.AssistantStore
+import ai.droidcommand.assistants.JsonFileAssistantStore
 import ai.droidcommand.config.AssistantCapabilitySettingsStore
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.config.FileAssistantCapabilitySettingsStore
@@ -66,15 +69,22 @@ import ai.droidcommand.llm.ProviderType
 import ai.droidcommand.llm.factory.CloudPromptClient
 import ai.droidcommand.llm.factory.CloudProviderCatalog
 import ai.droidcommand.llm.factory.CloudProviderSpec
+import ai.droidcommand.llm.litert.OnDeviceEngineSelection
 import ai.droidcommand.llm.pchost.FilePcHostSettingsStore
 import ai.droidcommand.llm.pchost.PcHostClient
 import ai.droidcommand.llm.pchost.PcHostKind
 import ai.droidcommand.llm.pchost.PcHostSettingsStore
 import ai.droidcommand.llm.routing.CloudChoice
+import ai.droidcommand.llm.routing.ExtraDeviceModel
 import ai.droidcommand.llm.routing.FileInferenceSettingsStore
 import ai.droidcommand.llm.routing.InferenceSettingsStore
 import ai.droidcommand.llm.routing.PolicyInference
 import ai.droidcommand.llm.routing.RouteResolver
+import ai.droidcommand.localapi.FileLocalShareSettingsStore
+import ai.droidcommand.localapi.JsonFileLocalShareReceiptStore
+import ai.droidcommand.localapi.LocalShareSettingsStore
+import ai.droidcommand.localapi.LocalShareTokenStore
+import ai.droidcommand.localapi.VaultLocalShareTokenStore
 import ai.droidcommand.metasploit.LinuxBackendMetasploitExecutor
 import ai.droidcommand.metasploit.MetasploitExecutor
 import ai.droidcommand.metasploit.MetasploitTool
@@ -394,6 +404,26 @@ object AppModule {
     fun provideAssistantCapabilitySettingsStore(@ApplicationContext context: Context): AssistantCapabilitySettingsStore =
         FileAssistantCapabilitySettingsStore(context.filesDir.toPath().resolve("assistant-capabilities.settings"))
 
+    @Provides
+    @Singleton
+    fun provideAssistantStore(@ApplicationContext context: Context): AssistantStore =
+        JsonFileAssistantStore(context.filesDir.toPath().resolve("custom-assistants").resolve("assistants.json"))
+
+    @Provides
+    @Singleton
+    fun provideLocalShareSettingsStore(@ApplicationContext context: Context): LocalShareSettingsStore =
+        FileLocalShareSettingsStore(context.filesDir.toPath().resolve("local-share.settings"))
+
+    @Provides
+    @Singleton
+    fun provideLocalShareTokenStore(vault: EncryptedSecretsVault): LocalShareTokenStore =
+        VaultLocalShareTokenStore(vault)
+
+    @Provides
+    @Singleton
+    fun provideLocalShareReceiptStore(@ApplicationContext context: Context): JsonFileLocalShareReceiptStore =
+        JsonFileLocalShareReceiptStore(context.filesDir.toPath().resolve("local-share-receipts.jsonl"))
+
     /**
      * The owner's inference policy ("this device only", "my PC only", ...). A missing file is an install from before
      * policies existed and keeps the old behaviour; see [FileInferenceSettingsStore] for the migration rules.
@@ -426,6 +456,8 @@ object AppModule {
         settings: InferenceSettingsStore,
         pcHosts: PcHostSettingsStore,
         localModels: LocalModelRuntime,
+        liteRtModels: LiteRtModelRuntime,
+        capabilities: AssistantCapabilitySettingsStore,
         transport: HttpTransport,
     ): RouteResolver {
         val prefs = context.getSharedPreferences(CHAT_PREFS, Context.MODE_PRIVATE)
@@ -445,6 +477,15 @@ object AppModule {
             inspectPc = { target, key -> PcHostClient(transport, connectTimeoutMillis = 4_000, requestTimeoutMillis = 8_000).inspect(target, key) },
             fallbackDeviceModelId = { prefs.getString("local_model_id", null)?.takeIf { it.isNotBlank() } },
             fallbackPcKind = { PcHostKind.byId(prefs.getString("pc_host_kind", null)) },
+            extraDevice = extraDevice@{ id ->
+                val record = runCatching { liteRtModels.list() }.getOrDefault(emptyList()).firstOrNull { it.id == id }
+                    ?: return@extraDevice null
+                ExtraDeviceModel(
+                    label = record.displayName,
+                    contextTokens = record.contextTokens,
+                    unavailable = if (capabilities.load().fasterEngineEnabled) null else OnDeviceEngineSelection.GATE_OFF_MESSAGE,
+                )
+            },
         )
     }
 
@@ -455,7 +496,14 @@ object AppModule {
         vault: EncryptedSecretsVault,
         transport: HttpTransport,
         localModels: LocalModelRuntime,
-    ): PolicyInference = PolicyInference(resolver, vault, transport, local = { localModels.resources })
+        liteRtModels: LiteRtModelRuntime,
+    ): PolicyInference = PolicyInference(
+        resolver,
+        vault,
+        transport,
+        local = { localModels.resources },
+        liteRt = { liteRtModels.resources },
+    )
 
     /** Saved PC model servers (address and model; not secret). The optional key is in the vault. */
     @Provides
