@@ -39,15 +39,18 @@ class AndroidSpeechToText(context: Context) : SpeechToText {
             recognizer = r
             r.setRecognitionListener(object : RecognitionListener {
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (recognizer !== r) return
                     firstResult(partialResults)?.let { listener(SttEvent.Partial(it)) }
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (recognizer !== r) return
                     listener(SttEvent.Final(firstResult(results).orEmpty()))
                     stopNow()
                 }
 
                 override fun onError(error: Int) {
+                    if (recognizer !== r) return
                     listener(SttEvent.Error(describe(error)))
                     stopNow()
                 }
@@ -83,9 +86,19 @@ class AndroidSpeechToText(context: Context) : SpeechToText {
         main.post { recognizer?.stopListening() }
     }
 
+    override fun cancel() {
+        main.post {
+            val active = recognizer
+            recognizer = null
+            runCatching { active?.cancel() }
+            runCatching { active?.destroy() }
+        }
+    }
+
     private fun stopNow() {
-        recognizer?.destroy()
+        val active = recognizer
         recognizer = null
+        active?.destroy()
     }
 
     private fun firstResult(bundle: Bundle?): String? =

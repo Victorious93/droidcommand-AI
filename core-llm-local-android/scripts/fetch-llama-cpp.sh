@@ -29,6 +29,6 @@ fetch_pinned() {
   echo "$name $tag fetched and verified ($actual)"
 }
 
-fetch_pinned llama.cpp https://github.com/ggml-org/llama.cpp b11484 5de733437bc5f6d6b2714b39c4023fd3d3b16698
+fetch_pinned llama.cpp https://github.com/ggml-org/llama.cpp b12977 1579b02545274244eb159d204218d8dfab37baf0
 fetch_pinned Vulkan-Headers https://github.com/KhronosGroup/Vulkan-Headers vulkan-sdk-1.4.363.0 6802bb4733b63ed5efd3adb308a6c885ef180ea1
 fetch_pinned SPIRV-Headers https://github.com/KhronosGroup/SPIRV-Headers vulkan-sdk-1.4.363.0 496543121ce6419f23d6fa5d7194ba66c36212d2
