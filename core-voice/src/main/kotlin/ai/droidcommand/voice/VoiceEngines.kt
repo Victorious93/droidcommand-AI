@@ -25,6 +25,9 @@ interface SpeechToText {
     fun start(listener: (SttEvent) -> Unit)
 
     fun stop()
+
+    /** Stop capture and discard the transcript; the controller also rejects any late callbacks. */
+    fun cancel() = stop()
 }
 
 /** Text-to-speech seam; the Android implementation wraps `TextToSpeech` with the system's voices. */
