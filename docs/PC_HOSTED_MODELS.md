@@ -173,3 +173,11 @@ a reply, a missing model, stop mid-reply. `PC_HOST_LIVE_KIND=openai-compatible`,
 `PC_HOST_LIVE_KEY` are optional. One of its tests checks tools: it asks the server for tool support and, if the server
 reports it, sends a tool exchange (a call, its result, the follow-up) and a helper-bot turn. It is skipped when the
 server does not report tool support.
+
+## Talk to PC: draft connector contract
+
+The call-style flow is not yet available. Unlike the existing turn-by-turn setup, its proposed Android adapter must bind each HTTPS request to the owner-approved VPN `Network`, not the process default. Use [Android's network-bound connection API](https://developer.android.com/reference/android/net/Network#openConnection(java.net.URL,%20java.net.Proxy)) without a proxy, record only an opaque network epoch, and invalidate it on VPN loss or replacement. A VPN transport indicator alone does not identify the intended PC.
+
+Before obtaining the bearer token, perform a credential-free connection check: the normal platform certificate-chain and [hostname verification](https://developer.android.com/reference/javax/net/ssl/HttpsURLConnection) must both pass, and the leaf's public-key hash must match the value the owner independently approved. Repeat this trust requirement on each new HTTPS connection. No custom permissive trust manager, redirects, automatic retries, or default-network fallback. After authenticated inspection of the selected server-local model, send one reviewed text request using that pinned endpoint and the same network epoch. A route change or End discards an obsolete reply; no microphone audio, tools, web lookups, or chat history travel on this turn.
+
+The draft includes offline key-pin and request tests only. No VPN binding, real authentication, audio, or phone-on-mobile-data test is claimed.
