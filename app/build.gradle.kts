@@ -216,8 +216,13 @@ dependencies {
     // needs AGP 9. That one version gap is also why `hiltViewModel()` still resolves to the
     // androidx.hilt.navigation.compose (not androidx.hilt.lifecycle.viewmodel.compose) overload,
     // producing a harmless deprecation warning at every call site until the AGP 9 upgrade.
-    implementation("com.google.dagger:hilt-android:2.60.1")
-    ksp("com.google.dagger:hilt-android-compiler:2.60.1")
+    // 2026-12-16: runtime and compiler on 2.61 (its compiler is built against KSP API 2.3.12, the
+    // KSP version this project uses). The Hilt *Gradle plugin* (settings.gradle.kts) cannot follow:
+    // every plugin release from 2.59.1 on refuses AGP below 9.0.0 at apply time, and 2.59 accepts
+    // AGP 8 but then fails configuring :app (it calls AGP 9's ScopedArtifact.POST_COMPILATION_CLASSES).
+    // So the plugin stays on 2.58 until the AGP 9 upgrade. The runtime AAR declares no AGP minimum.
+    implementation("com.google.dagger:hilt-android:2.61")
+    ksp("com.google.dagger:hilt-android-compiler:2.61")
     implementation("androidx.hilt:hilt-navigation-compose:1.3.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
@@ -293,7 +298,8 @@ tasks.matching { it.name.contains("AarMetadata") }.configureEach {
 
 // Hilt bundles a kotlin-metadata-jvm that reads metadata only up to Kotlin 2.3; this module is
 // compiled with Kotlin 2.4. Forcing a newer metadata reader is the workaround Hilt's own error
-// message names. Still required with Hilt 2.60.1 (verified 2026-10-08).
+// message names. Still required with Hilt 2.60.1 (verified 2026-10-08); kept for 2.61 (its
+// dagger-compiler still bundles kotlin-metadata-jvm 2.3.21).
 configurations.all {
     resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.10")
 }
