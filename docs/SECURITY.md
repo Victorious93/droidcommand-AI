@@ -349,6 +349,11 @@ Activity, filter, no-history settings, and absence of other components in that
 process. New formats or local inference need their own explicit review step
 and must not use this share intent as authorization to perform work.
 
+The share action contract defines three fixed text tasks and a bounded, tools-free
+single-message request. It does not connect to a model. Keep the preview disabled
+until a protected on-device route can re-check consent for the exact offer,
+action, and model with no network, history, or agent fallback.
+
 The same isolated review Activity accepts one explicitly shared PNG or JPEG.
 It rejects broad MIME types, mismatched ClipData/EXTRA_STREAM, embedded intents,
 and write, prefix, or persistable grant flags. The sender's temporary read grant
