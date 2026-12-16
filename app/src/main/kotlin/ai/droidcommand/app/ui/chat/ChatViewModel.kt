@@ -1391,7 +1391,7 @@ class ChatViewModel @Inject constructor(
 
     /** Voice assistant: stops listening and speaking at once. */
     fun stopVoice() {
-        voice.stopListening()
+        voice.cancelListening()
         voice.stopSpeaking()
     }
 
