@@ -3,7 +3,13 @@ package ai.droidcommand.llm.pchost
 import ai.droidcommand.llm.routing.InferencePolicy
 
 /** Non-secret identity of an authenticated PC on one bound private network path. */
-internal data class PcVoicePrivateBinding(val peerSpkiSha256: String, val privatePathId: String)
+internal data class PcVoicePrivateBinding(val peerSpkiSha256: String, val privatePathId: String) {
+    val isWellFormed: Boolean get() = privatePathId.isNotBlank() && sha256.matches(peerSpkiSha256)
+
+    private companion object {
+        val sha256 = Regex("[0-9a-f]{64}")
+    }
+}
 
 /** Values deliberately selected by the owner, never learned from the inspection response. */
 internal data class PcVoiceSelection(
@@ -27,7 +33,6 @@ internal data class PcVoiceInspectedBinding(
 
 internal object PcVoiceRouteProof {
     private const val MAX_AGE_MILLIS = 30_000L
-    private val sha256 = Regex("[0-9a-f]{64}")
 
     fun verify(
         selected: PcVoiceSelection,
@@ -36,7 +41,7 @@ internal object PcVoiceRouteProof {
     ): PcVoiceRoute? {
         if (observed == null || selected.target != observed.target) return null
         val expected = selected.expectedBinding
-        if (!sha256.matches(expected.peerSpkiSha256) || expected.privatePathId.isBlank()) return null
+        if (!expected.isWellFormed) return null
         if (observed.measuredBinding != expected || !observed.facts.reachable) return null
         if (observed.observedMonotonicMillis < 0 || nowMonotonicMillis < observed.observedMonotonicMillis) return null
         if (nowMonotonicMillis - observed.observedMonotonicMillis > MAX_AGE_MILLIS) return null
