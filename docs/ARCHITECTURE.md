@@ -355,7 +355,7 @@ DroidCommand AI
 │
 ├── core-llm-local-android   Phase 2 native half (B: native build, C: JNI backend, D: Vulkan).
 │                            Android library (opt-in, includeAndroid, minSdk 28).
-│                            Fetches llama.cpp b11484 and Khronos Vulkan-Headers /
+│                            Fetches llama.cpp b12977 (v1.1.1) and Khronos Vulkan-Headers /
 │                            SPIRV-Headers vulkan-sdk-1.4.363.0, each pinned to a
 │                            verified commit (scripts/fetch-llama-cpp.sh); builds
 │                            libllama + libggml* + libggml-vulkan + the JNI shim for
