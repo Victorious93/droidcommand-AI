@@ -2,7 +2,6 @@
 // Opt-in via includeAndroid (needs an Android SDK). Mirrors :core-conversations.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
     id("com.google.devtools.ksp")
 }
 

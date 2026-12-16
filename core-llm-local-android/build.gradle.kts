@@ -4,7 +4,6 @@
 // emulator here, so no inference has actually been run — see docs/AUDIT_2026-09-05.md.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 repositories {
