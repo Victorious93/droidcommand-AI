@@ -65,6 +65,9 @@ silently pick a GGUF or the cloud. Tool fields (`tools`, `tool_choice`,
 
 Limits: one completion at a time (HTTP 429 if busy), 20 requests per key per
 minute, 256 KiB bodies, 512 completion tokens unless you ask for fewer.
+Before the key is checked, a request must arrive within 30 seconds, with a
+request line up to 8 KiB and at most 64 headers totalling 16 KiB (HTTP 431
+otherwise). At most 8 connections are read at once; a 9th gets HTTP 503.
 
 ## What it will not do
 
