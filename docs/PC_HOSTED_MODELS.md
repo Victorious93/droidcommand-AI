@@ -17,6 +17,20 @@ forwards to ollama.com. Those need internet **on the PC** and send the chat to t
 "Cloud-backed" in the model list, in the chat header, and on every reply. An OpenAI-compatible server's model list
 has no field for this, so its models are shown as "Location not reported by this server".
 
+## Talk to a PC model from Chat
+
+1. In **Settings → PC-hosted models**, test a trusted PC endpoint, select a model known to run on the PC, and tap **Use in AI Chat**. Prefer a private VPN or an authenticated encrypted connection; do not forward the inference port publicly.
+2. In Chat, set **Where replies come from → My PC only** if the phone must not switch to another model. A cloud-backed or unverified model is not a local PC model under this policy.
+3. Tap **Dictate** and allow the microphone if prompted. Review the transcript in the composer before sending. Select **Speak: auto** to hear the finished reply, or **Speak reply** in tap mode. If a control is hidden, check the Chat toolbar toggle settings.
+
+This is turn-by-turn chat, not a telephone call or a continuously listening session. DroidCommand sends the transcript and chat context over the configured PC inference connection, not microphone audio over that connection. Phone dictation uses the Android speech service, which is asked to prefer offline recognition but can ignore that hint; do not assume the speech path is offline just because model inference is PC-only. For an offline PC-microphone workflow, see [VictorLinux Voice](https://github.com/Victorious93/VictorLinux/blob/main/docs/voice-chat.md).
+
+### Try it away from home
+
+Keep the PC awake and join the phone and PC to the same private VPN (for example, a [Headscale-managed tailnet](https://headscale.net/0.27.1/usage/connect/android/)). Configure only your paired or authenticated inference endpoint on its trusted VPN address; do not expose Ollama or llama-server directly to the internet or forward its port on the router.
+
+On the phone, use the PC's VPN address in **PC-hosted models**. With Wi-Fi off and the VPN connected over mobile data, run **Save and test connection**. Then try one non-sensitive dictated question with **My PC only** and play the reply. An unreachable or sleeping PC should not silently select a phone or cloud model. This verifies only a remote turn-by-turn exchange; a continuous in-app call and a dialable phone number are separate features and are not provided by this setup.
+
 ## What the phone sends
 
 | Action | Request | Source |
