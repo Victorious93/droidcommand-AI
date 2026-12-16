@@ -240,6 +240,9 @@ if [[ -f "$VICTORSUITE_APK" ]]; then
   if [[ $live_verdict -ne 0 || $live_status -eq 124 || $live_status -eq 137 ]]; then
     echo "::error::live fleet check against VictorSuite did not pass (see emulator-logs/victorsuite-live-instrument.log)"
     adb logcat -d -v threadtime 2>/dev/null | grep -E "ShellBroker|VictorSuiteLiveShellTest|TestRunner" | tail -200 > "$OUT/victorsuite-live-logcat.txt" || true
+    # Printed to the job log too: Actions artifacts are not always reachable for whoever reads the failure.
+    echo "---- foreground activity"; adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|mFocusedActivity" | head -5 || true
+    echo "---- crash buffer (com.termux / ai.droidcommand)"; adb logcat -b crash -d -v brief 2>/dev/null | grep -A25 -E "Process: (com.termux|ai.droidcommand)" | head -80 || true
     save_failure_logs
     exit 1
   fi
