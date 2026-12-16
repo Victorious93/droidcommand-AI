@@ -9,7 +9,7 @@ pluginManagement {
         id("org.jetbrains.kotlin.plugin.compose") version "2.4.10"
         id("org.jetbrains.kotlin.plugin.parcelize") version "2.4.10"
         id("com.google.devtools.ksp") version "2.3.12"
-        id("com.google.dagger.hilt.android") version "2.58"
+        id("com.google.dagger.hilt.android") version "2.61"
     }
     repositories {
         gradlePluginPortal()
