@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -32,7 +33,7 @@ struct DcaContext {
     llama_context* ctx = nullptr;
     const llama_vocab* vocab = nullptr;
     // Set from another thread by nativeRequestStop; read by llama.cpp's abort callback (inside a
-    // llama_decode call) and by the generation loop. Cleared when a generation starts.
+    // llama_process call) and by the generation loop. Cleared when a generation starts.
     std::atomic<bool> stop{false};
 };
 
@@ -46,6 +47,33 @@ struct DcaEmbeddingContext {
 };
 
 std::once_flag g_backendInitFlag;
+
+// llama.cpp's extended batch, fed to llama_process. It replaces llama_batch_get_one/llama_batch_init/
+// llama_batch_free and llama_decode, which llama.cpp deprecated (v1.1.0). Freed on every return path.
+struct BatchExtDeleter {
+    void operator()(llama_batch_ext* batch) const {
+        if (batch != nullptr) llama_batch_ext_free(batch);
+    }
+};
+using BatchExt = std::unique_ptr<llama_batch_ext, BatchExtDeleter>;
+
+// Refills `batch` with tokens[0..n) on sequence 0 at positions pos0, pos0 + 1, ... The extended batch
+// does not track positions itself, so the caller passes where these tokens go. outputAll keeps every
+// token's output (embeddings); otherwise only the last token's logits are kept, which is what
+// llama_batch_get_one did. False when the batch refuses a token (more than n_batch tokens, or an
+// invalid token id); nothing is decoded then.
+bool fillBatch(llama_batch_ext* batch, const llama_token* tokens, int32_t n, llama_pos pos0, bool outputAll) {
+    llama_batch_ext_clear(batch);
+    for (int32_t i = 0; i < n; ++i) {
+        const int32_t idx = llama_batch_ext_add_token(batch, /*seq_id=*/0, tokens[i]);
+        if (idx < 0) return false;
+        const llama_pos pos = pos0 + i;
+        if (!llama_batch_ext_set_pos(batch, idx, &pos)) return false;
+        if (outputAll && !llama_batch_ext_set_output_embd(batch, idx, true)) return false;
+    }
+    if (!outputAll && n > 0 && !llama_batch_ext_set_output_logits(batch, n - 1, true)) return false;
+    return true;
+}
 
 // llama.cpp reports why a load failed only through its log ("unknown model architecture: ...",
 // "tensor ... data is not within the file bounds", "failed to allocate ..."). The error lines since
@@ -265,7 +293,7 @@ Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeLoad(
     dca->model = model;
     dca->ctx = ctx;
     dca->vocab = llama_model_get_vocab(model);
-    // Lets a stop request end a llama_decode that is still running (a long prompt on a slow phone
+    // Lets a stop request end a llama_process that is still running (a long prompt on a slow phone
     // takes many seconds before the first token). The callback only reads an atomic flag.
     llama_set_abort_callback(
         ctx, [](void* data) { return static_cast<DcaContext*>(data)->stop.load(std::memory_order_relaxed); }, dca);
@@ -347,22 +375,34 @@ Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeGenerateCounted(
 
     llama_memory_seq_rm(llama_get_memory(dca->ctx), /*seq_id=*/0, -1, -1);
 
-    // The prompt is decoded in pieces of at most n_batch tokens. llama_decode asserts (aborting the
-    // whole process, not an error return) when handed more than n_batch tokens at once, which every
-    // conversation longer than 512 tokens used to do. The pieces are also where a stop is noticed.
+    // One extended batch holds at most n_batch tokens (llama.cpp sizes it from the context), so the
+    // prompt is decoded in pieces of at most n_batch tokens. With the old llama_batch_get_one, handing
+    // llama_decode more than n_batch tokens asserted (aborting the whole process, not an error return),
+    // which every conversation longer than 512 tokens used to do. The pieces are also where a stop is
+    // noticed. Sequence 0 was just cleared, so the prompt starts at position 0.
+    BatchExt batch(llama_batch_ext_init(dca->ctx));
+    if (!batch) {
+        throwInferenceException(env, "llama.cpp could not allocate a batch" + lastErrorSuffix());
+        return -1;
+    }
     const int32_t nBatch = static_cast<int32_t>(llama_n_batch(dca->ctx));
     const int32_t nPrompt = static_cast<int32_t>(promptTokens.size());
     for (int32_t done = 0; done < nPrompt;) {
         if (dca->stop.load(std::memory_order_relaxed)) return -1; // stopped before the first token: no text, no error
         const int32_t n = std::min(nBatch, nPrompt - done);
-        llama_batch batch = llama_batch_get_one(promptTokens.data() + done, n);
-        if (llama_decode(dca->ctx, batch) != 0) {
+        if (!fillBatch(batch.get(), promptTokens.data() + done, n, /*pos0=*/done, /*outputAll=*/false)) {
+            throwInferenceException(env, "llama.cpp refused a prompt token batch");
+            return -1;
+        }
+        if (llama_process(dca->ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) {
             if (dca->stop.load(std::memory_order_relaxed)) return -1; // aborted by the stop request
-            throwInferenceException(env, "llama_decode failed on the prompt" + lastErrorSuffix());
+            throwInferenceException(env, "llama_process failed on the prompt" + lastErrorSuffix());
             return -1;
         }
         done += n;
     }
+    // Position of the next token to decode: the prompt filled 0..nPrompt-1.
+    llama_pos nextPos = static_cast<llama_pos>(nPrompt);
 
     llama_sampler_chain_params chainParams = llama_sampler_chain_default_params();
     llama_sampler* sampler = llama_sampler_chain_init(chainParams);
@@ -420,13 +460,18 @@ Java_ai_droidcommand_llm_local_android_LlamaCppBackend_nativeGenerateCounted(
             if (env->ExceptionCheck() || keepGoing == JNI_FALSE) break;
         }
 
-        llama_batch nextBatch = llama_batch_get_one(&nextToken, 1);
-        if (llama_decode(dca->ctx, nextBatch) != 0) {
+        if (!fillBatch(batch.get(), &nextToken, 1, nextPos, /*outputAll=*/false)) {
             llama_sampler_free(sampler);
-            if (dca->stop.load(std::memory_order_relaxed)) return -1; // aborted by the stop request
-            throwInferenceException(env, "llama_decode failed during generation" + lastErrorSuffix());
+            throwInferenceException(env, "llama.cpp refused a generated token");
             return -1;
         }
+        if (llama_process(dca->ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) {
+            llama_sampler_free(sampler);
+            if (dca->stop.load(std::memory_order_relaxed)) return -1; // aborted by the stop request
+            throwInferenceException(env, "llama_process failed during generation" + lastErrorSuffix());
+            return -1;
+        }
+        ++nextPos;
     }
 
     llama_sampler_free(sampler);
@@ -519,21 +564,22 @@ Java_ai_droidcommand_llm_local_android_LlamaCppEmbeddingBackend_nativeEmbed(
         return nullptr;
     }
 
-    llama_batch batch = llama_batch_init(static_cast<int32_t>(tokens.size()), 0, 1);
-    for (size_t i = 0; i < tokens.size(); ++i) {
-        batch.token[i] = tokens[i];
-        batch.pos[i] = static_cast<llama_pos>(i);
-        batch.n_seq_id[i] = 1;
-        batch.seq_id[i][0] = 0;
-        batch.logits[i] = 1; // embeddings: every token's output feeds the pooled sequence vector.
+    // The embedding context's n_batch is its n_ctx (nativeLoad), and the check above keeps the text
+    // within n_ctx, so the whole text fits one batch. Every token's output feeds the pooled sequence vector.
+    BatchExt batch(llama_batch_ext_init(dca->ctx));
+    if (!batch) {
+        throwInferenceException(env, "llama.cpp could not allocate a batch" + lastErrorSuffix());
+        return nullptr;
     }
-    batch.n_tokens = static_cast<int32_t>(tokens.size());
+    if (!fillBatch(batch.get(), tokens.data(), static_cast<int32_t>(tokens.size()), /*pos0=*/0, /*outputAll=*/true)) {
+        throwInferenceException(env, "llama.cpp refused the embedding token batch");
+        return nullptr;
+    }
 
     llama_memory_clear(llama_get_memory(dca->ctx), /*data=*/true);
-    int32_t rc = llama_decode(dca->ctx, batch);
-    llama_batch_free(batch);
+    int32_t rc = llama_process(dca->ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get());
     if (rc != 0) {
-        throwInferenceException(env, "llama_decode failed while computing the embedding");
+        throwInferenceException(env, "llama_process failed while computing the embedding");
         return nullptr;
     }
 
