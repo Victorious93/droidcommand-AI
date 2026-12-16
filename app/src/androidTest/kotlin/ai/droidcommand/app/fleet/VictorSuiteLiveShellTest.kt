@@ -119,6 +119,9 @@ class VictorSuiteLiveShellTest {
         "package=${device.currentPackageName} texts=" +
             device.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { runCatching { it.text }.getOrNull() }.take(30)
 
+    // A Switch's accessibility text carries its state ("... OFF") and buttons are upper-cased by the theme.
+    private val ownerSwitch get() = By.text(Pattern.compile("(?i)allow remote shell requests.*"))
+
     private fun button(label: String) = By.text(Pattern.compile("(?i)" + Pattern.quote(label)))
 
     @Test
@@ -138,14 +141,14 @@ class VictorSuiteLiveShellTest {
             // 2. The owner turns remote shell access on and trusts DroidCommand AI in VictorSuite's own screen.
             // emulator-smoke.sh opens the screen with a root `adb shell am start` before this test starts: the screen is not
             // exported, and this process's own shell commands do not run as root. A local run can open it by hand.
-            if (!device.wait(Until.hasObject(By.text("Allow remote shell requests")), 10_000)) shell("am start -n $VICTORSUITE/$SETTINGS_ACTIVITY")
+            if (!device.wait(Until.hasObject(ownerSwitch), 10_000)) shell("am start -n $VICTORSUITE/$SETTINGS_ACTIVITY")
             assertTrue(
                 "VictorSuite's Remote shell access screen is not showing (emulator-smoke.sh opens it as root). On screen: ${screen()}",
-                device.wait(Until.hasObject(By.text("Allow remote shell requests")), 20_000),
+                device.wait(Until.hasObject(ownerSwitch), 20_000),
             )
-            device.findObject(By.text("Allow remote shell requests")).click()
-            assertTrue(waitFor(5_000) { device.findObject(By.text("Allow remote shell requests"))?.isChecked == true })
-            device.findObject(By.textStartsWith("Trust an installed app")).click()
+            device.findObject(ownerSwitch).click()
+            assertTrue(waitFor(5_000) { device.findObject(ownerSwitch)?.isChecked == true })
+            device.findObject(By.text(Pattern.compile("(?i)trust an installed app.*"))).click()
             assertTrue(device.wait(Until.hasObject(By.clazz("android.widget.EditText")), 10_000))
             device.findObject(By.clazz("android.widget.EditText")).text = context.packageName
             device.findObject(button("Next")).click()
