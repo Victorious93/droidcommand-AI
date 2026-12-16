@@ -13,6 +13,14 @@ object StepPlanner {
         if (objects.isEmpty()) return PlanResult.Invalid("The reply had no JSON step.")
         if (objects.size > 1) return PlanResult.Invalid("Only one step at a time is allowed.")
         val fields = fields(objects.first()) ?: return PlanResult.Invalid("The JSON step could not be read.")
+        return fromFields(fields, observation)
+    }
+
+    /**
+     * The same rules as [parse] for a step whose fields are already separated, such as an MCP tool call's
+     * arguments (ai.droidcommand.screen.agentbridge). Values are the plain strings; numbers as their text.
+     */
+    fun fromFields(fields: Map<String, String>, observation: ScreenObservation): PlanResult {
         val action = (fields["action"] ?: fields["type"] ?: "").trim().lowercase()
         val reason = (fields["reason"] ?: fields["thought"] ?: "").trim().ifBlank { "No reason given." }
         return when (action) {

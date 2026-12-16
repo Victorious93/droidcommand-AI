@@ -1,5 +1,6 @@
 package ai.droidcommand.app.ui.settings
 
+import ai.droidcommand.app.supervised.agent.PhoneAgentHostEntryPoint
 import ai.droidcommand.app.termux.AndroidPendingIntentRunCommandClient
 import ai.droidcommand.app.termux.ForegroundSessionLauncher
 import ai.droidcommand.app.ui.components.DroidGroup
@@ -8,6 +9,7 @@ import ai.droidcommand.app.ui.theme.DroidPrimaryButton
 import ai.droidcommand.app.ui.theme.DroidSecondaryButton
 import ai.droidcommand.app.ui.theme.DroidTextButton
 import ai.droidcommand.termux.ForegroundSessionRequest
+import ai.droidcommand.termux.PhoneControlForAgents
 import ai.droidcommand.termux.RunCommandContract
 import ai.droidcommand.termux.SubscriptionCodingAgent
 import ai.droidcommand.termux.SubscriptionCodingAgentScripts
@@ -32,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import dagger.hilt.android.EntryPointAccessors
 
 /**
  * "Use a plan you already pay for": opens the vendor's own Claude Code or Codex CLI in a visible VictorSuite terminal.
@@ -47,6 +50,8 @@ fun SubscriptionAgentsSection() {
     var pending by remember { mutableStateOf<ForegroundSessionRequest?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val phoneAgent = remember { EntryPointAccessors.fromApplication(context.applicationContext, PhoneAgentHostEntryPoint::class.java).phoneAgentHost() }
+    val phoneControlOn = remember(refresh) { phoneAgent.enabled() }
 
     SectionLabel("Use a plan you already pay for")
     Text(
@@ -102,6 +107,24 @@ fun SubscriptionAgentsSection() {
                         modifier = Modifier.testTag("subscription_agent_open_${agent.name}"),
                     ) { Text("Open") }
                 }
+                if (agent == SubscriptionCodingAgent.CLAUDE_CODE) {
+                    Text(
+                        if (phoneControlOn) {
+                            "Phone control: Claude Code can read this screen and propose steps after you allow it here, step by step."
+                        } else {
+                            "Phone control is off. Turn on Supervised phone control and Phone control for coding agents under " +
+                                "Built-in features to let Claude Code use this phone's screen."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    phoneAgent.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    DroidSecondaryButton(
+                        onClick = { pending = PhoneControlForAgents.connectRequest(phoneAgent.url(), phoneAgent.token()) },
+                        enabled = installed && permitted && phoneControlOn,
+                        modifier = Modifier.testTag("subscription_agent_phone_control"),
+                    ) { Text("Connect phone control") }
+                }
             }
         }
     }
@@ -113,7 +136,7 @@ fun SubscriptionAgentsSection() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("VictorSuite will open and run this in a terminal you can see:", style = MaterialTheme.typography.bodySmall)
-                    Text(request.script, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    Text(request.shownScript, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 }
             },
             confirmButton = {

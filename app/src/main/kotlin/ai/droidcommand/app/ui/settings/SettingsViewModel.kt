@@ -9,6 +9,7 @@ import ai.droidcommand.app.mode.EngineModes
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.prefs.CodingTunnelChoice
 import ai.droidcommand.app.quickcommands.QuickCommandRuntime
+import ai.droidcommand.app.supervised.agent.PhoneAgentHost
 import ai.droidcommand.app.ui.chat.ToolbarToggle
 import ai.droidcommand.checkins.CheckInCoordinator
 import ai.droidcommand.config.AssistantCapabilitySettings
@@ -43,6 +44,7 @@ class SettingsViewModel @Inject constructor(
     private val checkIns: CheckInRuntime,
     private val quickCommands: QuickCommandRuntime,
     private val liteRtSettings: LiteRtSettings,
+    private val phoneAgent: PhoneAgentHost,
 ) : ViewModel() {
     val modeState: StateFlow<EngineModeState> = modes.state
     private val mutableStatus = MutableStateFlow(CloudProviderCatalog.all.associateWith { statusOf(it.secretId) })
@@ -131,6 +133,13 @@ class SettingsViewModel @Inject constructor(
 
     fun setSupervisedPhoneControlEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(supervisedPhoneControlEnabled = enabled))
+        phoneAgent.sync()
+        refreshCapabilities()
+    }
+
+    fun setAgentPhoneControlEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(agentPhoneControlEnabled = enabled))
+        phoneAgent.sync()
         refreshCapabilities()
     }
 
