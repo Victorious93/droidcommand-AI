@@ -25,6 +25,12 @@ has no field for this, so its models are shown as "Location not reported by this
 
 This is turn-by-turn chat, not a telephone call or a continuously listening session. DroidCommand sends the transcript and chat context over the configured PC inference connection, not microphone audio over that connection. Phone dictation uses the Android speech service, which is asked to prefer offline recognition but can ignore that hint; do not assume the speech path is offline just because model inference is PC-only. For an offline PC-microphone workflow, see [VictorLinux Voice](https://github.com/Victorious93/VictorLinux/blob/main/docs/voice-chat.md).
 
+### Try it away from home
+
+Keep the PC awake and join the phone and PC to the same private VPN (for example, a [Headscale-managed tailnet](https://headscale.net/0.27.1/usage/connect/android/)). Configure only your paired or authenticated inference endpoint on its trusted VPN address; do not expose Ollama or llama-server directly to the internet or forward its port on the router.
+
+On the phone, use the PC's VPN address in **PC-hosted models**. With Wi-Fi off and the VPN connected over mobile data, run **Save and test connection**. Then try one non-sensitive dictated question with **My PC only** and play the reply. An unreachable or sleeping PC should not silently select a phone or cloud model. This verifies only a remote turn-by-turn exchange; a continuous in-app call and a dialable phone number are separate features and are not provided by this setup.
+
 ## What the phone sends
 
 | Action | Request | Source |
