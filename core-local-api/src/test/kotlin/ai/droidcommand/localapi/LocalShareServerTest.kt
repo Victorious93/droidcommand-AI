@@ -2,6 +2,7 @@ package ai.droidcommand.localapi
 
 import java.net.InetAddress
 import java.net.Socket
+import java.net.SocketException
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,6 +55,75 @@ class LocalShareServerTest {
         assertTrue(chat.contains("pong"))
         val denied = http(started.boundPort, "GET", "/v1/models", "dca_" + "ff".repeat(32))
         assertTrue(denied.contains("HTTP/1.1 401"))
+    }
+
+    @Test
+    fun `an endless request line gets 431 before any token check`() {
+        val started = LocalShareServer(handler()).also { server = it }
+        started.start()
+        // One byte past the cap and no newline: the server has read everything sent when it answers.
+        val reply = raw(started.boundPort, "GET /" + "a".repeat(LocalShareServer.MAX_LINE_BYTES - 4))
+        assertTrue(reply.startsWith("HTTP/1.1 431"), reply)
+    }
+
+    @Test
+    fun `too many headers get 431`() {
+        val started = LocalShareServer(handler()).also { server = it }
+        started.start()
+        val headers = (1..LocalShareServer.MAX_HEADERS + 1).joinToString("") { "X-Pad-$it: 1\r\n" }
+        // No blank line after the last header, so the server has read everything sent when it answers.
+        val reply = raw(started.boundPort, "GET /v1/models HTTP/1.1\r\n$headers")
+        assertTrue(reply.startsWith("HTTP/1.1 431"), reply)
+    }
+
+    @Test
+    fun `a request that trickles past the deadline is dropped`() {
+        val started = LocalShareServer(handler(), requestDeadlineMs = 300).also { server = it }
+        started.start()
+        Socket("127.0.0.1", started.boundPort).use { socket ->
+            socket.soTimeout = 5_000
+            val out = socket.getOutputStream()
+            out.write("GET /v1/models HTTP/1.1\r\n".toByteArray())
+            out.flush()
+            val began = System.nanoTime()
+            val first = try {
+                socket.getInputStream().read()
+            } catch (_: SocketException) {
+                -1
+            }
+            val waitedMs = (System.nanoTime() - began) / 1_000_000L
+            assertEquals(-1, first)
+            assertTrue(waitedMs < 4_000, "closed after $waitedMs ms")
+        }
+    }
+
+    @Test
+    fun `connections beyond the cap get 503 and the slot frees up`() {
+        val started = LocalShareServer(handler(), maxConnections = 2).also { server = it }
+        started.start()
+        val idle = List(2) { Socket("127.0.0.1", started.boundPort) }
+        try {
+            Thread.sleep(200)
+            val busy = raw(started.boundPort, "")
+            assertTrue(busy.startsWith("HTTP/1.1 503"), busy)
+        } finally {
+            idle.forEach { it.close() }
+        }
+        Thread.sleep(300)
+        val after = raw(started.boundPort, "GET /v1/models HTTP/1.1\r\nConnection: close\r\n\r\n")
+        assertTrue(after.startsWith("HTTP/1.1 401"), after)
+    }
+
+    private fun raw(port: Int, request: String): String {
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 5_000
+            val out = socket.getOutputStream()
+            if (request.isNotEmpty()) {
+                out.write(request.toByteArray(Charsets.US_ASCII))
+                out.flush()
+            }
+            return socket.getInputStream().readBytes().toString(Charsets.UTF_8)
+        }
     }
 
     private fun handler(): LocalShareHandler {
