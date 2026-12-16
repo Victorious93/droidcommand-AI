@@ -213,6 +213,41 @@ if [[ $walk_verdict -ne 0 || $walk_status -eq 124 || $walk_status -eq 137 ]]; th
   exit 1
 fi
 
+# ---- 4. mandatory live fleet check: DroidCommand AI -> the real VictorSuite shell broker -------------------------------
+# Last on purpose: installing VictorSuite (package com.termux) adds the real fleet providers the startup matrix simulates,
+# and this step switches adbd to root. The test drives VictorSuite's own owner screens (switch, trust, approval) with
+# UiAutomator and stands in for the VictorLinux coordinator; see VictorSuiteLiveShellTest. VictorSuite's APK is built from a
+# pinned commit by android-emulator.yml's victorsuite-apk job, because no VictorSuite release has the broker yet.
+VICTORSUITE_APK="${VICTORSUITE_APK:-$ROOT/victorsuite-apk/victorsuite-x86_64-debug.apk}"
+LIVE_TEST="ai.droidcommand.app.fleet.VictorSuiteLiveShellTest#oneShotRunsInsideVictorSuiteOnlyAfterTheOwnersAllow"
+live_ran=false
+if [[ -f "$VICTORSUITE_APK" ]]; then
+  bounded 600s adb install -r -t -d --no-incremental "$VICTORSUITE_APK"
+  # VictorSuite's settings screen is not exported; on a phone the owner opens it from VictorSuite's drawer.
+  bounded 60s adb root
+  bounded 120s adb wait-for-device
+  bounded 120s bash -c 'until [[ "$(timeout 15s adb shell id -u 2>/dev/null | tr -d "\r")" == "0" ]]; do sleep 2; done'
+  set +e
+  timeout --kill-after=15s 600s adb shell am instrument -w -r -e class "$LIVE_TEST" -e victorsuite_live 1 "$RUNNER" 2>&1 | tee "$OUT/victorsuite-live-instrument.log"
+  live_status=${PIPESTATUS[0]}
+  python3 -I scripts/ci/verify-instrumentation.py "$OUT/victorsuite-live-instrument.log" \
+    --require "$LIVE_TEST" --expect-count 1 --summary "$OUT/victorsuite-live-verdict.md"
+  live_verdict=$?
+  set -e
+  if [[ $live_verdict -ne 0 || $live_status -eq 124 || $live_status -eq 137 ]]; then
+    echo "::error::live fleet check against VictorSuite did not pass (see emulator-logs/victorsuite-live-instrument.log)"
+    adb logcat -d -v threadtime 2>/dev/null | grep -E "ShellBroker|VictorSuiteLiveShellTest|TestRunner" | tail -200 > "$OUT/victorsuite-live-logcat.txt" || true
+    save_failure_logs
+    exit 1
+  fi
+  live_ran=true
+elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  echo "::error::VictorSuite APK missing at $VICTORSUITE_APK; the live fleet check is mandatory in CI"
+  exit 1
+else
+  echo "Skipping the live fleet check: set VICTORSUITE_APK to a VictorSuite x86_64 debug APK to run it."
+fi
+
 # ---- validation summary: what was ACTUALLY executed, for the release notes ----------------------------------------
 {
   echo "Emulator validation for commit \`${GITHUB_SHA:-unknown}\` ($(adb shell getprop ro.product.cpu.abi | tr -d '\r'), API $(adb shell getprop ro.build.version.sdk | tr -d '\r')):"
@@ -225,5 +260,9 @@ fi
   [[ -f "$OUT/benchmark-oracle-report.md" ]] && sed -n '3p' "$OUT/benchmark-oracle-report.md"
   echo "- Screenshot walk (every primary screen plus the approval and System Toolbox dialogs):"
   cat "$OUT/screenshot-verdict.md"
+  if [[ "$live_ran" == true ]]; then
+    echo "- Live fleet check, DroidCommand AI to VictorSuite's shell broker (VictorSuite commit \`$(cat "$ROOT/victorsuite-apk/REF" 2>/dev/null || echo local)\`; owner taps and the coordinator simulated):"
+    cat "$OUT/victorsuite-live-verdict.md"
+  fi
 } > "$OUT/validation-summary.md"
 echo "VALIDATION PASSED"

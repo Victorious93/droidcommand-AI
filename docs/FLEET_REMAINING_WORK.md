@@ -10,11 +10,22 @@
 |---|---|---|
 | VictorTasker in DroidCommand-AI: saved, ordered, consent-gated workflows and Tasker review trigger | MERGED | [DroidCommand-AI #372](https://github.com/Victorious93/droidcommand-AI/pull/372); [VICTORTASKER.md](VICTORTASKER.md) |
 | VictorTasker hourly/daily **review reminders** (not unattended execution) | IMPLEMENTED; device behavior unverified | [VICTORTASKER.md](VICTORTASKER.md) |
-| VictorLinux live terminal relay through DroidCommand and VictorSuite's AIDL broker | MERGED; device behavior unverified | [DroidCommand-AI #380](https://github.com/Victorious93/droidcommand-AI/pull/380), [FLEET_LIVE_TERMINAL.md](FLEET_LIVE_TERMINAL.md) |
+| VictorLinux live terminal relay through DroidCommand and VictorSuite's AIDL broker | MERGED; emulator end-to-end check in CI (below); hardware unverified | [DroidCommand-AI #380](https://github.com/Victorious93/droidcommand-AI/pull/380), [FLEET_LIVE_TERMINAL.md](FLEET_LIVE_TERMINAL.md) |
 | Phone-side read-only **Check VictorSuite connection** diagnostic | MERGED; device behavior unverified | [DroidCommand-AI #387](https://github.com/Victorious93/droidcommand-AI/pull/387) |
 | VictorSuite scoped, caller-aware broker capability reporting | MERGED | [VictorSuite #123](https://github.com/Victorious93/VictorSuite/pull/123) |
 | VictorLinux read-only `victor-fleet doctor` | MERGED | [VictorLinux #61](https://github.com/Victorious93/VictorLinux/pull/61) |
 | VictorSuite companion manager: verified release lookup, Check All, stable/prerelease selection, interactive install/uninstall, signer pinning | MERGED; release/device behavior unverified | [VictorSuite #119](https://github.com/Victorious93/VictorSuite/pull/119), [#120](https://github.com/Victorious93/VictorSuite/pull/120), [#121](https://github.com/Victorious93/VictorSuite/pull/121), [#122](https://github.com/Victorious93/VictorSuite/pull/122), [#125](https://github.com/Victorious93/VictorSuite/pull/125) |
+
+### Emulator end-to-end check (2026-12-16)
+
+`android-emulator.yml` now builds VictorSuite's debug APK from a pinned commit (job `victorsuite-apk`; no VictorSuite release has the shell broker yet, the newest, v0.118.3.65, predates it) and runs `VictorSuiteLiveShellTest` as step 4 of `scripts/ci/emulator-smoke.sh` on the API 28 x86_64 emulator. It is a mandatory gate. The test:
+
+1. asks VictorSuite's broker before the owner has done anything and expects a refusal with nothing shown or run;
+2. turns on **Remote shell access** and trusts DroidCommand AI in VictorSuite's own screen (UiAutomator taps; the screen is opened with a root `am start` because it is not exported);
+3. sends a coordinator `terminal_open` one-shot through the real fleet worker (`LiveFeatures`) and `VictorSuiteBrokerClient`, waits for VictorSuite's approval screen, checks it shows the exact command and that nothing ran yet, taps **Allow**, and expects `open` with the approval binding, the output, exit status 0 and `closed`. The command prints `id -u`, which must equal VictorSuite's uid, so it ran inside VictorSuite;
+4. sends a second one-shot, taps **Deny**, and expects `denied` with no output and no relay traffic.
+
+Real in this check: both APKs, the binder, VictorSuite's package + certificate pin, owner switch, approval screen and executor. Simulated: the VictorLinux coordinator (an in-test relay) and the owner's taps. This moves the relay to **CI-TESTED (emulator)**. It is **not** HARDWARE-VERIFIED: the P0 phone run below is still the acceptance test.
 
 ## Prioritized backlog
 
