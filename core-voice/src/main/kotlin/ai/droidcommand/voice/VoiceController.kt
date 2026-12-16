@@ -41,25 +41,41 @@ class VoiceController(
     fun startListening(micPermitted: Boolean, onTranscript: (String) -> Unit) {
         if (!micPermitted) return fail("Microphone permission denied. Allow it in system settings to dictate.")
         if (!stt.available) return fail("Speech recognition is not available on this device.")
-        val mine: Long
         synchronized(lock) {
             if (state.listening) return
-            session += 1
-            mine = session
-        }
-        stopSpeaking()
-        update { it.copy(listening = true, partial = "", error = null) }
-        try {
-            stt.start { event -> handle(mine, event, onTranscript) }
-        } catch (e: Exception) {
-            update { it.copy(listening = false, error = "Could not start listening: ${e.message ?: e.javaClass.simpleName}") }
+            val mine = ++session
+            stopSpeaking()
+            if (mine != session) return
+            update { it.copy(listening = true, partial = "", error = null) }
+            if (mine != session) return
+            try {
+                stt.start { event -> handle(mine, event, onTranscript) }
+            } catch (e: Exception) {
+                if (mine == session) {
+                    session += 1
+                    update { it.copy(listening = false, partial = "", error = "Could not start listening: ${e.message ?: e.javaClass.simpleName}") }
+                }
+            }
         }
     }
 
+    /** Finish dictation normally; the recognizer may still return a final transcript. */
     fun stopListening() {
         try {
             stt.stop()
         } catch (_: Exception) {
+        }
+    }
+
+    /** End this voice interaction without accepting any more results from it. */
+    fun cancelListening() {
+        synchronized(lock) {
+            session += 1
+            try {
+                stt.cancel()
+            } catch (_: Exception) {
+            }
+            update { it.copy(listening = false, partial = "") }
         }
     }
 
@@ -99,14 +115,20 @@ class VoiceController(
     fun clearError() = update { it.copy(error = null) }
 
     private fun handle(mine: Long, event: SttEvent, onTranscript: (String) -> Unit) {
-        synchronized(lock) { if (mine != session) return } // stale event from an earlier session
-        when (event) {
-            is SttEvent.Partial -> update { it.copy(partial = event.text) }
-            is SttEvent.Final -> {
-                update { it.copy(listening = false, partial = "") }
-                if (event.text.isNotBlank()) onTranscript(event.text.trim())
+        synchronized(lock) {
+            if (mine != session || !state.listening) return
+            when (event) {
+                is SttEvent.Partial -> update { it.copy(partial = event.text) }
+                is SttEvent.Final -> {
+                    val completed = ++session
+                    update { it.copy(listening = false, partial = "") }
+                    if (session == completed && event.text.isNotBlank()) onTranscript(event.text.trim())
+                }
+                is SttEvent.Error -> {
+                    session += 1
+                    update { it.copy(listening = false, partial = "", error = event.message) }
+                }
             }
-            is SttEvent.Error -> update { it.copy(listening = false, partial = "", error = event.message) }
         }
     }
 
