@@ -22,7 +22,7 @@
 
 1. asks VictorSuite's broker before the owner has done anything and expects a refusal with nothing shown or run;
 2. turns on **Remote shell access** and trusts DroidCommand AI in VictorSuite's own screen (UiAutomator taps; the screen is opened with a root `am start` because it is not exported);
-3. sends a coordinator `terminal_open` one-shot through the real fleet worker (`LiveFeatures`) and `VictorSuiteBrokerClient`, waits for VictorSuite's approval screen, checks it shows the exact command and that nothing ran yet, taps **Allow**, and expects `open` with the approval binding, the output, exit status 0 and `closed`. The command prints `id -u`, which must equal VictorSuite's uid, so it ran inside VictorSuite;
+3. sends a coordinator `terminal_open` one-shot through the real fleet worker (`LiveFeatures`) and `VictorSuiteBrokerClient`, waits for VictorSuite's approval screen, checks it shows the exact command and that nothing ran yet, taps **Allow**, and expects `open` with the approval binding, the output, exit status 0 and `closed`. The command prints `/system/bin/id -u`, which must equal VictorSuite's uid, so it ran inside VictorSuite;
 4. sends a second one-shot, taps **Deny**, and expects `denied` with no output and no relay traffic.
 
 Real in this check: both APKs, the binder, VictorSuite's package + certificate pin, owner switch, approval screen and executor. Simulated: the VictorLinux coordinator (an in-test relay) and the owner's taps. This moves the relay to **CI-TESTED (emulator)**. It is **not** HARDWARE-VERIFIED: the P0 phone run below is still the acceptance test.

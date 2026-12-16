@@ -170,7 +170,8 @@ class VictorSuiteLiveShellTest {
 
             // 3. A one-shot from the desktop: VictorSuite asks the owner; Allow runs it inside VictorSuite.
             val allowed = FakeCoordinator()
-            val command = "echo dca-live-ok uid=\$(id -u)"
+            // Full path: on the emulator VictorSuite's Termux packages are not installed, so its PATH ($PREFIX/bin) is empty.
+            val command = "echo dca-live-ok uid=\$(/system/bin/id -u)"
             worker(allowed, broker).onInbound("terminal_open", terminalOpen("ci-allow", command))
             assertEquals(listOf("awaiting_approval"), allowed.states("ci-allow"))
             assertTrue("VictorSuite's approval screen must appear. On screen: ${screen()}", device.wait(Until.hasObject(By.text("Allow a shell on this phone?")), 20_000))
