@@ -34,7 +34,7 @@ dependencies {
     api(project(":core-llm"))
     implementation("androidx.room:room-runtime:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
-    testImplementation(kotlin("test"))
+    testImplementation(kotlin("test-junit"))
     // Real Room + SQLite on the JVM (no emulator).
     testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("androidx.test:core:1.7.0")
