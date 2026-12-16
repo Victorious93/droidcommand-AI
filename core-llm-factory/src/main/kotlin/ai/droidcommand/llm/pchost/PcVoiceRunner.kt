@@ -61,6 +61,9 @@ internal class PcVoiceRunner(
     }
 
     private fun rejected(dispatch: PcVoiceDispatch): PcVoiceRunResult =
-        if (dispatch.cancellation.isCancelled || !foreground()) PcVoiceRunResult.Ended
-        else PcVoiceRunResult.Unavailable
+        if (dispatch.cancellation.isCancelled || !foreground()) {
+            PcVoiceRunResult.Ended
+        } else {
+            PcVoiceRunResult.Unavailable
+        }
 }
