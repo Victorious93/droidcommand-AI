@@ -18,7 +18,7 @@
 
 Release keys are **not** in this repository. They stay in CI secrets (or a private store) and are not configured in `app/build.gradle.kts`. Do not reuse this debug keystore — or any fleet companion key — for release builds.
 
-**Published releases must not use the debug key.** The debug keystore and its password are public, so anyone can sign an APK with them that installs over a debug-signed release, keeps its data and permissions, and passes every check that pins the debug certificate. Releases v0.1.10 and earlier were debug-signed.
+**Published releases must not use the debug key.** The debug keystore and its password are public, so anyone can sign an APK with them that installs over a debug-signed release, keeps its data and permissions, and passes every check that pins the debug certificate. Every release up to v0.1.11 was debug-signed.
 
 A `release_tag` run of `.github/workflows/android-apk.yml` now stops before building unless these are set in the repository's Actions settings, then re-signs both APKs with that key and verifies the result against `RELEASE_CERT_SHA256`:
 
