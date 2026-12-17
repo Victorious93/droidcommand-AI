@@ -2,6 +2,7 @@ package ai.droidcommand.llm.pchost
 
 import ai.droidcommand.llm.routing.InferencePolicy
 import ai.droidcommand.remote.RequestCancellation
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -100,6 +101,69 @@ class PcVoiceOneShotTest {
         assertNull(turn.complete("question", cancel))
         assertEquals(1, posts)
         assertTrue(closed)
+    }
+
+    @Test
+    fun jsonChannelPostsOnlyReviewedTextForThePinnedModel() {
+        val exchange = JsonExchange(200, """{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"answer"}}]}""")
+        assertEquals("answer", withJson(exchange).complete("question", cancel))
+        assertTrue(exchange.request.contains("\"model\":\"fixture-model\""))
+        assertTrue(exchange.request.contains("\"content\":\"question\""))
+        assertEquals(1, exchange.postCount)
+        assertTrue(exchange.closed)
+    }
+
+    @Test
+    fun rejectionDoesNotReadTheBodyOrReplay() {
+        for (status in listOf(307, 401, 408, 421, 503)) {
+            val exchange = JsonExchange(status, "unused")
+            val call = withJson(exchange)
+            assertNull(call.complete("question", cancel))
+            assertNull(call.complete("question", cancel))
+            assertEquals(1, exchange.postCount)
+            assertEquals(0, exchange.bytesRead)
+            assertTrue(exchange.closed)
+        }
+    }
+
+    @Test
+    fun oversizedReplyStopsAfterTheFirstExcessByte() {
+        val limit = PcVoiceChatJson.MAX_REPLY_BYTES
+        val exchange = JsonExchange(200, "x".repeat(limit * 2))
+        assertNull(withJson(exchange).complete("question", cancel))
+        assertEquals(limit + 1, exchange.bytesRead)
+        assertTrue(exchange.closed)
+    }
+
+    private fun withJson(exchange: JsonExchange) = PcVoiceOneShot(
+        approvedRoute = approved,
+        currentRoute = { latest },
+        openWithoutCredentials = { PcVoiceJsonChannel(exchange) },
+        readBearer = { "fixture-key" },
+    )
+
+    private inner class JsonExchange(private val status: Int, private val response: String) : PcVoiceChatExchange {
+        var request = ""
+        var bytesRead = 0
+        var postCount = 0
+        var closed = false
+
+        override fun verifiedPeer() = measured
+
+        override fun postOnce(body: ByteArray, bearer: String): PcVoiceChatReply {
+            postCount++
+            assertEquals("fixture-key", bearer)
+            request = body.decodeToString()
+            val stream = object : ByteArrayInputStream(response.encodeToByteArray()) {
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                    super.read(buffer, offset, length).also { if (it > 0) bytesRead += it }
+            }
+            return PcVoiceChatReply(status, stream)
+        }
+
+        override fun close() {
+            closed = true
+        }
     }
 
     @Test
