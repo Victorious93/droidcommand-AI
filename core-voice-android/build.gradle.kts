@@ -2,7 +2,6 @@
 // Opt-in via includeAndroid (needs an Android SDK). NEVER BUILD-VERIFIED — see the 2026-10-09c audit addendum.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 repositories {

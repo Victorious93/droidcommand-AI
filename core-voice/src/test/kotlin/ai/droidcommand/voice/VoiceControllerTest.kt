@@ -10,6 +10,7 @@ class VoiceControllerTest {
     private class FakeStt(override val available: Boolean = true, val throwOnStart: Boolean = false) : SpeechToText {
         var listener: ((SttEvent) -> Unit)? = null
         var starts = 0
+        var cancels = 0
 
         override fun start(listener: (SttEvent) -> Unit) {
             starts++
@@ -18,6 +19,11 @@ class VoiceControllerTest {
         }
 
         override fun stop() = Unit
+
+        override fun cancel() {
+            cancels++
+            listener?.invoke(SttEvent.Final("late result on cancel"))
+        }
     }
 
     private class FakeTts(override val available: Boolean = true, val throwOnSpeak: Boolean = false) : TextToSpeechEngine {
@@ -54,6 +60,42 @@ class VoiceControllerTest {
         assertEquals(listOf("hello there"), got)
         assertFalse(state().listening)
         assertEquals("", state().partial)
+    }
+
+    @Test
+    fun `ending voice drops late partials errors and transcripts before and after a new turn`() {
+        val stt = FakeStt()
+        val (c, state, _) = controller(stt)
+        val got = mutableListOf<String>()
+        c.startListening(true) { got += it }
+        val old = stt.listener!!
+        old(SttEvent.Partial("first"))
+        c.cancelListening()
+        assertEquals(1, stt.cancels)
+        old(SttEvent.Partial("stale"))
+        old(SttEvent.Error("stale error"))
+        assertFalse(state().listening)
+        assertEquals("", state().partial)
+        assertNull(state().error)
+        c.startListening(true) { got += it }
+        old(SttEvent.Final("old"))
+        assertTrue(state().listening)
+        val fresh = stt.listener!!
+        fresh(SttEvent.Final("new"))
+        fresh(SttEvent.Final("duplicate"))
+        assertEquals(listOf("new"), got)
+    }
+
+    @Test
+    fun `finishing dictation still delivers its final transcript`() {
+        val stt = FakeStt()
+        val (c, _, _) = controller(stt)
+        val got = mutableListOf<String>()
+        c.startListening(true) { got += it }
+        c.stopListening()
+        stt.listener!!(SttEvent.Final("review this"))
+        assertEquals(listOf("review this"), got)
+        assertEquals(0, stt.cancels)
     }
 
     @Test
@@ -131,6 +173,34 @@ class VoiceControllerTest {
         assertNull(state().error)
         tts.callbacks[1](true)
         assertFalse(state().speaking)
+    }
+
+    @Test
+    fun `stopping from a state observer prevents a queued engine start`() {
+        val tts = FakeTts()
+        lateinit var controller: VoiceController
+        controller = VoiceController(FakeStt(), tts) { state ->
+            if (state.speaking) controller.stopSpeaking()
+        }
+        controller.speak("never read this")
+        assertTrue(tts.spoken.isEmpty())
+        assertFalse(controller.snapshot().speaking)
+    }
+
+    @Test
+    fun `duplicate callbacks and late errors after stop cannot change the voice state`() {
+        val tts = FakeTts()
+        val (c, state, _) = controller(tts = tts)
+        c.speak("complete")
+        tts.callbacks[0](true)
+        tts.callbacks[0](false)
+        assertNull(state().error)
+
+        c.speak("stop")
+        c.stopSpeaking()
+        tts.callbacks[1](false)
+        assertFalse(state().speaking)
+        assertNull(state().error)
     }
 
     @Test
