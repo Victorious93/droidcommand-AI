@@ -65,7 +65,8 @@ class PhoneMcpHttpServer(
             } catch (_: Exception) {
                 if (running) continue else break
             }
-            Thread({ serve(client) }, "phone-mcp-conn").apply {
+            // Nothing a caller sends may take the app down with it: a connection thread swallows everything.
+            Thread({ runCatching { serve(client) } }, "phone-mcp-conn").apply {
                 isDaemon = true
                 start()
             }
@@ -146,7 +147,7 @@ class PhoneMcpHttpServer(
                 b == '\r'.code -> 1
                 else -> 0
             }
-            if (matched == 4) return buf.toString(Charsets.ISO_8859_1).removeSuffix("\r\n\r\n")
+            if (matched == 4) return String(buf.toByteArray(), Charsets.ISO_8859_1).removeSuffix("\r\n\r\n")
         }
     }
 
@@ -181,7 +182,7 @@ class PhoneMcpHttpServer(
         while (true) {
             val b = input.read()
             if (b < 0) throw IllegalArgumentException("truncated chunk")
-            if (b == '\n'.code) return buf.toString(Charsets.ISO_8859_1).removeSuffix("\r")
+            if (b == '\n'.code) return String(buf.toByteArray(), Charsets.ISO_8859_1).removeSuffix("\r")
             buf.write(b)
             if (buf.size() > MAX_HEAD_BYTES) throw TooLarge()
         }
