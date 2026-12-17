@@ -1,6 +1,5 @@
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 repositories {
@@ -47,7 +46,7 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1") {
         exclude(group = "com.google.android.play", module = "ai-delivery")
     }
-    testImplementation(kotlin("test"))
+    testImplementation(kotlin("test-junit"))
     testImplementation("junit:junit:4.13.2")
 }
 
