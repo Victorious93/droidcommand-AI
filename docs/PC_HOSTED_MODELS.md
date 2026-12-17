@@ -197,3 +197,42 @@ It accepts one completed assistant text response only, not a redirect, an
 authentication challenge, a partial reply, a tool call or a refusal. The
 future bound HTTP adapter must enforce the response size while reading
 and guarantee no redirects or retries independently.
+
+### Candidate for an Android chat transport (not implemented)
+
+The voice draft does not declare OkHttp. This review uses its upstream 5.3.2
+source as a candidate, not as an installed dependency or a version recommendation.
+Do not reuse the existing URLConnection preparation path for a credentialed POST.
+
+- **Authenticate the actual exchange.** The [candidate's call chain](https://github.com/square/okhttp/blob/parent-5.3.2/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L183-L198)
+  connects before running network interceptors. If this path is adopted, start
+  without Authorization. The interceptor must use the actual handshake's leaf
+  key, in addition to normal certificate-chain and hostname checks. Only then
+  may it obtain the credential for the exact non-expired PC model selection.
+  Recheck that selection and End before writing; never substitute a previous
+  probe. Adapt the current fake boundary to an in-exchange callback rather than
+  pretending this client exposes a pre-open authenticated socket.
+- **Bind DNS and connection to one owner-selected VPN.** Android
+  [Network](https://developer.android.com/reference/android/net/Network)
+  supplies both. No proxy, shared client/pool, cleartext, fallback, caches or
+  cookies. A candidate should limit the exchange to HTTP/1.1, a single resolved
+  address from the bound network, and no alternate routes or transports.
+- **Refuse follow-up requests.** [The candidate's retry logic](https://github.com/square/okhttp/blob/parent-5.3.2/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt)
+  can propose a follow-up on 503 even if connection retries are disabled. Use a
+  one-shot body from the start, disable redirects and authenticators, and keep
+  an independent once-only check at the network interceptor before sending any
+  bytes. Test both the request count and credential lookups, not just the final
+  result. A timeout or disconnect leaves delivery unknown, never grounds for
+  an automatic retry.
+- **Abort rather than drain.** [The HTTP/1.1 implementation](https://github.com/square/okhttp/blob/parent-5.3.2/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http1/Http1ExchangeCodec.kt)
+  sometimes drains a response on close. Cancel the call before closing on
+  non-success, a rejected encoding, or an oversized reply. Do not negotiate
+  compression. Bound delivered body bytes before JSON buffering; do not call
+  this a wire byte cap because the client can read ahead. End cancels the call
+  and invalidates the foreground turn before any reply can be displayed.
+
+Before adding a version or wiring the screen, prove these requirements with
+local synthetic fixtures for wrong leaf, changed network, cancellation,
+redirects, authentication challenges, timed-out and overloaded responses,
+oversize, and close behavior. The existing fake exchange tests only prove
+the gate and codec; no dependency or live transport has been enabled.
