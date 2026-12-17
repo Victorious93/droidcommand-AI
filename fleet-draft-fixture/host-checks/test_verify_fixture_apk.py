@@ -165,6 +165,28 @@ class ApkEvidenceChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unexpected evidence entries"):
                 match_ci_payload(path, sha256(path.read_bytes()).hexdigest(), commit, payload)
 
+    def test_ci_comparison_refuses_ambiguous_or_non_json_report_fields(self):
+        commit = "a" * 40
+        payload = {"AndroidManifest.xml": "1" * 64, "classes.dex": "2" * 64}
+        report = json.dumps({"package": "ai.droidcommand.app", "version_name": "0.0.0-fleet-draft-fixture",
+                             "signer_verified": False, "device_tested": False, "payload_sha256": payload})
+        cases = (
+            (report.replace('"signer_verified": false', '"signer_verified": true, "signer_verified": false'),
+             "duplicate CI evidence field"),
+            (report.replace('"classes.dex":', '"classes.dex": "", "classes.dex":'), "duplicate CI evidence field"),
+            (report[:-1] + ', "extra": NaN}', "invalid CI evidence JSON constant"),
+        )
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "evidence.zip"
+            for content, reason in cases:
+                with self.subTest(reason=reason):
+                    with ZipFile(path, "w") as archive:
+                        archive.writestr("package.json", content)
+                        archive.writestr("commit.txt", commit + "\n")
+                    pin = sha256(path.read_bytes()).hexdigest()
+                    with self.assertRaisesRegex(ValueError, reason):
+                        match_ci_payload(path, pin, commit, payload)
+
     def test_archive_only_accepts_the_reviewed_payload(self):
         for unexpected in (None, "lib/arm64-v8a/native.so", "assets/worker", "classes3.dex", "META-INF/CERT.RSA"):
             output = io.BytesIO()
