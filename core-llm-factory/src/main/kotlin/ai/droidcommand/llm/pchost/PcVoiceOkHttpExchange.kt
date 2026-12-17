@@ -77,13 +77,14 @@ internal class PcVoiceOkHttpExchange private constructor(
             response.close()
             return null
         }
-        return PcVoiceChatReply(response.code, object : FilterInputStream(response.body.byteStream()) {
+        val stream = object : FilterInputStream(response.body.byteStream()) {
             override fun close() {
                 // Closing an incomplete HTTP/1.1 body can drain it. Abort first, even on non-200 or oversize.
                 call.cancel()
                 response.close()
             }
-        })
+        }
+        return PcVoiceChatReply(response.code, stream)
     }
 
     override fun close() {
@@ -101,16 +102,17 @@ internal class PcVoiceOkHttpExchange private constructor(
         ): PcVoiceOkHttpExchange? {
             val endpoint = pcVoiceChatEndpoint(target.address) ?: return null
             if (!binding.isWellFormed || !routeAlive()) return null
+            val dns = Dns { name ->
+                if (!routeAlive() || name != endpoint.host) throw UnknownHostException("PC voice route unavailable")
+                val address = resolveOnVpn(name).firstOrNull()
+                    ?.takeIf { routeAlive() && PcHostAddress.isPrivate(it) }
+                    ?: throw UnknownHostException("PC voice route unavailable")
+                listOf(address)
+            }
             val client = OkHttpClient.Builder()
                 .proxy(Proxy.NO_PROXY)
                 .socketFactory(boundSockets)
-                .dns(Dns { name ->
-                    if (!routeAlive() || name != endpoint.host) throw UnknownHostException("PC voice route unavailable")
-                    val address = resolveOnVpn(name).firstOrNull()
-                        ?.takeIf { routeAlive() && PcHostAddress.isPrivate(it) }
-                        ?: throw UnknownHostException("PC voice route unavailable")
-                    listOf(address)
-                })
+                .dns(dns)
                 .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
                 .protocols(listOf(Protocol.HTTP_1_1))
                 .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
@@ -136,7 +138,9 @@ internal fun pcVoiceChatEndpoint(address: PcHostAddress): HttpUrl? {
     val uri = runCatching { URI(address.base) }.getOrNull() ?: return null
     if (!address.https || uri.scheme != "https" || uri.rawUserInfo != null ||
         uri.rawQuery != null || uri.rawFragment != null || !voicePath.matches(uri.rawPath.orEmpty())
-    ) return null
+    ) {
+        return null
+    }
     val url = (address.base + "/v1/chat/completions").toHttpUrlOrNull() ?: return null
     return url.takeIf {
         it.isHttps && it.host == address.host &&
