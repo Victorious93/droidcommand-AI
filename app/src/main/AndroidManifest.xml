@@ -448,6 +448,14 @@
         <!-- Supervised phone control without Shizuku. The owner turns it on in Android's Settings → Accessibility;
              only the system binds it (BIND_ACCESSIBILITY_SERVICE, not exported). It never acts on its own: every
              read and step comes from SupervisedRun after the owner taps Approve. ManifestPolicyTest pins this. -->
+        <!-- Owner's Allow / Deny for a coding agent's phone-control session or step (supervised/agent). Not exported:
+             only PhoneAgentHost's own approval registry opens it. Own task, so finishing returns to the app it covers. -->
+        <activity
+            android:name=".supervised.agent.AgentApprovalActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault" />
         <service
             android:name=".supervised.DcaAccessibilityService"
             android:exported="false"

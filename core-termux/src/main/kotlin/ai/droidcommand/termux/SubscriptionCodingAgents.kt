@@ -42,6 +42,8 @@ data class ForegroundSessionRequest(
     val label: String,
     val script: String,
     val target: RunCommandTarget = RunCommandContract.target(),
+    /** What the owner is shown before Run. Differs from [script] only where a secret is masked. */
+    val shownScript: String = script,
 ) {
     init {
         require(label.isNotBlank()) { "label is required" }
@@ -95,6 +97,44 @@ object SubscriptionCodingAgentScripts {
 
     fun openRequest(agent: SubscriptionCodingAgent, target: RunCommandTarget = RunCommandContract.target()) =
         ForegroundSessionRequest(agent.displayName, open(agent), target)
+
+    private const val PAUSE = "read -r -p 'Press Enter to close. ' _;"
+}
+
+/**
+ * "Phone control for coding agents": registers DroidCommand's loopback MCP endpoint with Claude Code, so Claude Code in
+ * this terminal can read the screen and propose steps; the owner allows the session and every step in DroidCommand.
+ * Uses Claude Code's own `claude mcp add` (user scope, so it works in every folder). Only Claude Code is wired: Codex's
+ * MCP settings for an HTTP server with a bearer token were not checked from here.
+ */
+object PhoneControlForAgents {
+    const val SERVER_NAME = "dca-phone"
+    private val URL = Regex("^http://127\\.0\\.0\\.1:[0-9]{1,5}/mcp$")
+    private val TOKEN = Regex("^[0-9a-f]{64}$")
+
+    fun connectClaudeCode(url: String, token: String, mask: Boolean = false): String {
+        require(URL.matches(url)) { "phone control only connects to this phone's loopback address" }
+        require(TOKEN.matches(token)) { "the token must be 64 hex characters" }
+        val shown = if (mask) token.take(4) + "…" + token.takeLast(4) else token
+        return buildString {
+            append("if ! command -v claude >/dev/null 2>&1; then ")
+            append("echo 'Claude Code is not installed yet. Use Install in DroidCommand Settings first.'; ")
+            append(PAUSE)
+            append(" exit 1; fi; ")
+            append("claude mcp remove $SERVER_NAME -s user >/dev/null 2>&1; ")
+            append("claude mcp add --scope user --transport http $SERVER_NAME $url --header \"Authorization: Bearer $shown\" && ")
+            append("echo && echo 'Connected. In Claude Code, ask it to use the phone; DroidCommand asks you before it reads the screen and before every step.'; ")
+            append(PAUSE)
+        }
+    }
+
+    fun connectRequest(url: String, token: String, target: RunCommandTarget = RunCommandContract.target()) =
+        ForegroundSessionRequest(
+            label = "Connect Claude Code to phone control",
+            script = connectClaudeCode(url, token),
+            target = target,
+            shownScript = connectClaudeCode(url, token, mask = true),
+        )
 
     private const val PAUSE = "read -r -p 'Press Enter to close. ' _;"
 }

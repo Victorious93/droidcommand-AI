@@ -11,6 +11,8 @@ repositories {
 }
 
 dependencies {
+    // JSON-RPC for the coding-agent MCP endpoint (agentbridge). Runtime library only; no serialization plugin.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     testImplementation(kotlin("test"))
 }
 

@@ -66,7 +66,13 @@ class SupervisedRun(
         return AfterObservation.AskModel(StepPlanner.prompt(goal, observation, stepsTaken, maxSteps), observation)
     }
 
-    fun ingestModel(raw: String, observation: ScreenObservation): AfterPlan {
+    fun ingestModel(raw: String, observation: ScreenObservation): AfterPlan = ingestPlan(observation) { StepPlanner.parse(raw, observation) }
+
+    /** [ingestModel] for a step whose fields are already separated (an MCP tool call): same checks, same states. */
+    fun ingestModelFields(fields: Map<String, String>, observation: ScreenObservation): AfterPlan =
+        ingestPlan(observation) { StepPlanner.fromFields(fields, observation) }
+
+    private fun ingestPlan(observation: ScreenObservation, plan: () -> PlanResult): AfterPlan {
         if (!enabled()) return stopPlan("The switch was turned off.")
         val current = state
         if (current !is SupervisedState.Reading && current !is SupervisedState.AwaitingApproval) {
@@ -80,7 +86,7 @@ class SupervisedRun(
             state = SupervisedState.Done(msg)
             return AfterPlan.LimitReached(maxSteps, msg)
         }
-        return when (val parsed = StepPlanner.parse(raw, observation)) {
+        return when (val parsed = plan()) {
             is PlanResult.Invalid -> AfterPlan.Invalid(parsed.reason)
             is PlanResult.Ok -> when (val action = parsed.action) {
                 is PhoneAction.Done -> {
