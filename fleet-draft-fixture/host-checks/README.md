@@ -204,7 +204,9 @@ The payload map does not verify a signature, a key, or an installed handoff.
 Pass `--ci-evidence`, `--ci-archive-sha256`, and `--ci-commit` together to
 enforce that comparison instead of comparing digests by hand. Take the ZIP
 digest and exact head from the successful Actions run, not from the candidate
-or an unverified download. `ci_payload_match: true` does not change
+or an unverified download. Reports with duplicate JSON fields (including
+payload entry names) or non-JSON constants are refused.
+`ci_payload_match: true` does not change
 `signer_verified: false` or `device_tested: false`.
 
 ### Signer handoff for an isolated test device
