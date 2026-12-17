@@ -1,5 +1,11 @@
 package ai.droidcommand.app.voice
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.io.IOException
 import java.net.Proxy
 import java.net.URI
@@ -7,12 +13,6 @@ import java.net.URL
 import java.security.cert.Certificate
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocketFactory
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 class PcVoiceVpnHttpsTest {
     private val endpoint = URI("https://home.example.test:8443/model")
