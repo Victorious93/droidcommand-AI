@@ -11,6 +11,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.FileOutputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
@@ -65,9 +66,17 @@ class JsonFileGrantStore(private val file: Path) : GrantStore {
             JsonFiles.quarantine(file)
             mutableListOf() // unreadable grants mean NO authority, never "everything"
         }
-        if (!Files.exists(marker)) return grants
         val ids = try {
-            JsonFiles.readArray(marker)!!.map { (it as JsonPrimitive).content }.toSet()
+            // Only a confirmed absence means no pending revoke; an unreadable or linked marker is not absent.
+            if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) return grants
+            check(Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS))
+            val entries = checkNotNull(JsonFiles.readArray(marker))
+            check(entries.isNotEmpty()) // the revoke writer always records at least one grant id
+            entries.map { entry ->
+                val id = entry as? JsonPrimitive
+                check(id != null && id.isString)
+                id.content
+            }.toSet()
         } catch (_: Exception) {
             return grants.map { it.copy(revoked = true) }.toMutableList() // unknown revokes: revoke everything
         }
