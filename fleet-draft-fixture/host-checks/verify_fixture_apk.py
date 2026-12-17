@@ -284,6 +284,19 @@ def verify(apk, apkanalyzer, dexdump):
     }
 
 
+def unique_evidence_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError("duplicate CI evidence field")
+        fields[key] = value
+    return fields
+
+
+def reject_evidence_constant(_):
+    raise ValueError("invalid CI evidence JSON constant")
+
+
 def match_ci_payload(evidence_zip, archive_sha256, commit, candidate_payload):
     """Compare to separately pinned Actions evidence, not to candidate metadata."""
     if not re.fullmatch(r"[a-f0-9]{64}", archive_sha256) or not re.fullmatch(r"[a-f0-9]{40}", commit):
@@ -303,7 +316,11 @@ def match_ci_payload(evidence_zip, archive_sha256, commit, candidate_payload):
             raise ValueError("unexpected evidence entries")
         if archive.read("commit.txt") != (commit + "\n").encode("ascii"):
             raise ValueError("CI evidence revision mismatch")
-        report = json.loads(archive.read("package.json"))
+        report = json.loads(
+            archive.read("package.json"),
+            object_pairs_hook=unique_evidence_fields,
+            parse_constant=reject_evidence_constant,
+        )
     if (not isinstance(report, dict) or report.get("package") != PACKAGE
             or report.get("version_name") != VERSION_NAME or report.get("signer_verified") is not False
             or report.get("device_tested") is not False or report.get("payload_sha256") != candidate_payload):
