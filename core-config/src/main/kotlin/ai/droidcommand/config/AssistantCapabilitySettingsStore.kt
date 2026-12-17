@@ -71,6 +71,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.SKILL_FILE_IMPORT.wireName}=${settings.skillFileImportEnabled}")
             appendLine("${AssistantCapability.SUPERVISED_PHONE_CONTROL.wireName}=${settings.supervisedPhoneControlEnabled}")
             appendLine("${AssistantCapability.RECORD_AND_REPLAY.wireName}=${settings.recordAndReplayEnabled}")
+            appendLine("${AssistantCapability.AGENT_PHONE_CONTROL.wireName}=${settings.agentPhoneControlEnabled}")
             appendLine("${AssistantCapability.KAI_BUILD.wireName}=${settings.kaiBuildEnabled}")
             appendLine("${AssistantCapability.BRAIN.wireName}=${settings.brainEnabled}")
             appendLine("${AssistantCapability.BOT_MAKER.wireName}=${settings.botMakerEnabled}")
@@ -109,6 +110,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 skillFileImportEnabled = flag(AssistantCapability.SKILL_FILE_IMPORT.wireName),
                 supervisedPhoneControlEnabled = flag(AssistantCapability.SUPERVISED_PHONE_CONTROL.wireName),
                 recordAndReplayEnabled = flag(AssistantCapability.RECORD_AND_REPLAY.wireName),
+                agentPhoneControlEnabled = flag(AssistantCapability.AGENT_PHONE_CONTROL.wireName),
                 kaiBuildEnabled = flag(AssistantCapability.KAI_BUILD.wireName),
                 brainEnabled = flag(AssistantCapability.BRAIN.wireName),
                 botMakerEnabled = flag(AssistantCapability.BOT_MAKER.wireName),
@@ -134,6 +136,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 skillFileImportEnabled = false,
                 supervisedPhoneControlEnabled = false,
                 recordAndReplayEnabled = false,
+                agentPhoneControlEnabled = false,
                 modelShelfEnabled = false,
                 fasterEngineEnabled = false,
                 quickOfflineCommandsEnabled = false,

@@ -39,6 +39,8 @@ object KaiCapabilityCopy {
                         "The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. Off until you turn it on."
                     AssistantCapability.RECORD_AND_REPLAY ->
                         "After a supervised run, save the steps and play them back later with no AI. You still approve each step. Off until you turn it on."
+                    AssistantCapability.AGENT_PHONE_CONTROL ->
+                        "Claude Code in VictorSuite can read this phone's screen and propose one step at a time. You allow the session and every step on the phone, and the screen's text goes to that agent's AI provider. Needs DroidCommand screen control in Accessibility. Off until you turn it on."
                     AssistantCapability.QUICK_OFFLINE_COMMANDS ->
                         "Short phrases like turn on the flashlight run on this phone, offline, after you tap Do it. Off until you turn it on."
                     AssistantCapability.FASTER_ENGINE ->
@@ -62,6 +64,7 @@ object KaiCapabilityCopy {
         AssistantCapability.SCHEDULED_CHECKINS -> "Scheduled check-ins"
         AssistantCapability.SUPERVISED_PHONE_CONTROL -> "Supervised phone control"
         AssistantCapability.RECORD_AND_REPLAY -> "Record and replay"
+        AssistantCapability.AGENT_PHONE_CONTROL -> "Phone control for coding agents"
         AssistantCapability.SKILL_SCRIPTS -> "Skill scripts"
         AssistantCapability.SKILL_FILE_IMPORT -> "Skill file import"
         AssistantCapability.KAI_BUILD -> "Kai Build"
