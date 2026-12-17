@@ -10,8 +10,7 @@ import kotlin.test.assertTrue
 
 /**
  * Revoking a grant must take effect while the app runs even when the change cannot be stored: the owner is told the save
- * failed, but the grant must not stay usable. (A restart would still read the older file; that gap is listed in
- * `docs/COMMUNICATIONS_REMAINING_WORK.md` and is deliberately not asserted here.)
+ * failed, but the grant must not stay usable. (Surviving a restart is covered by `RevokeMarkerTest`; this class does not reopen the store.)
  */
 class RevokeFailedWriteTest {
     private val dir: Path = Files.createTempDirectory("comms-revoke-failed-write")
