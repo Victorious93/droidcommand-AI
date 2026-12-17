@@ -46,7 +46,7 @@ bot id, lifetime, one use), Remove. The transport never receives the admin objec
 State (`files/communications`): `grants.json`, `approvals.json`, `receipts.json`, `emergency-stop`, written atomically. An unreadable grants or approvals
 file is quarantined (`*.corrupt-<time>`) and reads as **no authority**; an unreadable receipts file makes sends refuse (`receipts_unavailable`) because a
 repeat could no longer be detected. That refusal lasts across restarts while the quarantined copy exists (`JsonFileReceiptStore.acknowledgeLoss()` clears it; no screen
-calls it yet, so on a phone only clearing the app's data does). A revoke that cannot be written to `grants.json` also leaves `grants.json.revoked` (the revoked ids), applied on the next start and removed by the next successful save; an unreadable marker revokes every grant. Nonces are memory-only, so a request stamped before the last restart is answered `stale_timestamp` and must be re-sent.
+calls it yet, so on a phone only clearing the app's data does). A revoke that cannot be written to `grants.json` also leaves `grants.json.revoked` (the revoked ids), applied on the next start and removed by the next successful save; only confirmed absence skips marker validation, and a malformed, unreadable, or linked marker revokes every grant. Nonces are memory-only, so a request stamped before the last restart is answered `stale_timestamp` and must be re-sent.
 
 ## Wire
 
