@@ -189,3 +189,11 @@ posting and before accepting a reply. Once consumed, it cannot try even if the
 response was lost. End closes the in-flight channel and suppresses late text.
 No real HTTP adapter implements this boundary yet; the future socket or client
 must independently prove no redirect, authentication follow-up, or replay.
+
+The offline chat codec emits one reviewed user text with no history, tools or
+streaming and a fixed 512-token output request, using the existing
+[compatible chat shape](https://docs.ollama.com/api/openai-compatibility).
+It accepts one completed assistant text response only, not a redirect, an
+authentication challenge, a partial reply, a tool call or a refusal. The
+future bound HTTP adapter must enforce the response size while reading
+and guarantee no redirects or retries independently.
