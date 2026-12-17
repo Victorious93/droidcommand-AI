@@ -47,16 +47,49 @@ internal object JsonFiles {
 
 class JsonFileGrantStore(private val file: Path) : GrantStore {
     private val lock = Any()
+
+    /**
+     * Revoke marker: a revoke that cannot be written to [file] (disk full, permissions) is still in force while the app runs. So
+     * a restart cannot read the older file and bring the grant back, the ids of every revoked grant are also written to this
+     * small separate file (same directory, its own temp name). It is applied at load, and removed after the next successful save of
+     * [file], which then holds the same revokes. A marker that cannot be read revokes every grant (fail closed). If the marker
+     * cannot be written either, nothing more can be done here: the caller still gets the original error.
+     */
+    private val marker: Path = file.resolveSibling(file.fileName.toString() + ".revoked")
     private var cache: MutableList<CommsGrant> = load()
 
-    private fun load(): MutableList<CommsGrant> = try {
-        JsonFiles.readArray(file)?.map { fromJson(it as JsonObject) }?.toMutableList() ?: mutableListOf()
-    } catch (_: Exception) {
-        JsonFiles.quarantine(file)
-        mutableListOf() // unreadable grants mean NO authority, never "everything"
+    private fun load(): MutableList<CommsGrant> {
+        val grants = try {
+            JsonFiles.readArray(file)?.map { fromJson(it as JsonObject) }?.toMutableList() ?: mutableListOf()
+        } catch (_: Exception) {
+            JsonFiles.quarantine(file)
+            mutableListOf() // unreadable grants mean NO authority, never "everything"
+        }
+        if (!Files.exists(marker)) return grants
+        val ids = try {
+            JsonFiles.readArray(marker)!!.map { (it as JsonPrimitive).content }.toSet()
+        } catch (_: Exception) {
+            return grants.map { it.copy(revoked = true) }.toMutableList() // unknown revokes: revoke everything
+        }
+        return grants.map { if (it.id in ids) it.copy(revoked = true) else it }.toMutableList()
     }
 
-    private fun save() = JsonFiles.writeAtomic(file, CommsContract.JSON.encodeToString(JsonArray.serializer(), JsonArray(cache.map(::toJson))))
+    private fun save() {
+        JsonFiles.writeAtomic(file, CommsContract.JSON.encodeToString(JsonArray.serializer(), JsonArray(cache.map(::toJson))))
+        runCatching { Files.deleteIfExists(marker) } // the file now holds every revoke the marker held
+    }
+
+    /** Saves after a revoke. On failure, leaves a marker so the revoke survives a restart, and rethrows the original error. */
+    private fun saveRevoke() {
+        try {
+            save()
+        } catch (e: Exception) {
+            runCatching {
+                JsonFiles.writeAtomic(marker, CommsContract.JSON.encodeToString(JsonArray.serializer(), JsonArray(cache.filter { it.revoked }.map { JsonPrimitive(it.id) })))
+            }.onFailure { e.addSuppressed(it) }
+            throw e
+        }
+    }
 
     override fun add(grant: CommsGrant) = synchronized(lock) {
         val before = cache.toMutableList()
@@ -76,7 +109,7 @@ class JsonFileGrantStore(private val file: Path) : GrantStore {
         val i = cache.indexOfFirst { it.id == id }
         if (i < 0) return false
         cache[i] = cache[i].copy(revoked = true)
-        save()
+        saveRevoke()
         true
     }
 
@@ -88,7 +121,7 @@ class JsonFileGrantStore(private val file: Path) : GrantStore {
                 n++
             }
         }
-        if (n > 0) save()
+        if (n > 0) saveRevoke()
         n
     }
 
