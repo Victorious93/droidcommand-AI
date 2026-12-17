@@ -173,3 +173,69 @@ a reply, a missing model, stop mid-reply. `PC_HOST_LIVE_KIND=openai-compatible`,
 `PC_HOST_LIVE_KEY` are optional. One of its tests checks tools: it asks the server for tool support and, if the server
 reports it, sends a tool exchange (a call, its result, the follow-up) and a helper-bot turn. It is skipped when the
 server does not report tool support.
+
+## Talk to PC: draft connector contract
+
+The call-style flow is not yet available. Unlike the existing turn-by-turn setup, its Android connection-preparation adapter takes the owner-selected VPN `Network`, never the process default. Use [Android's network-bound connection API](https://developer.android.com/reference/android/net/Network#openConnection(java.net.URL,%20java.net.Proxy)) without a proxy, record only an opaque network epoch, and invalidate it on VPN loss or replacement. A VPN transport indicator alone does not identify the intended PC.
+
+Before obtaining the bearer token, perform a credential-free, TLS-only connection check (no HTTP request or client key): the normal platform certificate-chain and [hostname verification](https://developer.android.com/reference/javax/net/ssl/HttpsURLConnection) must both pass, and the leaf's public-key hash must match the value the owner independently approved. Repeat this trust requirement on each new HTTPS connection. No custom permissive trust manager, redirects, automatic retries, or default-network fallback. After authenticated inspection of the selected server-local model, send one reviewed text request using that pinned endpoint and the same network epoch. A route change or End discards an obsolete reply; no microphone audio, tools, web lookups, or chat history travel on this turn.
+
+The draft includes offline key-pin, TLS-preflight, and request-preparation tests only. A successful probe does not authorize a later request. Do not use the connection-preparation adapter for a credentialed POST until a dedicated path independently enforces the expected peer and prevents automatic replay. The draft raw socket adapter resolves and connects on the same owner-selected Android VPN. It attempts only one address and rechecks selection before and after connect. The credential-free entry point combines this bound socket with the TLS check for one approved URI, pinned key, and foreground selection. Run it off the UI thread; the selection check must stay false once that turn ends or its route changes. This rejects an obsolete result but does not interrupt a blocked DNS lookup. The Talk to PC screen does not call the entry point yet. No real VPN traffic, authentication, audio, or phone-on-mobile-data test is claimed.
+
+A separate one-shot request boundary now exercises the intended chat transport
+with fakes. It requires a fresh PC-only route and a matching peer on the actual
+chat socket before looking up the bearer. It checks that selection again before
+posting and before accepting a reply. Once consumed, it cannot try even if the
+response was lost. End closes the in-flight channel and suppresses late text.
+No real HTTP adapter implements this boundary yet; the future socket or client
+must independently prove no redirect, authentication follow-up, or replay.
+
+The offline chat codec emits one reviewed user text with no history, tools or
+streaming and a fixed 512-token output request, using the existing
+[compatible chat shape](https://docs.ollama.com/api/openai-compatibility).
+It accepts one completed assistant text response only, not a redirect, an
+authentication challenge, a partial reply, a tool call or a refusal. The
+future bound HTTP adapter must enforce the response size while reading
+and guarantee no redirects or retries independently.
+
+### Experimental chat transport (not wired to Android or used on a live connection)
+
+The draft now pins OkHttp 5.3.2 for a cold, single-use adapter. It takes socket
+and DNS providers that must come from the same owner-selected Android VPN.
+No app screen supplies those providers yet. Local tests use a refusing
+socket factory and do not establish a TLS connection. They do not prove
+the real Android VPN binding, wire-level no-replay, or the mobile voice flow.
+Do not reuse the existing URLConnection preparation path for a credentialed POST.
+
+- **Authenticate the actual exchange.** The [candidate's call chain](https://github.com/square/okhttp/blob/parent-5.3.2/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L183-L198)
+  connects before running network interceptors. If this path is adopted, start
+  without Authorization. The interceptor must use the actual handshake's leaf
+  key, in addition to normal certificate-chain and hostname checks. Only then
+  may it obtain the credential for the exact non-expired PC model selection.
+  Recheck that selection and End before writing; never substitute a previous
+  probe. Adapt the current fake boundary to an in-exchange callback rather than
+  pretending this client exposes a pre-open authenticated socket.
+- **Bind DNS and connection to one owner-selected VPN.** Android
+  [Network](https://developer.android.com/reference/android/net/Network)
+  supplies both. No proxy, shared client/pool, cleartext, fallback, caches or
+  cookies. A candidate should limit the exchange to HTTP/1.1, a single resolved
+  address from the bound network, and no alternate routes or transports.
+- **Refuse follow-up requests.** [The candidate's retry logic](https://github.com/square/okhttp/blob/parent-5.3.2/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt)
+  can propose a follow-up on 503 even if connection retries are disabled. Use a
+  one-shot body from the start, disable redirects and authenticators, and keep
+  an independent once-only check at the network interceptor before sending any
+  bytes. Test both the request count and credential lookups, not just the final
+  result. A timeout or disconnect leaves delivery unknown, never grounds for
+  an automatic retry.
+- **Abort rather than drain.** [The HTTP/1.1 implementation](https://github.com/square/okhttp/blob/parent-5.3.2/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http1/Http1ExchangeCodec.kt)
+  sometimes drains a response on close. Cancel the call before closing on
+  non-success, a rejected encoding, or an oversized reply. Do not negotiate
+  compression. Bound delivered body bytes before JSON buffering; do not call
+  this a wire byte cap because the client can read ahead. End cancels the call
+  and invalidates the foreground turn before any reply can be displayed.
+
+Before wiring the screen or enabling requests, prove these requirements with
+local synthetic fixtures for wrong leaf, changed network, cancellation,
+redirects, authentication challenges, timed-out and overloaded responses,
+oversize, and close behavior. The existing fake exchange tests only prove
+the gate and codec; the experimental adapter is not enabled on a live path.
