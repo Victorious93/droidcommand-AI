@@ -25,6 +25,7 @@ internal interface PcVoiceAuthenticatedExchange : AutoCloseable {
 internal class PcVoiceExchangeTurn(
     private val approved: PcVoiceRoute,
     private val current: () -> PcVoiceRoute?,
+    // Cold factory: constructs a handle only. All connection activity starts in postOnce.
     private val createExchange: (PcVoiceRoute) -> PcVoiceAuthenticatedExchange?,
     private val readBearer: (PcVoiceRoute) -> String?,
 ) {
@@ -71,23 +72,30 @@ internal class PcVoiceExchangeTurn(
         expected: Pair<PcHostTarget, PcVoicePrivateBinding>,
         state: AtomicReference<Authorization>,
         stillCurrent: () -> Boolean,
-    ): PcVoiceChatReply? = exchange.postOnce(body) authorize@{ measure ->
-        if (!state.compareAndSet(Authorization.UNUSED, Authorization.CHECKING)) {
-            state.set(Authorization.REFUSED)
-            return@authorize null
-        }
-        fun matches() =
-            state.get() == Authorization.CHECKING &&
-                stillCurrent() &&
-                measure() == expected &&
-                stillCurrent()
-        if (matches()) {
-            val token = readBearer(approved)?.takeIf { it.isNotBlank() }
-            if (token != null && matches() && state.compareAndSet(Authorization.CHECKING, Authorization.ISSUED)) {
-                return@authorize token
+    ): PcVoiceChatReply? {
+        val callerThread = Thread.currentThread()
+        return exchange.postOnce(body) authorize@{ measure ->
+            if (Thread.currentThread() !== callerThread) {
+                state.set(Authorization.REFUSED)
+                return@authorize null
             }
+            if (!state.compareAndSet(Authorization.UNUSED, Authorization.CHECKING)) {
+                state.set(Authorization.REFUSED)
+                return@authorize null
+            }
+            fun matches() =
+                state.get() == Authorization.CHECKING &&
+                    stillCurrent() &&
+                    measure() == expected &&
+                    stillCurrent()
+            if (matches()) {
+                val token = readBearer(approved)?.takeIf { it.isNotBlank() }
+                if (token != null && matches() && state.compareAndSet(Authorization.CHECKING, Authorization.ISSUED)) {
+                    return@authorize token
+                }
+            }
+            state.set(Authorization.REFUSED)
+            null
         }
-        state.set(Authorization.REFUSED)
-        null
     }
 }

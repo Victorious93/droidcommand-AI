@@ -3,6 +3,7 @@ package ai.droidcommand.llm.pchost
 import ai.droidcommand.llm.routing.InferencePolicy
 import ai.droidcommand.remote.RequestCancellation
 import java.io.ByteArrayInputStream
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -25,15 +26,33 @@ class PcVoiceExchangeTurnTest {
     private fun fixture(
         duplicate: Boolean = false,
         skip: Boolean = false,
+        async: Boolean = false,
+        beforeAuthorize: () -> Unit = {},
+        onMeasure: () -> Unit = {},
+        onCreate: () -> Unit = {},
         onPost: () -> Unit = {},
     ) = PcVoiceExchangeTurn(approved, { latest }, {
+        onCreate()
         object : PcVoiceAuthenticatedExchange {
             override fun postOnce(
                 body: ByteArray,
                 authorize: (measure: () -> Pair<PcHostTarget, PcVoicePrivateBinding>?) -> String?,
             ): PcVoiceChatReply? {
                 if (!skip) {
-                    val token = authorize { peer } ?: return null
+                    if (async) {
+                        val leaked = AtomicReference<String?>()
+                        val worker = Thread { leaked.set(authorize { peer }) }
+                        worker.start()
+                        worker.join()
+                        assertNull(leaked.get())
+                        return PcVoiceChatReply(200, ByteArrayInputStream(reply.encodeToByteArray()))
+                    }
+                    beforeAuthorize()
+                    val token = authorize {
+                        val measured = peer
+                        onMeasure()
+                        measured
+                    } ?: return null
                     assertEquals("fixture-token", token)
                     if (duplicate) assertNull(authorize { peer })
                     assertTrue(body.decodeToString().contains("question"))
@@ -69,6 +88,41 @@ class PcVoiceExchangeTurnTest {
         assertNull(fixture().complete("question", cancel))
         assertEquals(0, reads)
         assertEquals(0, writes)
+    }
+
+    @Test
+    fun credentialCallbackOnAnotherThreadIsRefused() {
+        assertNull(fixture(async = true).complete("question", cancel))
+        assertEquals(0, reads)
+        assertEquals(0, writes)
+        assertTrue(closed)
+    }
+
+    @Test
+    fun endBetweenColdFactoryAndConnectionClosesWithoutPosting() {
+        val turn = fixture(onCreate = cancel::cancel, beforeAuthorize = { error("must not enter exchange") })
+        assertNull(turn.complete("question", cancel))
+        assertEquals(0, reads)
+        assertEquals(0, writes)
+        assertTrue(closed)
+    }
+
+    @Test
+    fun endBeforeAuthorizationCannotReadCredential() {
+        val turn = fixture(beforeAuthorize = cancel::cancel)
+        assertNull(turn.complete("question", cancel))
+        assertEquals(0, reads)
+        assertEquals(0, writes)
+        assertTrue(closed)
+    }
+
+    @Test
+    fun changedRouteDuringMeasurementCannotReadCredential() {
+        val turn = fixture(onMeasure = { latest = null })
+        assertNull(turn.complete("question", cancel))
+        assertEquals(0, reads)
+        assertEquals(0, writes)
+        assertTrue(closed)
     }
 
     @Test
