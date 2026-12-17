@@ -3,13 +3,14 @@ pluginManagement {
     // rejects a version on a plugin whose artifact the root project already loaded (the Kotlin
     // Gradle plugin, via the root `kotlin("jvm") apply false`). Only resolved if a module asks.
     plugins {
-        id("com.android.application") version "8.13.2"
-        id("com.android.library") version "8.13.2"
-        id("org.jetbrains.kotlin.android") version "2.4.10"
+        id("com.android.application") version "9.1.1"
+        id("com.android.library") version "9.1.1"
         id("org.jetbrains.kotlin.plugin.compose") version "2.4.10"
         id("org.jetbrains.kotlin.plugin.parcelize") version "2.4.10"
         id("com.google.devtools.ksp") version "2.3.12"
-        id("com.google.dagger.hilt.android") version "2.58"
+        // Same version as the hilt-android runtime in app/build.gradle.kts. Hilt plugin 2.59.1+ needs
+        // AGP 9, which is why it sat on 2.58 until the AGP 9 upgrade (2026-12-16).
+        id("com.google.dagger.hilt.android") version "2.61"
     }
     repositories {
         gradlePluginPortal()

@@ -16,7 +16,6 @@
 // per-dependency comments below for the exact ceiling each one hit).
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     // Kotlin 2.x requires the Compose compiler Gradle plugin (matched to the Kotlin version).
     id("org.jetbrains.kotlin.plugin.compose")
     // KSP versions are independent of the Kotlin version since 2.3.x (2.3.12 was the latest on
@@ -216,8 +215,11 @@ dependencies {
     // needs AGP 9. That one version gap is also why `hiltViewModel()` still resolves to the
     // androidx.hilt.navigation.compose (not androidx.hilt.lifecycle.viewmodel.compose) overload,
     // producing a harmless deprecation warning at every call site until the AGP 9 upgrade.
-    implementation("com.google.dagger:hilt-android:2.60.1")
-    ksp("com.google.dagger:hilt-android-compiler:2.60.1")
+    // 2026-12-16: runtime and compiler on 2.61 (its compiler is built against KSP API 2.3.12, the
+    // KSP version this project uses). The Hilt Gradle plugin (settings.gradle.kts) is on 2.61 too
+    // since the AGP 9.1.1 upgrade; before it, plugin releases from 2.59.1 on refused AGP 8.
+    implementation("com.google.dagger:hilt-android:2.61")
+    ksp("com.google.dagger:hilt-android-compiler:2.61")
     implementation("androidx.hilt:hilt-navigation-compose:1.3.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
@@ -233,7 +235,9 @@ dependencies {
     // Theme picker persistence. 1.1.7 is the current stable line and builds against compileSdk 36.
     implementation("androidx.datastore:datastore-preferences:1.1.7")
 
-    testImplementation(kotlin("test"))
+    // kotlin-test-junit, not kotlin("test"): with AGP 9's built-in Kotlin, kotlin("test") no longer
+    // picks its JUnit variant by itself, so kotlin.test.Test / BeforeTest / AfterTest went unresolved.
+    testImplementation(kotlin("test-junit"))
 
     // Instrumented launch smoke test (app/src/androidTest). These androidx.test
     // versions are the current stable line and build against compileSdk 36 / AGP
@@ -273,10 +277,15 @@ val fetchShizukuPayload = tasks.register("fetchShizukuPayload", Exec::class) {
     outputs.dir(layout.buildDirectory.dir("generated/shizuku/jniLibs"))
 }
 
+// AGP 9 rejects a Provider passed to AndroidSourceSet.srcDir (android.sourceset.disallowProvider),
+// so the fetched Shizuku payload is added through the variant Sources API instead. preBuild still
+// runs fetchShizukuPayload first (below), so the directories exist before the merge tasks read them.
 if (!fleetHostedTest) {
-    android.sourceSets.getByName("main") {
-        assets.srcDir(layout.buildDirectory.dir("generated/shizuku/assets"))
-        jniLibs.srcDir(layout.buildDirectory.dir("generated/shizuku/jniLibs"))
+    val shizukuAssets = layout.buildDirectory.dir("generated/shizuku/assets").get().asFile.absolutePath
+    val shizukuJniLibs = layout.buildDirectory.dir("generated/shizuku/jniLibs").get().asFile.absolutePath
+    androidComponents.onVariants { variant ->
+        variant.sources.assets?.addStaticSourceDirectory(shizukuAssets)
+        variant.sources.jniLibs?.addStaticSourceDirectory(shizukuJniLibs)
     }
 }
 
@@ -293,7 +302,8 @@ tasks.matching { it.name.contains("AarMetadata") }.configureEach {
 
 // Hilt bundles a kotlin-metadata-jvm that reads metadata only up to Kotlin 2.3; this module is
 // compiled with Kotlin 2.4. Forcing a newer metadata reader is the workaround Hilt's own error
-// message names. Still required with Hilt 2.60.1 (verified 2026-10-08).
+// message names. Still required with Hilt 2.60.1 (verified 2026-10-08); kept for 2.61 (its
+// dagger-compiler still bundles kotlin-metadata-jvm 2.3.21).
 configurations.all {
     resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.10")
 }
