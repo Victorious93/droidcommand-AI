@@ -95,6 +95,26 @@ class RevokeMarkerTest {
     }
 
     @Test
+    fun nonStringMarkerIdsRevokeEveryGrant() {
+        val store = JsonFileGrantStore(file)
+        store.add(grant("a"))
+        store.add(grant("b"))
+        for (invalid in listOf("[1]", "[true]", "[null]", "[\"a\",false]", "[]")) {
+            Files.writeString(marker, invalid)
+            assertEquals(listOf("a", "b"), revoked(JsonFileGrantStore(file)), invalid)
+        }
+    }
+
+    @Test
+    fun aDanglingMarkerLinkDoesNotLookLikeAnAbsentMarker() {
+        val store = JsonFileGrantStore(file)
+        store.add(grant("a"))
+        Files.createSymbolicLink(marker, dir.resolve("missing-marker-target"))
+
+        assertEquals(listOf("a"), revoked(JsonFileGrantStore(file)))
+    }
+
+    @Test
     fun aMarkerNamingAnUnknownGrantChangesNothingElse() {
         val store = JsonFileGrantStore(file)
         store.add(grant("a"))
