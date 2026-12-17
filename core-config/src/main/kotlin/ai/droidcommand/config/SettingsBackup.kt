@@ -251,6 +251,7 @@ object SettingsBackup {
         AssistantCapability.SKILL_FILE_IMPORT -> "skill file import"
         AssistantCapability.SUPERVISED_PHONE_CONTROL -> "supervised phone control"
         AssistantCapability.RECORD_AND_REPLAY -> "record and replay"
+        AssistantCapability.AGENT_PHONE_CONTROL -> "phone control for coding agents"
         AssistantCapability.KAI_BUILD -> "Kai Build"
         AssistantCapability.BRAIN -> "Brain notes"
         AssistantCapability.BOT_MAKER -> "Helper bots"

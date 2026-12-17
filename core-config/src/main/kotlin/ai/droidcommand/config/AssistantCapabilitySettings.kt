@@ -27,6 +27,7 @@ enum class AssistantCapability(val wireName: String) {
     SKILL_FILE_IMPORT("skillFileImportEnabled"),
     SUPERVISED_PHONE_CONTROL("supervisedPhoneControlEnabled"),
     RECORD_AND_REPLAY("recordAndReplayEnabled"),
+    AGENT_PHONE_CONTROL("agentPhoneControlEnabled"),
     KAI_BUILD("kaiBuildEnabled"),
     BRAIN("brainEnabled"),
     BOT_MAKER("botMakerEnabled"),
@@ -49,6 +50,7 @@ data class AssistantCapabilitySettings(
     val skillFileImportEnabled: Boolean = false,
     val supervisedPhoneControlEnabled: Boolean = false,
     val recordAndReplayEnabled: Boolean = false,
+    val agentPhoneControlEnabled: Boolean = false,
     val kaiBuildEnabled: Boolean = false,
     val brainEnabled: Boolean = false,
     val botMakerEnabled: Boolean = false,
@@ -70,6 +72,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.SKILL_FILE_IMPORT -> skillFileImportEnabled
         AssistantCapability.SUPERVISED_PHONE_CONTROL -> supervisedPhoneControlEnabled
         AssistantCapability.RECORD_AND_REPLAY -> recordAndReplayEnabled
+        AssistantCapability.AGENT_PHONE_CONTROL -> agentPhoneControlEnabled
         AssistantCapability.KAI_BUILD -> kaiBuildEnabled
         AssistantCapability.BRAIN -> brainEnabled
         AssistantCapability.BOT_MAKER -> botMakerEnabled
@@ -103,6 +106,7 @@ data class AssistantCapabilitySettings(
                 skillFileImportEnabled = reader.optionalBoolean(ConfigKeys.SKILL_FILE_IMPORT_ENABLED),
                 supervisedPhoneControlEnabled = reader.optionalBoolean(ConfigKeys.SUPERVISED_PHONE_CONTROL_ENABLED),
                 recordAndReplayEnabled = reader.optionalBoolean(ConfigKeys.RECORD_AND_REPLAY_ENABLED),
+                agentPhoneControlEnabled = reader.optionalBoolean(ConfigKeys.AGENT_PHONE_CONTROL_ENABLED),
                 kaiBuildEnabled = reader.optionalBoolean(ConfigKeys.KAI_BUILD_ENABLED),
                 brainEnabled = reader.optionalBoolean(ConfigKeys.BRAIN_ENABLED),
                 botMakerEnabled = reader.optionalBoolean(ConfigKeys.BOT_MAKER_ENABLED),

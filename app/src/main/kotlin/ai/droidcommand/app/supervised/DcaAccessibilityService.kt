@@ -1,8 +1,10 @@
 package ai.droidcommand.app.supervised
 
+import ai.droidcommand.app.supervised.agent.PhoneAgentHostEntryPoint
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
+import dagger.hilt.android.EntryPointAccessors
 
 /**
  * "DroidCommand screen control" in Android's Settings → Accessibility.
@@ -14,11 +16,17 @@ import android.view.accessibility.AccessibilityEvent
  * ([ai.droidcommand.screen.supervised.SupervisedRun] is the gate; the
  * Supervised phone control switch must also be on). The owner turns the
  * service on and off in Android's own settings; this app cannot turn it on.
+ *
+ * When it connects (also after a reboot) it asks [PhoneAgentHost] to start or stop the coding-agent endpoint to match
+ * the owner's switches; that endpoint is the same gate, with the owner's Allow on every session and step.
  */
 class DcaAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         current = this
+        runCatching {
+            EntryPointAccessors.fromApplication(applicationContext, PhoneAgentHostEntryPoint::class.java).phoneAgentHost().sync()
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
