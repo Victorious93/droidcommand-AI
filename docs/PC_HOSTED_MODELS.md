@@ -198,10 +198,13 @@ authentication challenge, a partial reply, a tool call or a refusal. The
 future bound HTTP adapter must enforce the response size while reading
 and guarantee no redirects or retries independently.
 
-### Candidate for an Android chat transport (not implemented)
+### Experimental chat transport (not wired to Android or used on a live connection)
 
-The voice draft does not declare OkHttp. This review uses its upstream 5.3.2
-source as a candidate, not as an installed dependency or a version recommendation.
+The draft now pins OkHttp 5.3.2 for a cold, single-use adapter. It takes socket
+and DNS providers that must come from the same owner-selected Android VPN.
+No app screen supplies those providers yet. Local tests use a refusing
+socket factory and do not establish a TLS connection. They do not prove
+the real Android VPN binding, wire-level no-replay, or the mobile voice flow.
 Do not reuse the existing URLConnection preparation path for a credentialed POST.
 
 - **Authenticate the actual exchange.** The [candidate's call chain](https://github.com/square/okhttp/blob/parent-5.3.2/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt#L183-L198)
@@ -231,8 +234,8 @@ Do not reuse the existing URLConnection preparation path for a credentialed POST
   this a wire byte cap because the client can read ahead. End cancels the call
   and invalidates the foreground turn before any reply can be displayed.
 
-Before adding a version or wiring the screen, prove these requirements with
+Before wiring the screen or enabling requests, prove these requirements with
 local synthetic fixtures for wrong leaf, changed network, cancellation,
 redirects, authentication challenges, timed-out and overloaded responses,
 oversize, and close behavior. The existing fake exchange tests only prove
-the gate and codec; no dependency or live transport has been enabled.
+the gate and codec; the experimental adapter is not enabled on a live path.
