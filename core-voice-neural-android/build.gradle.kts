@@ -4,7 +4,6 @@
 // scripts/fetch-sherpa-onnx.sh), not built here.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 repositories {
