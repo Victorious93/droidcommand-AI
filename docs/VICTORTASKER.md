@@ -93,8 +93,8 @@ A paired VictorLinux coordinator can ask this phone to run a workflow the owner 
 - The phone never runs a workflow unattended. Unattended or allowlisted runs (P1 item 5) are **not built**.
 
 **Limits**
-- The VictorLinux coordinator side for this operation is **not built yet**. This change adds the phone side and the contract above. VictorLinux needs to learn the operation name and arguments before it can send these jobs.
-- A workflow's total time limit (up to an hour) can be longer than the coordinator's job lease. Keep offered workflows short, or raise the lease, until this is tested together.
+- The VictorLinux coordinator side is built: `victor-fleet workflow tasker --device ID --workflow-id ID` proposes one job pinned to one phone, and the coordinator refuses any other arguments ([VictorLinux FLEET.md](https://github.com/Victorious93/VictorLinux/blob/main/fleet/docs/FLEET.md#built-in-workflows), [VictorLinux #173](https://github.com/Victorious93/VictorLinux/pull/173)). It is tested with simulated phones only; the two sides have not been run together on a real phone.
+- The coordinator keeps a job's lease alive while the phone sends heartbeats, so a workflow longer than the lease is fine as long as the phone stays connected. A phone that goes silent mid-run leaves the job in `needs_review`; it is not re-sent.
 - Per-step approvals follow the app's approval policy, exactly as for runs started on the phone. The run-level question is always asked.
 - Not tested on a real phone.
 
@@ -109,7 +109,7 @@ VictorTasker supports per-workflow **hourly** or **daily** reminder scheduling t
 - With notifications disabled, requests remain available through **Refresh review requests** in Automation Center. The Worker itself never runs commands, contacts external AI providers, opens a terminal or grants permissions.
 
 ## Not implemented
-- Unattended scheduled execution, autonomous Android event-triggered execution, parallel workflows, loops (jumps are forward-only), unattended or allowlisted runs requested by VictorLinux, and the VictorLinux coordinator side of workflow requests.
+- Unattended scheduled execution, autonomous Android event-triggered execution, parallel workflows, loops (jumps are forward-only), and unattended or allowlisted runs requested by VictorLinux.
 - Import/export by file picker (paste and share only for now).
 - Physical-device verification is still needed for WorkManager timing, notification permissions, Doze and real Tasker integration. CI cannot prove these behaviors on a user's phone.
 
