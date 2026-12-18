@@ -449,6 +449,14 @@ The graph must support relationships and retrieval. Use graph-based retrieval wh
 
 ---
 
+## Play Store comparison — priorities for DroidCommand
+
+Status: **planned**. These are product references, not app integrations.
+
+- **Conduit: finish the private Talk to PC path first.** [Conduit's self-hosted voice and agent approvals](https://play.google.com/store/apps/details?hl=en&id=app.cogwheel.conduit) make it the closest reference for this workflow. Continue the existing [PC-hosted voice plan](PC_HOSTED_MODELS.md#talk-to-pc-draft-connector-contract): speak and hear the reply inside DroidCommand over the owner's private connection, no phone number or carrier bridge. Before calling it ready, confirm an owner-approved run from an Android phone over mobile data to the selected, authenticated home PC. Show the endpoint before Start, let End cancel the active turn and discard late replies, and stop with a clear error on disconnect without cloud fallback. A stub, mock or emulator does not count as mobile-data acceptance.
+- **PowerBrain: put the task before the model picker.** Take inspiration from [PowerBrain's task-specific assistants](https://powerbrainai.com/faq/), not the size of its chatbot catalog. Surface the existing **Summarize text**, **Draft a reply** and **Compare options** starters on a blank chat, with the current execution destination visible. They fill an editable draft, never overwrite text, and never send or change route on tap. Verify those behaviors before calling the change complete.
+- **Prove the Fleet separately.** Keep the existing phone-acceptance gate: one synthetic draft across VictorBots → DroidCommand → VictorSMS, owner decline, correlated result and nothing sent. This comes before advertising a verified Fleet integration. Don't add a new permission path, chatbot catalog, or general automation engine to match competitors.
+
 ## AI chat and model usability follow-ups
 
 Status: **planned only**. Extend the existing benchmark, destination picker, and editable task starters. These are design references, not dependencies.
