@@ -69,5 +69,5 @@ Settings → *Link by password* → **Revoke** next to `com.victorious.bots`. No
   them. Now Communications → *Let the assistant use these tools* offers five of them (the three archive reads, `generate_reply`, `summarize_conversation`) while it is on, and none while it is off; the other
   22 are never offered (see `COMPANION_COMMS.md`). Extra first-device check: with the switch **off**, ask Chat to list your conversations and confirm it has no such tool; turn it on, repeat, and confirm it
   can only read what VictorSMS shared. Not run on a device.
-- `sms.list_threads` and `sms.read_thread` are authorized in VictorSMS and answer "not implemented" (reading text threads over the bridge is not built).
+- `sms.list_threads` and `sms.read_thread` were answering "not implemented" when this guide was written. VictorSMS now answers both ([victorsms #70](https://github.com/Victorious93/victorsms/pull/70), merged 2026-12-12; it fails closed if its block list cannot be read, [#83](https://github.com/Victorious93/victorsms/pull/83)). droidcommand-AI does not call either one yet, so this run cannot exercise them. Not run on a device.
 - `node_id` in VictorSMS's replies is an echo for matching a reply to its request, not an identity proof; identity is the signing certificate and the sender uid.
