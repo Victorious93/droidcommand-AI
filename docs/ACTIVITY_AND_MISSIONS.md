@@ -127,3 +127,10 @@ When the owner switches on the optional **Fleet worker mode**, each job the Vict
 this phone"), shown in a fifth Activity group, "Jobs from your fleet coordinator": started, waiting for you, your answer, covered by your batch approval, done / failed / stopped. Only the
 operation name and a short reason are recorded, never the job's arguments or output. See `docs/FLEET_WORKER.md`, "Android half". Not run on a device.
 
+## Planned: review and resume real coding jobs
+
+[Design reference: AnyClaw's coding sessions and dashboard](https://play.google.com/store/apps/details?id=gptos.intelligence.assistant). **Planned, not a connected runtime.** Extend the existing Coding session and Activity surfaces after VictorLinux supplies real job state; don't add a second dashboard, terminal, or bundled agent stack.
+
+- Show the actual assigned agent, machine and workspace, plus queued, running, waiting for owner review, stopped, failed or finished status. Distinguish a preview, an offline host and unknown/stale status from a live job. Preserve the job's identity and link back to its plan, review or result.
+- Reopen the same authorized job without submitting it again. Show the existing approval action when the owner must review a request. Cancel through the existing scoped coordinator route, with a pending state until the coordinator confirms; never claim a stop from a tap alone. No new shell access, grants or bypass of existing approvals.
+- Acceptance: use a harmless fixture job in a controlled harness. Verify correct agent/host and review state, reopen without a duplicate, cancel and wait for the authoritative result, reject a different client's job, and show stale state after disconnect. A synthetic success is not a real-worker or phone run.

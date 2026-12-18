@@ -17,4 +17,14 @@ Status: **JVM lease plus standalone Android broadcast adapter, not a connected f
 - Existing main test: arm main, share one synthetic string, return manually, confirm that exact string once. Verify no generation on receipt, on return before confirmation, or after expiry, rotation, clear, duplicate, or while backgrounded.
 - Audit the final packaged manifest, app startup logs and test package identity. Preview must use the same UID, neither receiver may be declared in the manifest, and shared text must be absent from persistence and logging. Device behavior remains unverified until these checks run.
 
+## Future screenshot review (separate from this text lease)
+
+Status: **planned, not wired**. The text lease above remains text-only and direct-local-only. Do not pass image bytes, URIs or image metadata through it. Do not start the main app or a provider from the preview. Any reviewed image handoff needs its own lifecycle and security review before a send path is built.
+
+- Start with explicit selection of multiple screenshots. Show each thumbnail, allow tap-to-inspect and individual removal, and validate count, bytes and decoded dimensions before retaining anything. No background screen capture, broad library access, or persistence from preview.
+- Before a user-initiated Send, show exactly which images will go and where: on-device, the specific PC host, or an explicitly chosen eligible cloud endpoint. Require a vision-capable model. If route, model or inputs change, require fresh review. If the destination cannot accept the images or disconnects, keep the draft and explain why; never silently reroute to cloud.
+- Acceptance: on a disposable emulator with synthetic images and fake destinations, stage two screenshots to compare, remove one, and verify only the remaining image reaches the selected fake destination after Send. Also test unreadable/revoked/oversized images, cancellation, and an unavailable or changed destination. No network or model call before confirmation; no request to a fallback provider.
+
+See [roadmap priorities and oxproxion references](CAPABILITY_ROADMAP_PROMPT.md#chat-follow-ups--attachment-review-first-reader-view-later).
+
 References: [Android broadcasts overview](https://developer.android.com/develop/background-work/background-tasks/broadcasts) and [Context broadcast APIs and cached-state delivery](https://developer.android.com/reference/android/content/Context).
