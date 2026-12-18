@@ -2,8 +2,8 @@
 // envelope handling, response validation, package+signing-cert trust check and pairing model; the
 // Android Messenger plumbing that implements MessengerChannel lives in :app. No Android dependency.
 plugins {
-    kotlin("jvm") version "2.4.21"
-    kotlin("plugin.serialization") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
     `java-library`
 }
 

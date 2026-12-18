@@ -2,8 +2,8 @@
 // VictorBots and VictorSMS use to ask droidcommand-AI for AI work and authorised communications.
 // The Android transport (bound service) and the VictorSMS/VictorBots connectors are injected from :app.
 plugins {
-    kotlin("jvm") version "2.4.21"
-    kotlin("plugin.serialization") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
 }
 
 repositories {
