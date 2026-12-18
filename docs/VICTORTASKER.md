@@ -108,6 +108,12 @@ VictorTasker supports per-workflow **hourly** or **daily** reminder scheduling t
 - Choose **Off** to cancel future reminders. Deleting a workflow cancels its schedule and removes its pending reminders. Up to 20 distinct workflow reviews may be pending; repeats do not overwrite pending requests.
 - With notifications disabled, requests remain available through **Refresh review requests** in Automation Center. The Worker itself never runs commands, contacts external AI providers, opens a terminal or grants permissions.
 
+## Planned: routine builder and preview
+
+Organize the existing editor as **When this happens → Only if → Do this**. For any trigger that isn't supported, show it as unavailable or review-only, not active. The **Preview** button shows intended steps, known conditions or unknown live outcomes, and approvals a real run would require. It does not evaluate a condition by executing a step.
+
+Acceptance: preview a synthetic routine with one condition and a skipped step. Confirm no shell/model request, permission grant, schedule change, or state mutation occurs. Editing, saving, and previewing must never run the workflow. Real manual runs retain the existing per-step approval and audit rules.
+
 ## Not implemented
 - Unattended scheduled execution, autonomous Android event-triggered execution, parallel workflows, loops (jumps are forward-only), and unattended or allowlisted runs requested by VictorLinux.
 - Import/export by file picker (paste and share only for now).
