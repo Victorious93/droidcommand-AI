@@ -449,6 +449,15 @@ The graph must support relationships and retrieval. Use graph-based retrieval wh
 
 ---
 
+## Chat follow-ups — attachment review first, reader view later
+
+Status: **planned only**. Borrow the interaction ideas, not the app or a second chat engine.
+
+1. **First: review multiple screenshots before sending.** Adapt [oxproxion's thumbnail strip](https://github.com/stardomains3/oxproxion/releases/tag/v2.3.22) for explicitly shared screenshots. Tap to inspect each image, remove any image before sending, and show the selected destination and model (including the named PC for a self-hosted route). Follow the separate acceptance gates in [the share handoff notes](SHARED_TEXT_RECEIVE_LEASE.md). Never silently fall back to cloud for a screenshot turn.
+2. **Later: reader view for long replies.** Adapt [oxproxion's reader view](https://github.com/stardomains3/oxproxion/releases/tag/v2.3.16) as a read-only view of a reply already shown in chat. Open it without another model request; returning restores the conversation and scroll position. Verify that long Markdown, text selection, and large text remain usable. Keep this behind screenshot review in priority.
+
+Keep DroidCommand's existing [inference policy](INFERENCE_POLICY.md) and [PC-host setup](PC_HOSTED_MODELS.md). Do not broaden certificate trust for this work. If a future PC endpoint needs a private CA, handle it as a separate endpoint-scoped opt-in, not app-wide trust or an insecure-certificate bypass.
+
 # P1 — CAPABILITY ARCHITECTURE
 
 ## P1.0 — Agent ↔ Router Interface
