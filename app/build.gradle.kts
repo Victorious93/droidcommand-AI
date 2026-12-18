@@ -44,7 +44,12 @@ repositories {
 
 android {
     namespace = "ai.droidcommand.app"
-    compileSdk = 37
+    // API 37.2 (needs AGP 9.4+): Compose 1.13 (BOM 2026.11+) and core 1.20 build against it.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "ai.droidcommand.app"
@@ -189,12 +194,11 @@ dependencies {
     implementation(project(":core-fleet-tools"))
     implementation(project(":core-fleet-update"))
 
-    // 2026-12-18: moved off the AGP 8 ceiling (compileSdk 36) now that the build is on AGP 9.3.3
-    // and compileSdk 37. Lifecycle 2.11, Navigation 2.10 and Hilt 1.4 build their Compose side
-    // against API 37 and need AGP 9.2.0+. Not the newest everywhere: Compose 1.13 (BOM 2026.11+)
-    // and core 1.20 are noted as needing compileSdk 37.1/37.2, which waits on a Kotlin 2.5 /
-    // AGP 9.4 step. `:app:checkDebugAarMetadata` is the check for each pin.
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    // 2026-12-18: moved off the AGP 8 ceiling (compileSdk 36). Lifecycle 2.11, Navigation 2.10 and
+    // Hilt 1.4 build their Compose side against API 37 and need AGP 9.2.0+; Compose 1.13 (BOM
+    // 2026.11+) and core 1.20 need compileSdk 37.1/37.2 and so AGP 9.4. `:app:checkDebugAarMetadata`
+    // is the check for each pin.
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
@@ -204,7 +208,7 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
 
     // Hilt 2.60.1 is NOT blocked by AGP 9 (an earlier comment on the kotlin-metadata-jvm force
     // below claimed it was — confirmed stale/incorrect 2026-10-08: 2.60.1 builds clean against
@@ -246,7 +250,7 @@ dependencies {
     // Compose UI test + UiAutomator: PrimaryScreensScreenshotTest clicks the real
     // bottom bar / mode switcher and dumps PNGs via UiDevice.takeScreenshot.
     // ui-test-junit4 version is managed by the same Compose BOM as the app.
-    androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     // Screen-control benchmark harness (it presses Approve for each step), kept out of the APK: test APK only.
