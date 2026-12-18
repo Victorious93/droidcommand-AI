@@ -124,3 +124,11 @@ Each should show a message that says what to do, and never close the app.
   phone and model.
 
 _Status: pending hardware. This repo has not run any of this on a phone._
+
+## Planned benchmark acceptance
+
+This section is an acceptance plan, not evidence of implementation or a device result.
+
+- Before allocation, show the estimated model and context memory and current headroom. Exercise an obviously too-large model and an unavailable estimate: do not auto-load, unload the active model, or claim the model fits.
+- Use the existing benchmark for an explicitly approved run. For comparable backend runs, use the same verified model, context, prompt and generation budget, and label failures, unsupported backends and any fallback honestly. Report the backend that ran, measured time to first token and generation speed, and peak app memory when measured; distinguish measured values from the pre-load estimate.
+- If a model looks too large, suggest a smaller model or a configured VictorLinux PC. Verify that neither an actual PC request nor cloud fallback starts without the owner's separate selection and confirmation.
