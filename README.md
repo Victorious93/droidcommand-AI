@@ -226,7 +226,7 @@ not run).
 - Android SDK: `platforms;android-36`, `build-tools;36.0.0`, `platform-tools`
 - NDK `28.2.13676358` (r28c) and CMake `3.22.1` (llama.cpp + sherpa-onnx native builds)
 - AGP **9.3.3** (built-in Kotlin), Gradle **9.5.0**, Kotlin **2.4.21**, Compose compiler plugin **2.4.21**
-- `:app`: `applicationId` `ai.droidcommand.app`, `minSdk` 28, `compileSdk`/`targetSdk` 36,
+- `:app`: `applicationId` `ai.droidcommand.app`, `minSdk` 28, `compileSdk` 37, `targetSdk` 36,
   `versionName` `0.1.11`, Jetpack Compose
 
 ## 🔏 Signing
