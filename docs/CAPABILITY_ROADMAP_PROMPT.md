@@ -449,6 +449,14 @@ The graph must support relationships and retrieval. Use graph-based retrieval wh
 
 ---
 
+## AI chat and model usability follow-ups
+
+Status: **planned only**. Extend the existing benchmark, destination picker, and editable task starters. These are design references, not dependencies.
+
+1. **First: memory pre-check in “Test this model on my phone.”** Take inspiration from [AI Playground](https://play.google.com/store/apps/details?id=com.deardhruv.llmplayground). Before loading, estimate memory for the selected model and context and compare it with the phone's available headroom. Call it an estimate, not a guarantee. After an explicitly started benchmark, show measured speed and the backend that actually ran. If the model looks too large, offer a smaller model or suggest the user's VictorLinux host; never load or reroute automatically. See [planned benchmark acceptance](ON_DEVICE_GGUF_CHECKLIST.md#planned-benchmark-acceptance).
+2. **Then: pin chat destinations.** Borrow [AI Hub's quick-switching pattern](https://github.com/SilentCoderHere/aihub), not its embedded websites. Let the owner pin **On this phone** and a named **Home PC** in the existing destination picker, with reachability visible. A pin is a shortcut, not permission to connect, fall back, or bypass [inference policy](INFERENCE_POLICY.md). Keep the selected route visible before Send; no separate logins or WebViews.
+3. **Then: reusable “Compare options” results.** Borrow the report format from [Accio](https://www.accio.com/work/documents/en/help-accio-sourcing-toolkit.html), not the procurement workflow. Extend the existing editable starter so it can return a table with criteria, verified source references when available, and explicit unknowns. Keep provided facts distinct from model judgments; never fabricate evidence. Verify the starter doesn't send before confirmation or overwrite a draft. No supplier outreach or ordering.
+
 ## Chat follow-ups — attachment review first, reader view later
 
 Status: **planned only**. Borrow the interaction ideas, not the app or a second chat engine.
