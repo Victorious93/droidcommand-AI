@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "2.4.21" apply false
+    kotlin("jvm") version "2.5.0" apply false
     // Declared here (apply false) so the Android, Kotlin, KSP and Hilt plugins share one classloader;
     // loading them separately in :app / :core-conversations fails with NoClassDefFoundError
     // (com/android/build/gradle/BaseExtension). Versions come from settings.gradle.kts.
