@@ -466,6 +466,8 @@ Status: **planned only**. Borrow the interaction ideas, not the app or a second 
 
 Keep DroidCommand's existing [inference policy](INFERENCE_POLICY.md) and [PC-host setup](PC_HOSTED_MODELS.md). Do not broaden certificate trust for this work. If a future PC endpoint needs a private CA, handle it as a separate endpoint-scoped opt-in, not app-wide trust or an insecure-certificate bypass.
 
+**Developer Mode follow-up:** [Review and resume real coding jobs](ACTIVITY_AND_MISSIONS.md#planned-review-and-resume-real-coding-jobs) in the existing session view once live coordinator state is available. Do not add another agent runtime.
+
 # P1 — CAPABILITY ARCHITECTURE
 
 ## P1.0 — Agent ↔ Router Interface
