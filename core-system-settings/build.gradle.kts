@@ -7,8 +7,8 @@
 // Independent implementation. The idea of a SetEditPlus-style settings editor was inspired by
 // https://github.com/kerneldroid/SetEditPlus (MIT, (c) 2026 kerneldroid); no source from it is copied here. See docs/SYSTEM_SETTINGS.md.
 plugins {
-    kotlin("jvm") version "2.4.10"
-    kotlin("plugin.serialization") version "2.4.10"
+    kotlin("jvm") version "2.4.21"
+    kotlin("plugin.serialization") version "2.4.21"
 }
 
 repositories {
