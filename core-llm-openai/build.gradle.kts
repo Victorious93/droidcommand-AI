@@ -1,6 +1,6 @@
 plugins {
-    kotlin("jvm") version "2.4.10"
-    kotlin("plugin.serialization") version "2.4.10"
+    kotlin("jvm") version "2.4.21"
+    kotlin("plugin.serialization") version "2.4.21"
     // StrictChatServer (src/testFixtures): the controlled server that rejects malformed tool transcripts, shared with
     // the modules whose tests drive this adapter (core-llm-factory, core-integration-tests). Never part of main.
     `java-test-fixtures`
