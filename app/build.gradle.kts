@@ -18,8 +18,8 @@ plugins {
     id("com.android.application")
     // Kotlin 2.x requires the Compose compiler Gradle plugin (matched to the Kotlin version).
     id("org.jetbrains.kotlin.plugin.compose")
-    // KSP versions are independent of the Kotlin version since 2.3.x (2.3.12 was the latest on
-    // Maven Central when checked, 2026-10-07). Compatibility with Kotlin 2.5.0 is UNVERIFIED.
+    // KSP versions are independent of the Kotlin version since 2.3.x (2.3.16 was the latest on
+    // Maven Central when checked, 2026-12-18). Built green with Kotlin 2.5.0 on KSP 2.3.12.
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
 }
@@ -205,7 +205,7 @@ dependencies {
     // Chat tab icon (Icons.Filled.Chat) is not in the core icon set; version managed by the Compose BOM.
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.13.1")
-    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.core:core-ktx:1.20.0")
@@ -225,34 +225,31 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
-    // Background, resumable model downloads (localmodels/download). 2.10.5 is the newest 2.10.x; it builds against
-    // compileSdk 35, within this project's compileSdk 36. 2.11.x was not tried.
-    implementation("androidx.work:work-runtime-ktx:2.10.5")
+    // Background, resumable model downloads (localmodels/download). 2.12.0 (2026-12-18 bump from 2.10.5) needs
+    // minSdk 24 (this app is 28) and compileSdk 33+.
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     // LiteRT-LM's litert-api 2.4.1 pulls Guava 33.5.0-android at runtime. That artifact uses
     // listenablefuture:9999.0-empty-to-avoid-conflict-with-guava, so WorkManager's
     // ListenableWorker cannot see ListenableFuture unless Guava is also on this module's
     // compile classpath. Same version LiteRT already brings; this does not add a second copy.
     implementation("com.google.guava:guava:33.5.0-android")
-    // Theme picker persistence. 1.1.7 is the current stable line and builds against compileSdk 36.
-    implementation("androidx.datastore:datastore-preferences:1.1.7")
+    // Theme picker persistence. 1.3.0 is the current stable line (2026-12-18).
+    implementation("androidx.datastore:datastore-preferences:1.3.0")
 
     // kotlin-test-junit, not kotlin("test"): with AGP 9's built-in Kotlin, kotlin("test") no longer
     // picks its JUnit variant by itself, so kotlin.test.Test / BeforeTest / AfterTest went unresolved.
     testImplementation(kotlin("test-junit"))
 
-    // Instrumented launch smoke test (app/src/androidTest). These androidx.test
-    // versions are the current stable line and build against compileSdk 36 / AGP
-    // 8.13.2 — they do NOT pull the compileSdk-37/AGP-9 AAR metadata the main-source
-    // androidx pins above are held back to avoid. Re-check after an AGP 9 upgrade.
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test:core-ktx:1.6.1")
-    androidTestImplementation("androidx.test:runner:1.6.2")
+    // Instrumented launch smoke test (app/src/androidTest). Current stable androidx.test line (2026-12-18).
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:core-ktx:1.7.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
     // Compose UI test + UiAutomator: PrimaryScreensScreenshotTest clicks the real
     // bottom bar / mode switcher and dumps PNGs via UiDevice.takeScreenshot.
     // ui-test-junit4 version is managed by the same Compose BOM as the app.
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.4.1")
     // Screen-control benchmark harness (it presses Approve for each step), kept out of the APK: test APK only.
     androidTestImplementation(project(":core-benchmark"))
     androidTestImplementation(project(":core-llm-openai"))

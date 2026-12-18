@@ -7,7 +7,7 @@ pluginManagement {
         id("com.android.library") version "9.4.1"
         id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
         id("org.jetbrains.kotlin.plugin.parcelize") version "2.5.0"
-        id("com.google.devtools.ksp") version "2.3.12"
+        id("com.google.devtools.ksp") version "2.3.16"
         // Same version as the hilt-android runtime in app/build.gradle.kts. Hilt plugin 2.59.1+ needs
         // AGP 9, which is why it sat on 2.58 until the AGP 9 upgrade (2026-12-16).
         id("com.google.dagger.hilt.android") version "2.61"
