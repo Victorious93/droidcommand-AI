@@ -19,7 +19,7 @@ plugins {
     // Kotlin 2.x requires the Compose compiler Gradle plugin (matched to the Kotlin version).
     id("org.jetbrains.kotlin.plugin.compose")
     // KSP versions are independent of the Kotlin version since 2.3.x (2.3.12 was the latest on
-    // Maven Central when checked, 2026-10-07). Compatibility with Kotlin 2.4.21 is UNVERIFIED.
+    // Maven Central when checked, 2026-10-07). Compatibility with Kotlin 2.5.0 is UNVERIFIED.
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
 }
@@ -302,7 +302,7 @@ tasks.matching { it.name.contains("AarMetadata") }.configureEach {
 // message names. Still required with Hilt 2.60.1 (verified 2026-10-08); kept for 2.61 (its
 // dagger-compiler still bundles kotlin-metadata-jvm 2.3.21).
 configurations.all {
-    resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.21")
+    resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
 }
 
 // Official Shizuku Adb sources keep upstream 8-space continuation indent so
