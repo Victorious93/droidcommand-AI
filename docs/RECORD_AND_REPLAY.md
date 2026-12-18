@@ -29,6 +29,12 @@ Needs DroidCommand screen control (Android Settings → Accessibility) **or** Sh
 
 `allowUiActions` and `externalControlEnabled` are not changed. FleetCatalog is not touched. Certificate checks stay fail-closed.
 
+## Planned: can this replay start here?
+
+With a saved recording open and supervised control explicitly enabled, offer a foreground-only **Check current screen**. Reuse the existing first-step matcher. Show **Matches**, **Doesn't match** (with a short, redacted reason) or **Can't check** when screen access or a usable match is unavailable. Do not request broader permissions. Do not tap, generate an AI request, start replay, persist screen data, or monitor the screen in the background. The result is advisory: replay must re-check the current screen and ask for the normal per-step approvals, even after a match.
+
+Acceptance: on an authorized test surface, use synthetic matching, mismatching, changed and sensitive screens. No action or model request occurs; the preview expires on leaving the foreground, and sensitive text never appears in the result or logs. Existing stop and hand-back rules remain in effect.
+
 ## File format (version 1)
 
 Plain JSON. No scripts, no tokens, no screenshot bytes (only local paths). This is also the shape later real-phone test scripts can write.

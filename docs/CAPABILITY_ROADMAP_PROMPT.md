@@ -457,6 +457,10 @@ Status: **planned**. These are product references, not app integrations.
 - **PowerBrain: put the task before the model picker.** Take inspiration from [PowerBrain's task-specific assistants](https://powerbrainai.com/faq/), not the size of its chatbot catalog. Surface the existing **Summarize text**, **Draft a reply** and **Compare options** starters on a blank chat, with the current execution destination visible. They fill an editable draft, never overwrite text, and never send or change route on tap. Verify those behaviors before calling the change complete.
 - **Prove the Fleet separately.** Keep the existing phone-acceptance gate: one synthetic draft across VictorBots → DroidCommand → VictorSMS, owner decline, correlated result and nothing sent. This comes before advertising a verified Fleet integration. Don't add a new permission path, chatbot catalog, or general automation engine to match competitors.
 
+### Later: one routine and replay preview
+
+Use [MacroDroid](https://play.google.com/store/apps/details/?hl=en-US&id=com.arlosoft.macrodroid) as a layout reference for [VictorTasker routine preview](VICTORTASKER.md#planned-routine-preview). Use [FlowPilot](https://play.google.com/store/apps/details?hl=en_SG&id=com.flowpilot.app) as a screen-condition reference for [checking whether a saved replay can start here](RECORD_AND_REPLAY.md#planned-can-this-replay-start-here). Keep one preview initiative across the existing surfaces, not a second automation engine. Plan only; first verify the existing supervised paths on a real phone. No background screen triggers or unattended replay.
+
 ## AI chat and model usability follow-ups
 
 Status: **planned only**. Extend the existing benchmark, destination picker, and editable task starters. These are design references, not dependencies.
