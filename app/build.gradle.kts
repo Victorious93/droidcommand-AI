@@ -44,7 +44,7 @@ repositories {
 
 android {
     namespace = "ai.droidcommand.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "ai.droidcommand.app"
@@ -189,38 +189,35 @@ dependencies {
     implementation(project(":core-fleet-tools"))
     implementation(project(":core-fleet-update"))
 
-    // compose-bom, navigation-compose, lifecycle-viewmodel-compose, core-ktx and
-    // hilt-navigation-compose are each pinned one or two minors below Maven Central's latest
-    // stable release (confirmed 2026-10-08): the next release of every one of them ships an
-    // `-android` artifact whose AAR metadata demands compileSdk 37 + AGP 9.1.0, and this project
-    // is on AGP 8.13.2 (compileSdk 36 is that AGP's own documented max). Bumping any of these
-    // past the versions below fails `:app:checkDebugAarMetadata` in this environment — verified
-    // directly, not assumed. Re-check after an AGP 9 upgrade.
-    implementation(platform("androidx.compose:compose-bom:2026.01.00"))
+    // 2026-12-18: moved off the AGP 8 ceiling (compileSdk 36) now that the build is on AGP 9.3.3
+    // and compileSdk 37. Lifecycle 2.11, Navigation 2.10 and Hilt 1.4 build their Compose side
+    // against API 37 and need AGP 9.2.0+. Not the newest everywhere: Compose 1.13 (BOM 2026.11+)
+    // and core 1.20 are noted as needing compileSdk 37.1/37.2, which waits on a Kotlin 2.5 /
+    // AGP 9.4 step. `:app:checkDebugAarMetadata` is the check for each pin.
+    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     // Chat tab icon (Icons.Filled.Chat) is not in the core icon set; version managed by the Compose BOM.
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.documentfile:documentfile:1.0.1")
-    implementation("androidx.navigation:navigation-compose:2.9.8")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
-    implementation("androidx.core:core-ktx:1.18.0")
+    implementation("androidx.navigation:navigation-compose:2.10.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.core:core-ktx:1.19.1")
 
     // Hilt 2.60.1 is NOT blocked by AGP 9 (an earlier comment on the kotlin-metadata-jvm force
     // below claimed it was — confirmed stale/incorrect 2026-10-08: 2.60.1 builds clean against
-    // AGP 8.13.2 here). hilt-navigation-compose stays at 1.3.0 for the same compileSdk-37 reason
-    // as the block above: 1.4.0 pulls in androidx.hilt:hilt-lifecycle-viewmodel-compose, which
-    // needs AGP 9. That one version gap is also why `hiltViewModel()` still resolves to the
-    // androidx.hilt.navigation.compose (not androidx.hilt.lifecycle.viewmodel.compose) overload,
-    // producing a harmless deprecation warning at every call site until the AGP 9 upgrade.
+    // AGP 8.13.2 here). 2026-12-18: hiltViewModel() now comes from
+    // androidx.hilt:hilt-lifecycle-viewmodel-compose (package androidx.hilt.lifecycle.viewmodel.compose),
+    // its home since androidx.hilt 1.3.0; hilt-navigation-compose is no longer needed, since nothing
+    // else from it is used.
     // 2026-12-16: runtime and compiler on 2.61 (its compiler is built against KSP API 2.3.12, the
     // KSP version this project uses). The Hilt Gradle plugin (settings.gradle.kts) is on 2.61 too
     // since the AGP 9.1.1 upgrade; before it, plugin releases from 2.59.1 on refused AGP 8.
     implementation("com.google.dagger:hilt-android:2.61")
     ksp("com.google.dagger:hilt-android-compiler:2.61")
-    implementation("androidx.hilt:hilt-navigation-compose:1.3.0")
+    implementation("androidx.hilt:hilt-lifecycle-viewmodel-compose:1.4.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
@@ -249,7 +246,7 @@ dependencies {
     // Compose UI test + UiAutomator: PrimaryScreensScreenshotTest clicks the real
     // bottom bar / mode switcher and dumps PNGs via UiDevice.takeScreenshot.
     // ui-test-junit4 version is managed by the same Compose BOM as the app.
-    androidTestImplementation(platform("androidx.compose:compose-bom:2026.01.00"))
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     // Screen-control benchmark harness (it presses Approve for each step), kept out of the APK: test APK only.
