@@ -2,7 +2,7 @@
 // end state. Only :app's instrumented tests depend on this module (androidTestImplementation), so its harness, which
 // presses Approve on the owner's behalf, never ships in the APK. See docs/SCREEN_BENCHMARK.md.
 plugins {
-    kotlin("jvm") version "2.4.10"
+    kotlin("jvm") version "2.4.21"
 }
 
 repositories {

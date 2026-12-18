@@ -4,8 +4,8 @@
 // too (the Android Messenger plumbing is injected from :app as a MessengerChannel), so this module
 // is fully unit-testable with fakes, same as core-fleet-messenger's own tests. No Android dependency.
 plugins {
-    kotlin("jvm") version "2.4.10"
-    kotlin("plugin.serialization") version "2.4.10"
+    kotlin("jvm") version "2.4.21"
+    kotlin("plugin.serialization") version "2.4.21"
 }
 
 repositories {
