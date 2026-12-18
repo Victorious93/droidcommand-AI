@@ -449,6 +449,37 @@ The graph must support relationships and retrieval. Use graph-based retrieval wh
 
 ---
 
+## Play Store comparison — priorities for DroidCommand
+
+Status: **planned**. These are product references, not app integrations.
+
+- **Conduit: finish the private Talk to PC path first.** [Conduit's self-hosted voice and agent approvals](https://play.google.com/store/apps/details?hl=en&id=app.cogwheel.conduit) make it the closest reference for this workflow. Continue the existing [PC-hosted voice plan](PC_HOSTED_MODELS.md#talk-to-pc-draft-connector-contract): speak and hear the reply inside DroidCommand over the owner's private connection, no phone number or carrier bridge. Before calling it ready, confirm an owner-approved run from an Android phone over mobile data to the selected, authenticated home PC. Show the endpoint before Start, let End cancel the active turn and discard late replies, and stop with a clear error on disconnect without cloud fallback. A stub, mock or emulator does not count as mobile-data acceptance.
+- **PowerBrain: put the task before the model picker.** Take inspiration from [PowerBrain's task-specific assistants](https://powerbrainai.com/faq/), not the size of its chatbot catalog. Surface the existing **Summarize text**, **Draft a reply** and **Compare options** starters on a blank chat, with the current execution destination visible. They fill an editable draft, never overwrite text, and never send or change route on tap. Verify those behaviors before calling the change complete.
+- **Prove the Fleet separately.** Keep the existing phone-acceptance gate: one synthetic draft across VictorBots → DroidCommand → VictorSMS, owner decline, correlated result and nothing sent. This comes before advertising a verified Fleet integration. Don't add a new permission path, chatbot catalog, or general automation engine to match competitors.
+
+### Later: one routine and replay preview
+
+Use [MacroDroid](https://play.google.com/store/apps/details/?hl=en-US&id=com.arlosoft.macrodroid) as a layout reference for [VictorTasker routine preview](VICTORTASKER.md#planned-routine-preview). Use [FlowPilot](https://play.google.com/store/apps/details?hl=en_SG&id=com.flowpilot.app) as a screen-condition reference for [checking whether a saved replay can start here](RECORD_AND_REPLAY.md#planned-can-this-replay-start-here). Keep one preview initiative across the existing surfaces, not a second automation engine. Plan only; first verify the existing supervised paths on a real phone. No background screen triggers or unattended replay.
+
+## AI chat and model usability follow-ups
+
+Status: **planned only**. Extend the existing benchmark, destination picker, and editable task starters. These are design references, not dependencies.
+
+1. **First: memory pre-check in “Test this model on my phone.”** Take inspiration from [AI Playground](https://play.google.com/store/apps/details?id=com.deardhruv.llmplayground). Before loading, estimate memory for the selected model and context and compare it with the phone's available headroom. Call it an estimate, not a guarantee. After an explicitly started benchmark, show measured speed and the backend that actually ran. If the model looks too large, offer a smaller model or suggest the user's VictorLinux host; never load or reroute automatically. See [planned benchmark acceptance](ON_DEVICE_GGUF_CHECKLIST.md#planned-benchmark-acceptance).
+2. **Then: pin chat destinations.** Borrow [AI Hub's quick-switching pattern](https://github.com/SilentCoderHere/aihub), not its embedded websites. Let the owner pin **On this phone** and a named **Home PC** in the existing destination picker, with reachability visible. A pin is a shortcut, not permission to connect, fall back, or bypass [inference policy](INFERENCE_POLICY.md). Keep the selected route visible before Send; no separate logins or WebViews.
+3. **Then: reusable “Compare options” results.** Borrow the report format from [Accio](https://www.accio.com/work/documents/en/help-accio-sourcing-toolkit.html), not the procurement workflow. Extend the existing editable starter so it can return a table with criteria, verified source references when available, and explicit unknowns. Keep provided facts distinct from model judgments; never fabricate evidence. Verify the starter doesn't send before confirmation or overwrite a draft. No supplier outreach or ordering.
+
+## Chat follow-ups — attachment review first, reader view later
+
+Status: **planned only**. Borrow the interaction ideas, not the app or a second chat engine.
+
+1. **First: review multiple screenshots before sending.** Adapt [oxproxion's thumbnail strip](https://github.com/stardomains3/oxproxion/releases/tag/v2.3.22) for explicitly shared screenshots. Tap to inspect each image, remove any image before sending, and show the selected destination and model (including the named PC for a self-hosted route). Follow the separate acceptance gates in [the share handoff notes](SHARED_TEXT_RECEIVE_LEASE.md). Never silently fall back to cloud for a screenshot turn.
+2. **Later: reader view for long replies.** Adapt [oxproxion's reader view](https://github.com/stardomains3/oxproxion/releases/tag/v2.3.16) as a read-only view of a reply already shown in chat. Open it without another model request; returning restores the conversation and scroll position. Verify that long Markdown, text selection, and large text remain usable. Keep this behind screenshot review in priority.
+
+Keep DroidCommand's existing [inference policy](INFERENCE_POLICY.md) and [PC-host setup](PC_HOSTED_MODELS.md). Do not broaden certificate trust for this work. If a future PC endpoint needs a private CA, handle it as a separate endpoint-scoped opt-in, not app-wide trust or an insecure-certificate bypass.
+
+**Developer Mode follow-up:** [Review and resume real coding jobs](ACTIVITY_AND_MISSIONS.md#planned-review-and-resume-real-coding-jobs) in the existing session view once live coordinator state is available. Do not add another agent runtime.
+
 # P1 — CAPABILITY ARCHITECTURE
 
 ## P1.0 — Agent ↔ Router Interface
