@@ -457,6 +457,11 @@ Status: **planned**. These are product references, not app integrations.
 - **PowerBrain: put the task before the model picker.** Take inspiration from [PowerBrain's task-specific assistants](https://powerbrainai.com/faq/), not the size of its chatbot catalog. Surface the existing **Summarize text**, **Draft a reply** and **Compare options** starters on a blank chat, with the current execution destination visible. They fill an editable draft, never overwrite text, and never send or change route on tap. Verify those behaviors before calling the change complete.
 - **Prove the Fleet separately.** Keep the existing phone-acceptance gate: one synthetic draft across VictorBots → DroidCommand → VictorSMS, owner decline, correlated result and nothing sent. This comes before advertising a verified Fleet integration. Don't add a new permission path, chatbot catalog, or general automation engine to match competitors.
 
+### Later roadmap items — not prerequisites for the first Fleet test
+
+- **MacroDroid-inspired VictorTasker editor.** Use [MacroDroid's trigger → constraint → action layout](https://play.google.com/store/apps/details/?hl=en-US&id=com.arlosoft.macrodroid) to make the existing routines easier to review. Add a no-execution preview; see the [VictorTasker plan](VICTORTASKER.md#planned-routine-builder-and-preview). No new background trigger or execution permission.
+- **YiqiAgent-inspired screen assistance.** Treat [YiqiAgent's separate chat and screen-agent modes](https://play.google.com/store/apps/details?hl=en-US&id=com.yiqiai.guiagent) as a design reference for making the boundary clear. Start with explaining a screen the owner explicitly shares, then consider a visible, supervised next-step suggestion that the owner can accept or ignore. Any later action must go through the existing foreground approval flow; no always-on screen capture, unattended tapping, or new accessibility privileges in this plan. Gate it on the existing real-phone Fleet acceptance, and test that dismissal, cancellation, or a screen change cannot apply a stale suggestion.
+
 ## AI chat and model usability follow-ups
 
 Status: **planned only**. Extend the existing benchmark, destination picker, and editable task starters. These are design references, not dependencies.
