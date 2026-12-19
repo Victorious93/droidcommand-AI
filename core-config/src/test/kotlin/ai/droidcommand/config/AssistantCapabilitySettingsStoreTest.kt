@@ -121,6 +121,14 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn voice fast path on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(AssistantCapabilitySettings(voiceFastPathEnabled = true))
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).isEnabled(AssistantCapability.VOICE_FAST_PATH))
+        assertFalse(FileAssistantCapabilitySettingsStore.decodeForRestore(encoded).voiceFastPathEnabled)
+        assertFalse(AssistantCapabilitySettings().voiceFastPathEnabled)
+    }
+
+    @Test
     fun `restoring a settings backup cannot silently turn event triggers on`() {
         val encoded = FileAssistantCapabilitySettingsStore.encode(AssistantCapabilitySettings(eventTriggersEnabled = true))
         assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).eventTriggersEnabled)
