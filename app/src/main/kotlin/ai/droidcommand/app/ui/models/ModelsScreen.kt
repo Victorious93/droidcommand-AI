@@ -23,6 +23,7 @@ import ai.droidcommand.app.ux.ScreenHelpCatalog
 import ai.droidcommand.llm.local.HuggingFaceRepoHit
 import ai.droidcommand.llm.local.WillItRunAssessment
 import ai.droidcommand.llm.local.WillItRunVerdict
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +86,7 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
     var tab by rememberSaveable { mutableStateOf(ModelsTab.PHONE) }
     var hideTooBig by rememberSaveable { mutableStateOf(false) }
+    var trainingCenter by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val picker = rememberLauncherForActivityResult(OpenGgufDocument()) { uri ->
         uri?.let(viewModel::importUri)
@@ -97,6 +99,12 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
     LaunchedEffect(viewModel) { viewModel.onShown() }
     DisposableEffect(viewModel) {
         onDispose { viewModel.stopBenchmark() }
+    }
+
+    BackHandler(enabled = trainingCenter) { trainingCenter = false }
+    if (trainingCenter) {
+        TrainingCenterPanel(state, viewModel, onBack = { trainingCenter = false })
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -116,7 +124,17 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
             state.nativeProblem?.let { DroidNote(FriendlyErrors.forUser(it), tone = PillTone.Error) }
             state.status?.let { DroidNote(FriendlyErrors.forUser(it), onDismiss = viewModel::dismissStatus) }
             when (tab) {
-                ModelsTab.PHONE -> PhoneTab(state, viewModel, onPick = { picker.launch(Unit) }, onBrowse = { tab = ModelsTab.CATALOG })
+                ModelsTab.PHONE -> {
+                    DroidGroup {
+                        DroidListRow(
+                            title = "Victorious AI Training Center",
+                            subtitle = "See your model and run an on-phone benchmark",
+                            modifier = Modifier.testTag("models_open_training_center"),
+                            onClick = { trainingCenter = true },
+                        )
+                    }
+                    PhoneTab(state, viewModel, onPick = { picker.launch(Unit) }, onBrowse = { tab = ModelsTab.CATALOG })
+                }
                 ModelsTab.CATALOG -> CatalogTab(state, viewModel, hideTooBig = hideTooBig, onHideTooBig = { hideTooBig = it })
                 ModelsTab.SEARCH -> SearchTab(state, viewModel)
             }
@@ -188,6 +206,62 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
             },
             dismissButton = { DroidTextButton(onClick = viewModel::dismissSpeedTestOffer) { Text("Not now") } },
         )
+    }
+}
+
+@Composable
+private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 16.dp)
+            .testTag("models_training_center"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        DroidTextButton(onClick = onBack) { Text("Back to Models") }
+        Text("Victorious AI Training Center", style = MaterialTheme.typography.headlineSmall)
+        DroidNote("Phone benchmarks are available. This screen cannot start PC training or read your messages.")
+        SectionLabel("Model Library")
+        CurrentModelCard(state)
+        SectionLabel("Performance Dashboard")
+        if (state.installed.any { it.id == state.activeId } || state.benchmark.running) {
+            LocalBenchmarkCard(state, viewModel::benchmarkSelected, viewModel::stopBenchmark)
+        } else {
+            DroidNote("Select a supported on-device model in Models to run a phone speed test.")
+        }
+        SectionLabel("Not connected in this preview")
+        DroidGroup {
+            DroidListRow(
+                title = "Persona Studio",
+                subtitle = "Personas are managed separately from models.",
+                trailing = null,
+            )
+            DroidRowDivider()
+            DroidListRow(
+                title = "Teach Mode",
+                subtitle = "Review examples in VictorSMS. This screen does not import them.",
+                trailing = null,
+            )
+            DroidRowDivider()
+            DroidListRow(
+                title = "Night School",
+                subtitle = "PC training and its progress are not connected here.",
+                trailing = null,
+            )
+            DroidRowDivider()
+            DroidListRow(
+                title = "Model Advisor",
+                subtitle = "Task-by-task recommendations are not available here yet.",
+                trailing = null,
+            )
+            DroidRowDivider()
+            DroidListRow(
+                title = "Fleet Training",
+                subtitle = "No Fleet workers or training permissions are changed here.",
+                trailing = null,
+            )
+        }
     }
 }
 

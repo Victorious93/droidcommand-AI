@@ -1,0 +1,42 @@
+# Victorious AI Training Center
+
+The phone is the control panel, not the trainer. Start with one owner, one paired
+PC, and one reviewed local training job. Keep the existing Models tab and
+inference policy. This preview opens from **Models → On this phone** and reuses the
+current model card and the existing on-device benchmark. It makes no new PC
+request and changes no settings or routing.
+
+| Section | Source of truth | What the phone should eventually do |
+| --- | --- | --- |
+| Model Library | DroidCommand Models and the approved PC model list | Clearly distinguish on-device from PC-hosted models. Reuse existing imports and explicit selection; no automatic downloads or switch. |
+| Persona Studio | DroidCommand persona storage, separately scoped from model IDs | Edit a persona without changing the model or granting permissions. |
+| Teach Mode | VictorSMS owner-reviewed examples | Show reviewed/export-ready counts. VictorSMS keeps the raw examples and authorization. No inbox scan or automatic import. |
+| Night School | VictorLinux training job lifecycle and the PC persona trainer | Propose, approve, start, monitor, and cancel a bounded local run from the phone. |
+| Model Advisor | VictorRoute placement preview and the VictorSMS local comparison tool | Compare candidates on the same task and rubric. Recommendation is not activation. |
+| Performance Dashboard | Exact model/runtime/dataset version and reports | Distinguish latency, memory, test quality, and training progress. Missing data stays unknown; do not compare phone measurements to PC runs as if identical. |
+| Fleet Training | The existing VictorLinux coordinator | Show which authorized worker will run the job and why. Do not give all paired devices training access. |
+
+## First end-to-end milestone
+
+On a test phone, use the paired-PC transport to show a read-only synthetic
+training receipt, including a disconnect and reconnect. Then, behind a
+separate owner approval, start and cancel one synthetic CPU run. Only connect
+real owner-reviewed examples after the synthetic lifecycle passes. Training
+must never send or edit an SMS. A manual approval and rollback are required
+to select a finished model; inference remains on the currently selected model
+until that happens.
+
+The future phone requests should be typed operations: list/status, propose a
+job for a named PC, cancel an owned run, and separately select a candidate.
+Neither the phone nor a model supplies shell commands, URLs, file paths, or
+permissions to a training worker. Use the existing authenticated pairing
+and coordinator; no second scheduler, public listener, cloud fallback, or
+general-purpose gateway execution. Keep request identifiers stable so retrying a
+lost response cannot start a second job. The PC owns its job states and persists
+the last receipt through an app restart; the phone labels stale data explicitly.
+No raw replies, training examples, prompt text, or secrets in status receipts.
+
+Before promotion, compare an unchanged baseline and the candidate on an
+unseen reviewed set using the same task and settings. Record failed inputs,
+quality and resource use separately. Only show a deployable candidate after
+required checks; no automatic promotion or implicit change to a persona.
