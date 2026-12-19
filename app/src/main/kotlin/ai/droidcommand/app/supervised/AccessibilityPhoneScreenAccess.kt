@@ -25,6 +25,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Display
+import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import java.io.File
 import java.io.FileOutputStream
@@ -147,8 +148,15 @@ class AccessibilityPhoneScreenAccess(
             if (action.x < 0 || action.y < 0) {
                 PerformResult.Failed("That tap is off the screen. Nothing was tapped.")
             } else {
-                gesture(svc, action.x, action.y, action.x, action.y, TAP_MS, timeoutMs)
+                val duration = if (action.longPress) ViewConfiguration.getLongPressTimeout() + 150L else TAP_MS
+                gesture(svc, action.x, action.y, action.x, action.y, duration, timeoutMs)
             }
+        }
+        is PhoneAction.WaitForElement -> PerformResult.Failed("Use the supervised wait handler.")
+        is PhoneAction.Swipe -> {
+            val metrics = svc.resources.displayMetrics
+            val p = action.path(metrics.widthPixels, metrics.heightPixels)
+            gesture(svc, p[0], p[1], p[2], p[3], SWIPE_MS, timeoutMs)
         }
         is PhoneAction.Scroll -> {
             val metrics = svc.resources.displayMetrics

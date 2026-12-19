@@ -30,7 +30,7 @@ class SupervisedRuntime @Inject constructor(
     val access: PhoneScreenAccess = FirstAvailablePhoneScreenAccess(
         listOf(
             AccessibilityPhoneScreenAccess(context),
-            ShizukuPhoneScreenAccess(shell),
+            ShizukuPhoneScreenAccess(context, shell),
         ),
     )
 

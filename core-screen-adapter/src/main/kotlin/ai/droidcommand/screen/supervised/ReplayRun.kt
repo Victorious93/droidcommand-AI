@@ -82,7 +82,7 @@ class ReplayRun(
             return AfterObservation.HandBack(finding.reason)
         }
         val recorded = rec.steps[stepsTaken]
-        val matched: LabeledElement? = if (recorded.kind == RecordedKind.TAP) {
+        val matched: LabeledElement? = if (recorded.kind == RecordedKind.TAP || recorded.kind == RecordedKind.LONG_PRESS) {
             when (val match = ElementMatcher.match(recorded.target, observation)) {
                 is ElementMatcher.Result.Hit -> match.element
                 is ElementMatcher.Result.Miss -> {

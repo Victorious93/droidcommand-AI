@@ -8,9 +8,36 @@ package ai.droidcommand.screen.supervised
 sealed class PhoneAction {
     abstract val reason: String
 
-    data class Tap(val elementId: Int, val x: Int, val y: Int, override val reason: String) : PhoneAction()
+    data class Tap(val elementId: Int, val x: Int, val y: Int, override val reason: String, val longPress: Boolean = false) : PhoneAction()
     data class Type(val text: String, override val reason: String) : PhoneAction()
     data class Scroll(val direction: ScrollDirection, override val reason: String) : PhoneAction()
+    data class Swipe(val direction: ScrollDirection, val percent: Int, override val reason: String) : PhoneAction() {
+        init {
+            require(percent in 10..70)
+        }
+
+        fun path(width: Int, height: Int): IntArray {
+            require(width > 0 && height > 0)
+            val x = width / 2
+            val y = height / 2
+            val dx = width * percent / 200
+            val dy = height * percent / 200
+            return when (direction) {
+                ScrollDirection.UP -> intArrayOf(x, y + dy, x, y - dy)
+                ScrollDirection.DOWN -> intArrayOf(x, y - dy, x, y + dy)
+                ScrollDirection.LEFT -> intArrayOf(x + dx, y, x - dx, y)
+                ScrollDirection.RIGHT -> intArrayOf(x - dx, y, x + dx, y)
+            }
+        }
+    }
+
+    data class WaitForElement(val label: String, override val reason: String) : PhoneAction() {
+        companion object {
+            fun valid(label: String): Boolean = label.isNotBlank() && label.length <= 80 &&
+                label.none { it.isISOControl() } && !SecretRedaction.mustOmitText(label)
+        }
+    }
+
     data class Back(override val reason: String) : PhoneAction()
     data class Home(override val reason: String) : PhoneAction()
     data class OpenApp(val packageName: String, override val reason: String) : PhoneAction()
@@ -20,7 +47,9 @@ sealed class PhoneAction {
     fun auditSummary(): String = summary().substringBefore(": ")
 
     fun summary(): String = when (this) {
-        is Tap -> "Tap #$elementId at ($x,$y): $reason"
+        is Tap -> "${if (longPress) "Long-press" else "Tap"} #$elementId at ($x,$y): $reason"
+        is Swipe -> "Swipe ${direction.name.lowercase()} $percent%: $reason"
+        is WaitForElement -> "Wait for element: $reason"
         is Type -> "Type ${text.length} characters: $reason"
         is Scroll -> "Scroll ${direction.name.lowercase()}: $reason"
         is Back -> "Back: $reason"

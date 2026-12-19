@@ -211,7 +211,9 @@ data class PendingStep(
         val target = when (action) {
             is PhoneAction.Type -> "Insert ${kotlinx.serialization.json.JsonPrimitive(action.text)} into " +
                 (observation.focusedField()?.resourceId?.ifBlank { null } ?: "the focused field")
-            is PhoneAction.Tap -> "Tap ${observation.element(action.elementId)?.displayLabel()?.take(120)}"
+            is PhoneAction.Tap -> "${if (action.longPress) "Long-press" else "Tap"} " +
+                "${kotlinx.serialization.json.JsonPrimitive(observation.element(action.elementId)?.displayLabel()?.take(120))} at (${action.x}, ${action.y})"
+            is PhoneAction.WaitForElement -> "Wait up to 5 seconds for ${kotlinx.serialization.json.JsonPrimitive(action.label)}"
             else -> action.auditSummary()
         }
         return "${observation.packageName}\n$target"

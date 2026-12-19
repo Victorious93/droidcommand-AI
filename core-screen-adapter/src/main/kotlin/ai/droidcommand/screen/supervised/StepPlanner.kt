@@ -24,9 +24,21 @@ object StepPlanner {
         val action = (fields["action"] ?: fields["type"] ?: "").trim().lowercase()
         val reason = (fields["reason"] ?: fields["thought"] ?: "").trim().ifBlank { "No reason given." }
         return when (action) {
-            "tap", "click" -> tap(fields, observation, reason)
+            "tap", "click", "long_press" -> tap(fields, observation, reason, longPress = action == "long_press")
+            "wait_for_element" -> {
+                val label = fields["text"].orEmpty().trim()
+                if (!PhoneAction.WaitForElement.valid(label)) return PlanResult.Invalid("Wait needs a short, non-sensitive label.")
+                PlanResult.Ok(PhoneAction.WaitForElement(label, reason))
+            }
             "type", "input", "enter_text" -> type(fields, reason)
-            "scroll", "swipe" -> scroll(fields, reason)
+            "scroll" -> scroll(fields, reason)
+            "swipe" -> {
+                val direction = ScrollDirection.entries.firstOrNull { it.name.equals(fields["direction"], ignoreCase = true) }
+                    ?: return PlanResult.Invalid("Swipe needs a direction.")
+                val percent = fields["percent"]?.toIntOrNull() ?: return PlanResult.Invalid("Swipe needs a distance from 10 to 70 percent.")
+                if (percent !in 10..70) return PlanResult.Invalid("Swipe distance must be 10 to 70 percent.")
+                PlanResult.Ok(PhoneAction.Swipe(direction, percent, reason))
+            }
             "back" -> PlanResult.Ok(PhoneAction.Back(reason))
             "home" -> PlanResult.Ok(PhoneAction.Home(reason))
             "open_app", "launch", "open" -> openApp(fields, reason)
@@ -43,6 +55,9 @@ object StepPlanner {
         appendLine("Steps so far: $stepsTaken of $maxSteps.")
         appendLine("Reply with a single JSON object and nothing else.")
         appendLine("""Allowed: {"action":"tap","element":N,"reason":"..."}""")
+        appendLine("""{"action":"long_press","element":N,"reason":"..."}""")
+        appendLine("""{"action":"swipe","direction":"down|up|left|right","percent":40,"reason":"..."} finger direction, 10 to 70 percent""")
+        appendLine("""{"action":"wait_for_element","text":"exact visible label","reason":"..."} up to 5 seconds""")
         appendLine("""{"action":"type","text":"...","reason":"..."}""")
         appendLine("""{"action":"scroll","direction":"down|up|left|right","reason":"..."}""")
         appendLine("""{"action":"back","reason":"..."}""")
@@ -57,13 +72,13 @@ object StepPlanner {
         append(observation.labelledForModel())
     }
 
-    private fun tap(fields: Map<String, String>, observation: ScreenObservation, reason: String): PlanResult {
+    private fun tap(fields: Map<String, String>, observation: ScreenObservation, reason: String, longPress: Boolean): PlanResult {
         val id = fields["element"]?.toIntOrNull()
             ?: fields["element_id"]?.toIntOrNull()
             ?: fields["id"]?.toIntOrNull()
             ?: return PlanResult.Invalid("A tap needs an element number.")
         val el = observation.element(id) ?: return PlanResult.Invalid("Element #$id is not on this screen.")
-        return PlanResult.Ok(PhoneAction.Tap(id, el.centerX, el.centerY, reason))
+        return PlanResult.Ok(PhoneAction.Tap(id, el.centerX, el.centerY, reason, longPress))
     }
 
     private fun type(fields: Map<String, String>, reason: String): PlanResult {
@@ -124,6 +139,7 @@ object StepPlanner {
                 while (i < body.length && body[i] != ',' && body[i] != '}') i++
                 value = body.substring(start, i).trim()
             }
+            if (key in map) return null
             map[key] = value
         }
         return map

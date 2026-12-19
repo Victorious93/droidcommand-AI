@@ -289,7 +289,7 @@ private fun AdvancedContent(
         DroidGroup {
             DroidListRow(
                 title = "Supervised phone control",
-                subtitle = "The AI proposes one tap at a time. You approve each step. Off until you turn it on.",
+                subtitle = "Review each action. Trusted autonomy can scroll vertically with a Stop button. Off by default.",
                 icon = Icons.Filled.Smartphone,
                 onClick = onOpenSupervised,
                 modifier = Modifier.testTag("advanced_supervised"),
