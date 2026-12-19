@@ -195,6 +195,97 @@ class VoicePreviewReviewSessionTest {
     }
 
     @Test
+    fun `observed revocation followed by reenable cannot revive an in-flight generation`() {
+        val s = session()
+        assertTrue(s.open())
+        val generation = assertNotNull(s.beginGeneration())
+        val result = s.synthesize(generation)
+        draftsOn = false
+        s.refreshLocal()
+        assertTrue(s.revoked)
+        draftsOn = true
+        s.refreshLocal()
+        s.finishGeneration(generation, result)
+        assertNull(s.state!!.preview)
+        s.approve()
+        assertEquals(VoicePreviewDecision.NONE, s.state!!.decision)
+        generate(s)
+        assertEquals(VoicePreviewPhase.READY, s.state!!.phase)
+    }
+
+    @Test
+    fun `observed edit followed by reverting the text invalidates the in-flight generation`() {
+        val s = session()
+        assertTrue(s.open())
+        val generation = assertNotNull(s.beginGeneration())
+        val result = s.synthesize(generation)
+        val original = draft
+        draft = draft!!.copy(transcript = "Changed")
+        s.refreshLocal()
+        draft = original
+        s.refreshLocal()
+        s.finishGeneration(generation, result)
+        assertNull(s.state!!.preview)
+        assertEquals(VoicePreviewDecision.NONE, s.state!!.decision)
+        generate(s)
+        assertNotNull(s.playablePreview())
+    }
+
+    @Test
+    fun `duplicate generation completion cannot replace a reviewed preview or extend expiry`() {
+        val s = session()
+        assertTrue(s.open())
+        val generation = assertNotNull(s.beginGeneration())
+        val result = s.synthesize(generation)
+        s.finishGeneration(generation, result)
+        s.approve()
+        val reviewed = s.state!!
+        now += 1_000
+        s.finishGeneration(generation, ready())
+        assertEquals(reviewed, s.state)
+    }
+
+    @Test
+    fun `an older completion cannot replace a newer attempt for the same binding`() {
+        val s = session()
+        assertTrue(s.open())
+        val older = assertNotNull(s.beginGeneration())
+        val oldResult = s.synthesize(older)
+        val newer = assertNotNull(s.beginGeneration())
+        s.finishGeneration(older, oldResult)
+        assertNull(s.state!!.preview)
+        s.finishGeneration(newer, s.synthesize(newer))
+        s.approve()
+        val reviewed = s.state!!
+        s.finishGeneration(older, oldResult)
+        assertEquals(reviewed, s.state)
+    }
+
+    @Test
+    fun `an invalidated generation cannot start synthesis after permission returns`() {
+        val s = session()
+        assertTrue(s.open())
+        val generation = assertNotNull(s.beginGeneration())
+        draftsOn = false
+        s.refreshLocal()
+        draftsOn = true
+        s.refreshLocal()
+        assertEquals(LocalVoicePreviewResult.Rejected.CANCELLED, s.synthesize(generation))
+        assertEquals(0, synthesisRuns)
+    }
+
+    @Test
+    fun `regeneration immediately removes the previous playable or approvable preview`() {
+        val s = opened()
+        s.approve()
+        assertNotNull(s.beginGeneration())
+        assertNull(s.playablePreview())
+        s.approve()
+        assertEquals(VoicePreviewDecision.NONE, s.state!!.decision)
+        assertNull(s.state!!.expiresAtMs)
+    }
+
+    @Test
     fun `expiry is enforced through the session for approve and playback`() {
         val s = opened()
         assertNotNull(s.playablePreview())
