@@ -121,6 +121,16 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn event triggers on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(AssistantCapabilitySettings(eventTriggersEnabled = true))
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).eventTriggersEnabled)
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).isEnabled(AssistantCapability.EVENT_TRIGGERS))
+        assertFalse(FileAssistantCapabilitySettingsStore.decodeForRestore(encoded).eventTriggersEnabled)
+        assertFalse(AssistantCapabilitySettings().eventTriggersEnabled)
+        assertFalse(AssistantCapabilitySettings.DISABLED.eventTriggersEnabled)
+    }
+
+    @Test
     fun `restoring a settings backup cannot silently turn custom assistants on`() {
         val encoded = FileAssistantCapabilitySettingsStore.encode(
             AssistantCapabilitySettings(customAssistantsEnabled = true, brainEnabled = true),

@@ -47,6 +47,8 @@ object KaiCapabilityCopy {
                         "A second on-phone engine (LiteRT-LM) for .litertlm files you already have. GGUF stays the default. Off until you turn it on."
                     AssistantCapability.MODEL_SHELF ->
                         "Search Hugging Face for GGUF files, see a Will it run on my phone? estimate, and download through the existing catalog downloader. Off until you turn it on."
+                    AssistantCapability.EVENT_TRIGGERS ->
+                        "When a chosen app posts a notification or the charger is plugged in, read it aloud, offer a quick command or a phone task, or run a harmless quick command you allowed. Never sends, calls, or pays. Needs notification access. Off until you turn it on."
                     else -> "Off until a later phase turns this on."
                 },
                 enabled = settings.isEnabled(capability),
@@ -74,5 +76,6 @@ object KaiCapabilityCopy {
         AssistantCapability.QUICK_OFFLINE_COMMANDS -> "Quick offline commands"
         AssistantCapability.FASTER_ENGINE -> "Faster engine (LiteRT-LM)"
         AssistantCapability.CUSTOM_ASSISTANTS -> "Custom assistants"
+        AssistantCapability.EVENT_TRIGGERS -> "Event triggers"
     }
 }

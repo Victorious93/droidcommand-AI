@@ -134,6 +134,7 @@ dependencies {
     implementation(project(":core-assistants"))
     implementation(project(":core-checkins"))
     implementation(project(":core-quick-commands"))
+    implementation(project(":core-triggers"))
     implementation(project(":core-local-api"))
     implementation(project(":core-conversations"))
     implementation(project(":core-rag-android"))
