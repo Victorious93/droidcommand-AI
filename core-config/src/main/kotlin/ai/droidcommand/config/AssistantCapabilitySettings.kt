@@ -36,6 +36,7 @@ enum class AssistantCapability(val wireName: String) {
     FASTER_ENGINE("fasterEngineEnabled"),
     CUSTOM_ASSISTANTS("customAssistantsEnabled"),
     TRUSTED_AUTONOMY("trustedAutonomyEnabled"),
+    VOICE_FAST_PATH("voiceFastPathEnabled"),
     EVENT_TRIGGERS("eventTriggersEnabled"),
 }
 
@@ -61,6 +62,7 @@ data class AssistantCapabilitySettings(
     val fasterEngineEnabled: Boolean = false,
     val customAssistantsEnabled: Boolean = false,
     val trustedAutonomyEnabled: Boolean = false,
+    val voiceFastPathEnabled: Boolean = false,
     val eventTriggersEnabled: Boolean = false,
 ) {
     fun isEnabled(capability: AssistantCapability): Boolean = when (capability) {
@@ -85,6 +87,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.FASTER_ENGINE -> fasterEngineEnabled
         AssistantCapability.CUSTOM_ASSISTANTS -> customAssistantsEnabled
         AssistantCapability.TRUSTED_AUTONOMY -> trustedAutonomyEnabled
+        AssistantCapability.VOICE_FAST_PATH -> voiceFastPathEnabled
         AssistantCapability.EVENT_TRIGGERS -> eventTriggersEnabled
     }
 
@@ -121,6 +124,7 @@ data class AssistantCapabilitySettings(
                 fasterEngineEnabled = reader.optionalBoolean(ConfigKeys.FASTER_ENGINE_ENABLED),
                 customAssistantsEnabled = reader.optionalBoolean(ConfigKeys.CUSTOM_ASSISTANTS_ENABLED),
                 trustedAutonomyEnabled = reader.optionalBoolean(ConfigKeys.TRUSTED_AUTONOMY_ENABLED),
+                voiceFastPathEnabled = reader.optionalBoolean(ConfigKeys.VOICE_FAST_PATH_ENABLED),
                 eventTriggersEnabled = reader.optionalBoolean(ConfigKeys.EVENT_TRIGGERS_ENABLED),
             )
         }
