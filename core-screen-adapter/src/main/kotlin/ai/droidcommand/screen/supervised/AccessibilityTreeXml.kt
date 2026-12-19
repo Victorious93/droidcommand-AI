@@ -20,6 +20,8 @@ data class A11yNodeSnapshot(
     val right: Int = 0,
     val bottom: Int = 0,
     val children: List<A11yNodeSnapshot> = emptyList(),
+    val focused: Boolean = false,
+    val editable: Boolean = false,
 )
 
 /**
@@ -86,6 +88,8 @@ object AccessibilityTreeXml {
         attr("package", node.packageName)
         attr("content-desc", if (node.password) "" else node.contentDescription)
         append(" clickable=\"").append(node.clickable).append('"')
+        if (node.focused) attr("focused", "true")
+        if (node.editable || node.className.endsWith("EditText")) attr("editable", node.editable.toString())
         append(" focusable=\"").append(node.focusable).append('"')
         append(" scrollable=\"").append(node.scrollable).append('"')
         append(" password=\"").append(node.password).append('"')
@@ -159,6 +163,10 @@ class FirstAvailablePhoneScreenAccess(
     private val message: String = SupervisedLimits.UNAVAILABLE_MESSAGE,
 ) : PhoneScreenAccess {
     private fun current(): PhoneScreenAccess? = backends.firstOrNull { runCatching { it.isAvailable() }.getOrDefault(false) }
+
+    override fun forStep(): PhoneScreenAccess? = current()
+
+    override fun capturePreview(): CaptureResult = current()?.capturePreview() ?: CaptureResult.Failed(message)
 
     override fun isAvailable(): Boolean = current() != null
 

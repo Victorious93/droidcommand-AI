@@ -38,7 +38,7 @@ object KaiCapabilityCopy {
                     AssistantCapability.SUPERVISED_PHONE_CONTROL ->
                         "The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. Off until you turn it on."
                     AssistantCapability.TRUSTED_AUTONOMY ->
-                        "Supervised phone control runs low-risk steps (scroll, Back, Home, open an app, a plainly labelled tap, typing into a search box) without a card, up to 8 in a row, and shows a Stop button over other apps. Anything that could send, save, buy, delete or sign in still waits for your tap. Off until you turn it on."
+                        "Allows up to eight vertical scrolls in a row with a floating Stop button. Taps, typing, navigation and opening apps still need your approval. Off until you turn it on."
                     AssistantCapability.RECORD_AND_REPLAY ->
                         "After a supervised run, save the steps and play them back later with no AI. You still approve each step. Off until you turn it on."
                     AssistantCapability.AGENT_PHONE_CONTROL ->
