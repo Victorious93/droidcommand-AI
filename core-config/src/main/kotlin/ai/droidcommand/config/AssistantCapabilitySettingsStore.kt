@@ -80,6 +80,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.FASTER_ENGINE.wireName}=${settings.fasterEngineEnabled}")
             appendLine("${AssistantCapability.CUSTOM_ASSISTANTS.wireName}=${settings.customAssistantsEnabled}")
             appendLine("${AssistantCapability.TRUSTED_AUTONOMY.wireName}=${settings.trustedAutonomyEnabled}")
+            appendLine("${AssistantCapability.VOICE_FAST_PATH.wireName}=${settings.voiceFastPathEnabled}")
         }
 
         /**
@@ -120,6 +121,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 fasterEngineEnabled = flag(AssistantCapability.FASTER_ENGINE.wireName),
                 customAssistantsEnabled = flag(AssistantCapability.CUSTOM_ASSISTANTS.wireName),
                 trustedAutonomyEnabled = flag(AssistantCapability.TRUSTED_AUTONOMY.wireName),
+                voiceFastPathEnabled = flag(AssistantCapability.VOICE_FAST_PATH.wireName),
             )
         }
 
@@ -144,6 +146,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 quickOfflineCommandsEnabled = false,
                 customAssistantsEnabled = false,
                 trustedAutonomyEnabled = false,
+                voiceFastPathEnabled = false,
             )
     }
 

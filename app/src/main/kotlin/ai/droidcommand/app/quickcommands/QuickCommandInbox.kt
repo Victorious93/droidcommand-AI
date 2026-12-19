@@ -21,3 +21,19 @@ object QuickCommandInbox {
         return value
     }
 }
+
+/** Hands one spoken quick command from the voice fast path to the quick-command card, once. Nothing runs from here. */
+object QuickVoiceInbox {
+    private val pending = MutableStateFlow<ai.droidcommand.quickcommands.QuickMatch?>(null)
+    val state: StateFlow<ai.droidcommand.quickcommands.QuickMatch?> = pending.asStateFlow()
+
+    fun offer(match: ai.droidcommand.quickcommands.QuickMatch) {
+        pending.value = match
+    }
+
+    fun consume(): ai.droidcommand.quickcommands.QuickMatch? {
+        val value = pending.value
+        pending.value = null
+        return value
+    }
+}
