@@ -15,6 +15,8 @@ import ai.droidcommand.app.quickcommands.QuickCommandInbox
 import ai.droidcommand.app.shortcuts.QuickAction
 import ai.droidcommand.app.shortcuts.QuickActionInbox
 import ai.droidcommand.app.theme.AppThemeSettings
+import ai.droidcommand.app.triggers.TriggerNavInbox
+import ai.droidcommand.app.triggers.TriggerNotifier
 import ai.droidcommand.app.ui.theme.DroidCommandTheme
 import ai.droidcommand.app.ui.theme.FleetThemeTrustHint
 import android.content.Intent
@@ -72,6 +74,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         offerQuickAction(intent)
         offerCheckIn(intent)
+        offerTrigger(intent)
         setContent {
             val fleetTheme by fleetThemeClient.state.collectAsState()
             val themePreference by appThemeSettings.state.collectAsState()
@@ -127,11 +130,19 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         offerQuickAction(intent)
         offerCheckIn(intent)
+        offerTrigger(intent)
     }
 
     private fun offerQuickAction(intent: Intent?) {
         QuickActionInbox.offer(QuickAction.fromIntentAction(intent?.action))
         QuickCommandInbox.offer(intent?.getBooleanExtra(QuickCommandInbox.EXTRA, false) == true)
+    }
+
+    private fun offerTrigger(intent: Intent?) {
+        when (intent?.action) {
+            TriggerNotifier.ACTION_OPEN_TASK -> TriggerNavInbox.offerGoal(intent.getStringExtra(TriggerNotifier.EXTRA_GOAL).orEmpty())
+            TriggerNotifier.ACTION_OPEN_TRIGGERS -> TriggerNavInbox.offerTriggers()
+        }
     }
 
     private fun offerCheckIn(intent: Intent?) {

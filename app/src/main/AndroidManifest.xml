@@ -432,6 +432,22 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Event triggers: Android only binds this after the owner allows Notification access. While the
+             Event triggers switch is off every notification is ignored. Text is matched and maybe spoken, never stored. -->
+        <service
+            android:name=".triggers.TriggerListenerService"
+            android:exported="true"
+            android:label="DroidCommand event triggers"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <!-- "Do it" on a trigger notification. Not exported: only this app's own PendingIntent reaches it. -->
+        <receiver
+            android:name=".triggers.TriggerActionReceiver"
+            android:exported="false" />
+
         <service
             android:name=".quickcommands.QuickCommandTileService"
             android:exported="true"

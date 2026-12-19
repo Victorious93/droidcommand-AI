@@ -107,6 +107,14 @@ object ScreenHelpCatalog {
             "Remote control and Chat UI taps stay off.",
     )
 
+    val EVENT_TRIGGERS = ScreenHelp(
+        title = "What are event triggers?",
+        body = "A trigger watches for one thing (a notification from an app you pick, or the charger being plugged in " +
+            "or unplugged) and then does one thing: read the notification aloud, offer a quick command with a Do it " +
+            "button, or offer a Phone control task you still start and approve. Flashlight, volume, and battery " +
+            "can run without asking if you tick that box. Triggers never send messages, call, or pay. " +
+            "They need Notification access in Android settings. Each trigger waits a minute between runs and stops after 20 a day.",
+    )
     val CHECK_INS = ScreenHelp(
         title = "What are scheduled check-ins?",
         body = "A check-in is a short prompt that runs on a schedule (daily, or every few hours). " +
