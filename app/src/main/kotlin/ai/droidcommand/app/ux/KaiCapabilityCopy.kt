@@ -37,6 +37,8 @@ object KaiCapabilityCopy {
                         "Named Chat assistants with their own instructions, model, and a shorter list of skills and tools. Off until you turn it on."
                     AssistantCapability.SUPERVISED_PHONE_CONTROL ->
                         "The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. Off until you turn it on."
+                    AssistantCapability.TRUSTED_AUTONOMY ->
+                        "Allows up to eight vertical scrolls in a row with a floating Stop button. Taps, typing, navigation and opening apps still need your approval. Off until you turn it on."
                     AssistantCapability.RECORD_AND_REPLAY ->
                         "After a supervised run, save the steps and play them back later with no AI. You still approve each step. Off until you turn it on."
                     AssistantCapability.AGENT_PHONE_CONTROL ->
@@ -64,6 +66,7 @@ object KaiCapabilityCopy {
         AssistantCapability.SCHEDULED_CHECKINS -> "Scheduled check-ins"
         AssistantCapability.SUPERVISED_PHONE_CONTROL -> "Supervised phone control"
         AssistantCapability.RECORD_AND_REPLAY -> "Record and replay"
+        AssistantCapability.TRUSTED_AUTONOMY -> "Trusted autonomy"
         AssistantCapability.AGENT_PHONE_CONTROL -> "Phone control for coding agents"
         AssistantCapability.SKILL_SCRIPTS -> "Skill scripts"
         AssistantCapability.SKILL_FILE_IMPORT -> "Skill file import"
