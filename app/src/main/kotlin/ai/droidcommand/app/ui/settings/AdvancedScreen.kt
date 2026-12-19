@@ -413,6 +413,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.GENERATED_UI to "Answer cards",
         AssistantCapability.SCHEDULED_CHECKINS to "Scheduled check-ins",
         AssistantCapability.SUPERVISED_PHONE_CONTROL to "Supervised phone control",
+        AssistantCapability.TRUSTED_AUTONOMY to "Trusted autonomy",
         AssistantCapability.RECORD_AND_REPLAY to "Record and replay",
         AssistantCapability.AGENT_PHONE_CONTROL to "Phone control for coding agents",
         AssistantCapability.QUICK_OFFLINE_COMMANDS to "Quick offline commands",
@@ -460,6 +461,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.SCHEDULED_CHECKINS -> viewModel.setScheduledCheckInsEnabled(on)
                                 AssistantCapability.SUPERVISED_PHONE_CONTROL -> viewModel.setSupervisedPhoneControlEnabled(on)
                                 AssistantCapability.RECORD_AND_REPLAY -> viewModel.setRecordAndReplayEnabled(on)
+                                AssistantCapability.TRUSTED_AUTONOMY -> viewModel.setTrustedAutonomyEnabled(on)
                                 AssistantCapability.AGENT_PHONE_CONTROL -> viewModel.setAgentPhoneControlEnabled(on)
                                 AssistantCapability.QUICK_OFFLINE_COMMANDS -> viewModel.setQuickOfflineCommandsEnabled(on)
                                 AssistantCapability.FASTER_ENGINE -> viewModel.setFasterEngineEnabled(on)

@@ -94,7 +94,7 @@ object AgentApprovals {
                 id = UUID.randomUUID().toString(),
                 client = client,
                 title = "Let $client do this step?",
-                body = step.action.summary(),
+                body = step.approvalText(),
                 target = step.observation.packageName.ifBlank { null },
             ),
             timeoutMs,
