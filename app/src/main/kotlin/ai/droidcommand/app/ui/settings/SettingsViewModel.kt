@@ -145,6 +145,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setTrustedAutonomyEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(trustedAutonomyEnabled = enabled))
+        refreshCapabilities()
+    }
+
     fun setRecordAndReplayEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(recordAndReplayEnabled = enabled))
         refreshCapabilities()
