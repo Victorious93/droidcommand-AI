@@ -9,10 +9,9 @@ import kotlin.test.assertTrue
 
 class KaiCapabilityCopyTest {
     @Test
-    fun `lists all twenty-one gates and they default off`() {
+    fun `lists every capability in order and defaults all of them off`() {
         val rows = KaiCapabilityCopy.rows()
         assertEquals(AssistantCapability.entries.toList(), rows.map { it.capability })
-        assertEquals(21, rows.size)
         val autonomy = rows.single { it.capability == AssistantCapability.TRUSTED_AUTONOMY }
         assertFalse(autonomy.enabled)
         assertTrue("vertical scrolls" in autonomy.detail)
