@@ -35,7 +35,7 @@ _Steps above are taken from this repo’s build files / existing docs; anything 
   <img alt="Kotlin 2.4.10" src="https://img.shields.io/badge/Kotlin-2.4.10-7F52FF?logo=kotlin&logoColor=white">
   <img alt="JDK 21" src="https://img.shields.io/badge/JDK-21-orange">
   <img alt="minSdk 28" src="https://img.shields.io/badge/minSdk-28-3DDC84?logo=android&logoColor=white">
-  <img alt="License: none yet" src="https://img.shields.io/badge/license-not%20yet%20chosen-lightgrey">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 </p>
 
 <p align="center">
@@ -334,10 +334,12 @@ only when `./gradlew test` passes for it. Device, root, live LLM credentials and
 
 ## 📜 License
 
-**This repository does not currently ship a `LICENSE` file.** Companion apps are independently licensed
-(notably Pentest-Swarm-AI from AGPL-3.0 upstream; VictorSuite from Termux/GPLv3). DCA integrates across process
-boundaries and does not vendor their source. Until a license is chosen, treat redistribution and contribution
-terms as undefined — add an SPDX license file before a public release.
+Licensed under the **Apache License, Version 2.0** ([`LICENSE`](LICENSE)); SPDX `Apache-2.0`. Bundled third-party
+notices stay under [`third_party/`](third_party/) (LiteRT-LM and Shizuku: Apache-2.0; Mermaid: MIT).
+
+Companion apps are independently licensed (notably Pentest-Swarm-AI from AGPL-3.0 upstream; VictorSuite from
+Termux/GPLv3). DCA integrates across process boundaries and does not vendor their source; GPL/AGPL code must not
+be linked into this repo.
 
 ---
 
