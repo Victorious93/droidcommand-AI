@@ -81,6 +81,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.CUSTOM_ASSISTANTS.wireName}=${settings.customAssistantsEnabled}")
             appendLine("${AssistantCapability.TRUSTED_AUTONOMY.wireName}=${settings.trustedAutonomyEnabled}")
             appendLine("${AssistantCapability.VOICE_FAST_PATH.wireName}=${settings.voiceFastPathEnabled}")
+            appendLine("${AssistantCapability.EVENT_TRIGGERS.wireName}=${settings.eventTriggersEnabled}")
         }
 
         /**
@@ -122,6 +123,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 customAssistantsEnabled = flag(AssistantCapability.CUSTOM_ASSISTANTS.wireName),
                 trustedAutonomyEnabled = flag(AssistantCapability.TRUSTED_AUTONOMY.wireName),
                 voiceFastPathEnabled = flag(AssistantCapability.VOICE_FAST_PATH.wireName),
+                eventTriggersEnabled = flag(AssistantCapability.EVENT_TRIGGERS.wireName),
             )
         }
 
@@ -147,6 +149,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 customAssistantsEnabled = false,
                 trustedAutonomyEnabled = false,
                 voiceFastPathEnabled = false,
+                eventTriggersEnabled = false,
             )
     }
 

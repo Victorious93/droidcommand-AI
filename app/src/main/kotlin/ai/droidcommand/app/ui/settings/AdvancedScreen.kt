@@ -87,6 +87,7 @@ fun AdvancedScreen(
     onOpenBotMaker: () -> Unit = {},
     onOpenAssistants: () -> Unit = {},
     onOpenCheckIns: () -> Unit = {},
+    onOpenTriggers: () -> Unit = {},
     onOpenSupervised: () -> Unit = {},
     onOpenSkillFiles: () -> Unit = {},
     onOpenStatus: () -> Unit = {},
@@ -110,6 +111,7 @@ fun AdvancedScreen(
         onOpenBotMaker = onOpenBotMaker,
         onOpenAssistants = onOpenAssistants,
         onOpenCheckIns = onOpenCheckIns,
+        onOpenTriggers = onOpenTriggers,
         onOpenSupervised = onOpenSupervised,
         onOpenSkillFiles = onOpenSkillFiles,
         onOpenStatus = onOpenStatus,
@@ -136,6 +138,7 @@ private fun AdvancedContent(
     onOpenBotMaker: () -> Unit,
     onOpenAssistants: () -> Unit,
     onOpenCheckIns: () -> Unit,
+    onOpenTriggers: () -> Unit,
     onOpenSupervised: () -> Unit,
     onOpenSkillFiles: () -> Unit,
     onOpenStatus: () -> Unit,
@@ -264,6 +267,20 @@ private fun AdvancedContent(
                     StatusPillWithChevron(
                         if (capabilities.isEnabled(AssistantCapability.SCHEDULED_CHECKINS)) "On" else "Off",
                         if (capabilities.isEnabled(AssistantCapability.SCHEDULED_CHECKINS)) PillTone.Success else PillTone.Neutral,
+                    )
+                },
+            )
+            DroidRowDivider()
+            DroidListRow(
+                title = "Event triggers",
+                subtitle = "When an app notifies or the charger changes, read aloud or offer an action.",
+                icon = Icons.Filled.Notifications,
+                onClick = onOpenTriggers,
+                modifier = Modifier.testTag("advanced_triggers"),
+                trailing = {
+                    StatusPillWithChevron(
+                        if (capabilities.isEnabled(AssistantCapability.EVENT_TRIGGERS)) "On" else "Off",
+                        if (capabilities.isEnabled(AssistantCapability.EVENT_TRIGGERS)) PillTone.Success else PillTone.Neutral,
                     )
                 },
             )
@@ -404,6 +421,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.MODEL_SHELF to "Model shelf",
         AssistantCapability.CUSTOM_ASSISTANTS to "Custom assistants",
         AssistantCapability.VOICE_FAST_PATH to "Voice fast path",
+        AssistantCapability.EVENT_TRIGGERS to "Event triggers",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -451,6 +469,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.MODEL_SHELF -> viewModel.setModelShelfEnabled(on)
                                 AssistantCapability.CUSTOM_ASSISTANTS -> viewModel.setCustomAssistantsEnabled(on)
                                 AssistantCapability.VOICE_FAST_PATH -> viewModel.setVoiceFastPathEnabled(on)
+                                AssistantCapability.EVENT_TRIGGERS -> viewModel.setEventTriggersEnabled(on)
                                 else -> Unit
                             }
                         },

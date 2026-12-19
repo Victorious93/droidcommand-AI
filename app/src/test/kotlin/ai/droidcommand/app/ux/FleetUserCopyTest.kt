@@ -126,6 +126,7 @@ class FleetUserCopyTest {
             ScreenHelpCatalog.FIRST_RUN,
             ScreenHelpCatalog.CONNECT_DEVICE,
             ScreenHelpCatalog.CHECK_INS,
+            ScreenHelpCatalog.EVENT_TRIGGERS,
             ScreenHelpCatalog.CUSTOM_ASSISTANTS,
             ScreenHelpCatalog.SUPERVISED_PHONE,
         )

@@ -11,6 +11,8 @@ import ai.droidcommand.app.shortcuts.QuickAction
 import ai.droidcommand.app.shortcuts.QuickActionInbox
 import ai.droidcommand.app.skills.SkillFilesScreen
 import ai.droidcommand.app.supervised.SupervisedScreen
+import ai.droidcommand.app.triggers.TriggerNavInbox
+import ai.droidcommand.app.triggers.TriggerScreen
 import ai.droidcommand.app.ui.activity.ActivityScreen
 import ai.droidcommand.app.ui.automation.AutomationScreen
 import ai.droidcommand.app.ui.chat.ChatScreen
@@ -125,6 +127,7 @@ object Routes {
     const val BOT_MAKER = "advanced/bot-maker"
     const val ASSISTANTS = "advanced/custom-assistants"
     const val CHECKINS = "advanced/check-ins"
+    const val TRIGGERS = "advanced/event-triggers"
     const val SUPERVISED = "advanced/supervised-phone"
     const val SKILL_FILES = "advanced/skill-files"
     const val STATUS_BACKUP = "advanced/status-backup"
@@ -215,6 +218,20 @@ fun DroidCommandNavHost(
                 navController.navigate(Routes.CHECKINS) { launchSingleTop = true }
             }
         }
+        val triggerTarget by TriggerNavInbox.state.collectAsState()
+        LaunchedEffect(triggerTarget) {
+            when (triggerTarget) {
+                is TriggerNavInbox.Target.PhoneTask -> {
+                    TriggerNavInbox.consume()
+                    navController.navigate(Routes.SUPERVISED) { launchSingleTop = true }
+                }
+                TriggerNavInbox.Target.Triggers -> {
+                    TriggerNavInbox.consume()
+                    navController.navigate(Routes.TRIGGERS) { launchSingleTop = true }
+                }
+                null -> Unit
+            }
+        }
         NavHost(
             navController = navController,
             startDestination = Routes.FLEET,
@@ -262,6 +279,7 @@ fun DroidCommandNavHost(
                     onOpenBotMaker = { navController.navigate(Routes.BOT_MAKER) },
                     onOpenAssistants = { navController.navigate(Routes.ASSISTANTS) },
                     onOpenCheckIns = { navController.navigate(Routes.CHECKINS) },
+                    onOpenTriggers = { navController.navigate(Routes.TRIGGERS) },
                     onOpenSupervised = { navController.navigate(Routes.SUPERVISED) },
                     onOpenSkillFiles = { navController.navigate(Routes.SKILL_FILES) },
                     onOpenStatus = { navController.navigate(Routes.STATUS_BACKUP) },
@@ -294,6 +312,7 @@ fun DroidCommandNavHost(
             }
             composable(Routes.ASSISTANTS) { AssistantsScreen() }
             composable(Routes.CHECKINS) { CheckInScreen() }
+            composable(Routes.TRIGGERS) { TriggerScreen() }
             composable(Routes.SUPERVISED) { SupervisedScreen() }
             composable(Routes.SKILL_FILES) { SkillFilesScreen() }
             composable(Routes.STATUS_BACKUP) { StatusBackupScreen() }
@@ -410,6 +429,7 @@ private val advancedChildRoutes = setOf(
     Routes.BOT_MAKER,
     Routes.ASSISTANTS,
     Routes.CHECKINS,
+    Routes.TRIGGERS,
     Routes.SUPERVISED,
     Routes.SKILL_FILES,
     Routes.STATUS_BACKUP,
