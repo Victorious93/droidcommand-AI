@@ -239,3 +239,9 @@ local synthetic fixtures for wrong leaf, changed network, cancellation,
 redirects, authentication challenges, timed-out and overloaded responses,
 oversize, and close behavior. The existing fake exchange tests only prove
 the gate and codec; the experimental adapter is not enabled on a live path.
+
+## Planned: check the PC and resume an existing session
+
+Reuse **Save and test connection** in **Talk to PC**. Report private-host reachability, current authorization, and chosen model availability separately; unchecked means unknown. A check sends no chat, audio, or inference request and never falls back to cloud. Recheck or clear the result when the selected host changes or access is revoked.
+
+Next, show existing authorized VictorLinux sessions with host, reported model, status and last update. A disconnected result is stale. Opening one never starts a job or sends a turn. Verify offline, revoked and wrong-model cases with a synthetic host first. Design reference: [Hermes-Relay](https://github.com/Codename-11/hermes-relay), not a new gateway or device-control path.
