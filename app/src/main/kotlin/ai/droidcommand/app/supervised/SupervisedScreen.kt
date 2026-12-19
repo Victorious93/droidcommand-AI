@@ -1,6 +1,7 @@
 package ai.droidcommand.app.supervised
 
 import ai.droidcommand.app.MainActivity
+import ai.droidcommand.app.triggers.TriggerNavInbox
 import ai.droidcommand.app.ui.components.DroidCard
 import ai.droidcommand.app.ui.components.ScreenTitleWithHelp
 import ai.droidcommand.app.ui.components.SectionLabel
@@ -30,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -47,6 +49,10 @@ fun SupervisedScreen(viewModel: SupervisedViewModel = hiltViewModel()) {
     val ui by viewModel.state.collectAsState()
     val context = LocalContext.current
     val activity = context as? Activity
+    LaunchedEffect(Unit) {
+        // From an event-trigger notification tap: pre-fill only. The owner still taps Start.
+        TriggerNavInbox.consumeGoal()?.let(viewModel::setGoal)
+    }
 
     Column(
         modifier = Modifier
