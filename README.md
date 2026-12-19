@@ -338,11 +338,13 @@ only when `./gradlew test` passes for it. Device, root, live LLM credentials and
 ## 📜 License
 
 Licensed under the **Apache License, Version 2.0** ([`LICENSE`](LICENSE)); SPDX `Apache-2.0`. Bundled third-party
-notices stay under [`third_party/`](third_party/) (LiteRT-LM and Shizuku: Apache-2.0; Mermaid: MIT).
+notices stay under [`third_party/`](third_party/) (LiteRT-LM and Shizuku: Apache-2.0; Mermaid: MIT; Shaderc, glslang and SPIRV for the Vulkan backend: see `vulkan-shaderc/NOTICE.md`).
 
 Companion apps are independently licensed (notably Pentest-Swarm-AI from AGPL-3.0 upstream; VictorSuite from
 Termux/GPLv3). DCA integrates across process boundaries and does not vendor their source; GPL/AGPL code must not
 be linked into this repo.
+The one exception is glslang's Bison-generated parser, linked into the Vulkan backend since llama.cpp v1.2.0
+under GPL-3.0's Bison exception; see [`third_party/vulkan-shaderc/NOTICE.md`](third_party/vulkan-shaderc/NOTICE.md).
 
 ---
 
