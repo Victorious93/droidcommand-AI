@@ -63,7 +63,12 @@ fun SupervisedScreen(viewModel: SupervisedViewModel = hiltViewModel()) {
             } else if (!ui.available) {
                 ui.unavailable
             } else {
-                "On. Type a goal. The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. There is no auto-run."
+                "Your selected model receives screen labels and your goal. A remote provider receives them off this phone. " +
+                    if (ui.autoScroll) {
+                        "Vertical scrolling can run while the floating Stop button is available. You approve other steps."
+                    } else {
+                        "You approve every step."
+                    }
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -86,6 +91,10 @@ fun SupervisedScreen(viewModel: SupervisedViewModel = hiltViewModel()) {
         }
 
         if (ui.enabled && ui.available) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Switch(checked = ui.previews, onCheckedChange = viewModel::setPreviews, enabled = !ui.running && !ui.busy)
+                Text("Local screenshot previews (Android 11+ Accessibility). Up to 10 images in the app cache. May include private content.", style = MaterialTheme.typography.bodySmall)
+            }
             OutlinedTextField(
                 value = ui.goal,
                 onValueChange = viewModel::setGoal,
@@ -144,7 +153,7 @@ fun SupervisedScreen(viewModel: SupervisedViewModel = hiltViewModel()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Approve this step?", style = MaterialTheme.typography.titleMedium)
                     Text("Step ${pending.index}", style = MaterialTheme.typography.bodySmall)
-                    Text(pending.action.summary(), style = MaterialTheme.typography.bodyMedium)
+                    Text(pending.approvalText(), style = MaterialTheme.typography.bodyMedium)
                     Thumb(ui.beforePath, "Before")
                     DroidPrimaryButton(
                         onClick = {

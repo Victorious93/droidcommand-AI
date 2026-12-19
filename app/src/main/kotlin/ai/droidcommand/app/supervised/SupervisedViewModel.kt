@@ -23,16 +23,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class SupervisedUi(
     val enabled: Boolean = false,
+    val previews: Boolean = false,
+    val autoScroll: Boolean = false,
     val recordAndReplay: Boolean = false,
     val available: Boolean = false,
     val unavailable: String = "",
@@ -64,7 +68,14 @@ class SupervisedViewModel @Inject constructor(
 ) : ViewModel() {
     private val mutable = MutableStateFlow(SupervisedUi())
     val state: StateFlow<SupervisedUi> = mutable.asStateFlow()
+
+    @Volatile
+    private var work: Job? = null
+
+    @Volatile
     private var session: SupervisedRun? = null
+
+    @Volatile
     private var replay: ReplayRun? = null
     private val captured = mutableListOf<RecordedStep>()
 
@@ -78,6 +89,7 @@ class SupervisedViewModel @Inject constructor(
         mutable.update {
             it.copy(
                 enabled = enabled,
+                autoScroll = runtime.trustedAutonomyEnabled(),
                 recordAndReplay = runtime.recordAndReplayEnabled(),
                 available = available,
                 unavailable = if (available) "" else runtime.access.unavailableMessage(),
@@ -86,6 +98,19 @@ class SupervisedViewModel @Inject constructor(
                 capturedCount = captured.size,
             )
         }
+    }
+
+    fun setPreviews(on: Boolean) {
+        mutable.update { if (it.running || it.busy) it else it.copy(previews = on) }
+    }
+
+    private fun capture() = if (mutable.value.previews) runtime.access.capturePreview() else runtime.access.capture()
+
+    private fun mayScroll() = runtime.trustedAutonomyEnabled() && StopOverlay.available()
+
+    override fun onCleared() {
+        stop()
+        super.onCleared()
     }
 
     fun setGoal(text: String) {
@@ -101,7 +126,8 @@ class SupervisedViewModel @Inject constructor(
     }
 
     fun start(hideApp: () -> Unit, showApp: () -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
+        if (work?.isCompleted == false) return
+        work = viewModelScope.launch(Dispatchers.IO) {
             refresh()
             val ui = mutable.value
             if (!ui.enabled) {
@@ -115,11 +141,16 @@ class SupervisedViewModel @Inject constructor(
             replay?.stop("Owner started a new run")
             replay = null
             captured.clear()
-            val run = SupervisedRun(enabled = { runtime.enabled() })
+            val run = SupervisedRun(
+                enabled = { runtime.enabled() },
+                trustedAutonomy = ::mayScroll,
+            )
             when (val started = run.start(ui.goal)) {
                 is SupervisedDecision.Denied -> mutable.update { it.copy(error = started.reason, running = false) }
                 SupervisedDecision.ReadScreen -> {
+                    if (!isActive) return@launch
                     session = run
+                    if (runtime.trustedAutonomyEnabled()) StopOverlay.show { stop() }
                     mutable.update {
                         it.copy(
                             running = true,
@@ -128,6 +159,8 @@ class SupervisedViewModel @Inject constructor(
                             status = "Reading the screen…",
                             busy = true,
                             canSave = false,
+                            beforePath = null,
+                            afterPath = null,
                             capturedCount = 0,
                             previewingReplay = false,
                             replaySteps = emptyList(),
@@ -153,16 +186,20 @@ class SupervisedViewModel @Inject constructor(
             return
         }
         val pending = mutable.value.pending ?: return
-        viewModelScope.launch(Dispatchers.IO) {
+        if (work?.isCompleted == false) return
+        work = viewModelScope.launch(Dispatchers.IO) {
             val run = session ?: return@launch
+            if (run.pending !== pending) return@launch
             when (val decision = run.approve(pending.id)) {
                 is ApproveDecision.Denied -> {
+                    StopOverlay.hide()
                     log(pending, "denied", decision.reason, pending.observation.screenshotPath, null)
                     mutable.update { it.copy(error = decision.reason, pending = null, running = run.pending != null, busy = false) }
                 }
                 is ApproveDecision.Run -> {
                     mutable.update { it.copy(busy = true, status = "Running the approved step…", error = null) }
-                    if (!audit(AuditEventType.APPROVAL_APPROVED, pending.action.summary())) {
+                    if (!audit(AuditEventType.APPROVAL_APPROVED, pending.action.auditSummary())) {
+                        StopOverlay.hide()
                         run.stop("The activity log is full.")
                         mutable.update { it.copy(error = "The activity log is full. Nothing was tapped.", busy = false, running = false, pending = null) }
                         return@launch
@@ -170,10 +207,13 @@ class SupervisedViewModel @Inject constructor(
                     hideApp()
                     try {
                         delay(700)
-                        val performed = runtime.access.perform(decision.pending.action)
+                        val performed = runtime.executor.execute(decision.pending) {
+                            isActive && session === run && runtime.enabled()
+                        }
                         delay(400)
                         when (performed) {
                             is PerformResult.Failed -> {
+                                StopOverlay.hide()
                                 log(pending, "approved", performed.reason, pending.observation.screenshotPath, null)
                                 run.executed(false, performed.reason)
                                 mutable.update { it.copy(error = performed.reason, busy = false, running = false, pending = null) }
@@ -216,6 +256,8 @@ class SupervisedViewModel @Inject constructor(
     }
 
     fun stop() {
+        work?.cancel()
+        StopOverlay.hide()
         session?.stop("Owner stopped")
         session = null
         replay?.stop("Owner stopped")
@@ -288,7 +330,8 @@ class SupervisedViewModel @Inject constructor(
     )
 
     fun startReplay(id: String) {
-        viewModelScope.launch(Dispatchers.IO) {
+        if (work?.isCompleted == false) return
+        work = viewModelScope.launch(Dispatchers.IO) {
             refresh()
             if (!runtime.recordAndReplayEnabled()) {
                 mutable.update { it.copy(error = "Turn on Supervised phone control and Record and replay first.") }
@@ -302,6 +345,7 @@ class SupervisedViewModel @Inject constructor(
                 mutable.update { it.copy(error = "That recording is gone.") }
                 return@launch
             }
+            StopOverlay.hide()
             session?.stop("Owner started a replay")
             session = null
             val run = ReplayRun(enabled = { runtime.recordAndReplayEnabled() })
@@ -328,7 +372,8 @@ class SupervisedViewModel @Inject constructor(
     }
 
     fun confirmReplay(hideApp: () -> Unit, showApp: () -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
+        if (work?.isCompleted == false) return
+        work = viewModelScope.launch(Dispatchers.IO) {
             val run = replay ?: return@launch
             when (val next = run.confirmPreview()) {
                 ReplayDecision.ReadScreen -> {
@@ -430,8 +475,10 @@ class SupervisedViewModel @Inject constructor(
 
     private fun approveReplay(hideApp: () -> Unit, showApp: () -> Unit) {
         val pending = mutable.value.pending ?: return
-        viewModelScope.launch(Dispatchers.IO) {
+        if (work?.isCompleted == false) return
+        work = viewModelScope.launch(Dispatchers.IO) {
             val run = replay ?: return@launch
+            if (run.pending !== pending) return@launch
             when (val decision = run.approve(pending.id)) {
                 is ApproveDecision.Denied -> {
                     logReplay(pending, "denied", decision.reason, pending.observation.screenshotPath, null)
@@ -439,7 +486,8 @@ class SupervisedViewModel @Inject constructor(
                 }
                 is ApproveDecision.Run -> {
                     mutable.update { it.copy(busy = true, status = "Running the approved step…", error = null) }
-                    if (!audit(AuditEventType.APPROVAL_APPROVED, "replay ${pending.action.summary()}")) {
+                    if (!audit(AuditEventType.APPROVAL_APPROVED, "replay ${pending.action.auditSummary()}")) {
+                        StopOverlay.hide()
                         run.stop("The activity log is full.")
                         mutable.update { it.copy(error = "The activity log is full. Nothing was tapped.", busy = false, running = false, pending = null) }
                         return@launch
@@ -447,7 +495,9 @@ class SupervisedViewModel @Inject constructor(
                     hideApp()
                     try {
                         delay(700)
-                        val performed = runtime.access.perform(decision.pending.action)
+                        val performed = runtime.executor.execute(decision.pending) {
+                            isActive && replay === run && runtime.recordAndReplayEnabled()
+                        }
                         delay(400)
                         when (performed) {
                             is PerformResult.Failed -> {
@@ -482,6 +532,7 @@ class SupervisedViewModel @Inject constructor(
     }
 
     private fun finishControl(reason: String, afterPath: String?) {
+        StopOverlay.hide()
         mutable.update {
             it.copy(
                 status = reason,
@@ -497,9 +548,13 @@ class SupervisedViewModel @Inject constructor(
     }
 
     private fun readAndPropose(run: SupervisedRun) {
-        when (val capturedScreen = runtime.access.capture()) {
+        if (session !== run) return
+        val capturedScreen = capture()
+        if (session !== run) return
+        when (capturedScreen) {
             is CaptureResult.Failed -> {
                 run.stop(capturedScreen.reason)
+                StopOverlay.hide()
                 mutable.update { it.copy(error = capturedScreen.reason, busy = false, running = false, pending = null) }
             }
             is CaptureResult.Ok -> {
@@ -521,9 +576,13 @@ class SupervisedViewModel @Inject constructor(
     }
 
     private fun replayRead(run: ReplayRun) {
-        when (val capturedScreen = runtime.access.capture()) {
+        if (replay !== run) return
+        val capturedScreen = capture()
+        if (replay !== run) return
+        when (capturedScreen) {
             is CaptureResult.Failed -> {
                 run.stop(capturedScreen.reason)
+                StopOverlay.hide()
                 mutable.update { it.copy(error = capturedScreen.reason, busy = false, running = false, pending = null) }
             }
             is CaptureResult.Ok -> {
@@ -534,7 +593,7 @@ class SupervisedViewModel @Inject constructor(
                             it.copy(
                                 pending = after.pending,
                                 busy = false,
-                                status = "Step ${after.pending.index}: ${after.pending.action.summary()}",
+                                status = "Step ${after.pending.index}: ${after.pending.action.auditSummary()}",
                                 beforePath = capturedScreen.observation.screenshotPath,
                             )
                         }
@@ -566,9 +625,14 @@ class SupervisedViewModel @Inject constructor(
 
     private fun askModel(run: SupervisedRun, prompt: String, observation: ScreenObservation) {
         mutable.update { it.copy(status = "Asking the model for one step…", beforePath = observation.screenshotPath) }
-        when (val reply = runtime.ask.complete(prompt)) {
+        if (session !== run) return
+        if (!runtime.enabled()) return finishControl("Phone control is off.", null)
+        val reply = runtime.ask.complete(prompt)
+        if (session !== run) return
+        when (reply) {
             is SupervisedAskResult.Failed -> {
                 run.stop(reply.message)
+                StopOverlay.hide()
                 mutable.update { it.copy(error = reply.message, busy = false, running = false) }
             }
             is SupervisedAskResult.Text -> when (val planned = run.ingestModel(reply.reply, observation)) {
@@ -578,20 +642,67 @@ class SupervisedViewModel @Inject constructor(
                         it.copy(
                             pending = planned.pending,
                             busy = false,
-                            status = "Step ${planned.pending.index}: ${planned.pending.action.summary()}",
+                            status = "Step ${planned.pending.index}: ${planned.pending.action.auditSummary()}",
                             beforePath = observation.screenshotPath,
                         )
                     }
                 }
+                is AfterPlan.AutoRun -> autoRun(run, planned.pending, planned.reason)
                 is AfterPlan.Finished -> finishControl(planned.reason, null)
                 is AfterPlan.HandBack -> {
-                    logHandBack(planned.reason, observation.screenshotPath)
+                    logHandBack("Model returned control to owner.", observation.screenshotPath)
                     finishControl(planned.reason, null)
                 }
-                is AfterPlan.Invalid -> mutable.update { it.copy(error = planned.reason, busy = false, status = "The model reply was not a single step. Tap Stop, then Start again.") }
+                is AfterPlan.Invalid -> finishControl(planned.reason, null)
                 is AfterPlan.LimitReached -> finishControl(planned.reason, null)
                 is AfterPlan.Stopped -> finishControl(planned.reason, null)
-                is AfterPlan.Denied -> mutable.update { it.copy(error = planned.reason, busy = false) }
+                is AfterPlan.Denied -> finishControl(planned.reason, null)
+            }
+        }
+    }
+
+    /**
+     * Trusted autonomy: [SupervisedRun] graded this step LOW and already moved it to Executing. The app stays
+     * hidden, the step is recorded as "auto" in the step log and audit log, then the next screen is read.
+     * The floating Stop button ([StopOverlay]) or the in-app Stop ends the run before the next step.
+     */
+    private fun autoRun(run: SupervisedRun, pending: PendingStep, reason: String) {
+        if (session !== run) return
+        mutable.update { it.copy(status = "Step ${pending.index} (auto): ${pending.action.auditSummary()}", pending = null, error = null) }
+        if (!audit(AuditEventType.ACCESS_GRANTED, "auto (trusted autonomy): ${pending.action.auditSummary()} | $reason")) {
+            run.stop("The activity log is full.")
+            finishControl("The activity log is full. Nothing was tapped.", null)
+            return
+        }
+        val performed = runtime.executor.execute(pending, automatic = true) {
+            session === run && mayScroll() && work?.isActive == true
+        }
+        if (session !== run) return
+        Thread.sleep(AUTO_SETTLE_MS)
+        if (session !== run) return
+        when (performed) {
+            is PerformResult.Failed -> {
+                log(pending, "auto", performed.reason, pending.observation.screenshotPath, null)
+                run.executed(false, performed.reason)
+                mutable.update { it.copy(error = performed.reason) }
+                finishControl(performed.reason, null)
+            }
+            is PerformResult.Ok -> {
+                log(pending, "auto", performed.detail, pending.observation.screenshotPath, performed.afterPath)
+                RecordingCapture.fromApproved(
+                    pending,
+                    pending.observation.screenshotPath.orEmpty(),
+                    performed.afterPath.orEmpty(),
+                )?.let { captured += it }
+                when (val next = run.executed(true, performed.detail)) {
+                    SupervisedDecision.ReadScreen -> {
+                        mutable.update { it.copy(afterPath = performed.afterPath, status = "Reading the screen…", capturedCount = captured.size) }
+                        readAndPropose(run)
+                    }
+                    is SupervisedDecision.LimitReached -> finishControl(next.reason, performed.afterPath)
+                    is SupervisedDecision.Stopped -> finishControl(next.reason, performed.afterPath)
+                    is SupervisedDecision.Denied -> finishControl(next.reason, performed.afterPath)
+                }
             }
         }
     }
@@ -616,7 +727,7 @@ class SupervisedViewModel @Inject constructor(
         val receipt = SupervisedReceipt(
             runId = runId,
             stepIndex = pending.index,
-            proposed = pending.action.summary(),
+            proposed = pending.action.auditSummary(),
             approval = approval,
             result = result,
             beforeThumb = before.orEmpty(),
@@ -629,7 +740,7 @@ class SupervisedViewModel @Inject constructor(
             "denied" -> AuditEventType.APPROVAL_DENIED
             else -> AuditEventType.ACCESS_GRANTED
         }
-        runtime.auditLog.record(AuditEvent(type, subject, "${receipt.proposed} | $approval | $result | before=${receipt.beforeThumb} | after=${receipt.afterThumb}"))
+        runtime.auditLog.record(AuditEvent(type, subject, "${receipt.proposed} | $approval | $result"))
     }
 
     private fun logHandBack(reason: String, before: String?) {
@@ -670,5 +781,8 @@ class SupervisedViewModel @Inject constructor(
     private companion object {
         const val SUBJECT = "supervised-phone-control"
         const val REPLAY_SUBJECT = "record-and-replay"
+
+        /** Pause after an auto-run step so the next app screen can settle before it is read. */
+        const val AUTO_SETTLE_MS = 900L
     }
 }

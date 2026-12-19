@@ -5,6 +5,7 @@ import ai.droidcommand.screen.supervised.FileRecordingStore
 import ai.droidcommand.screen.supervised.FileSupervisedStepLog
 import ai.droidcommand.screen.supervised.FirstAvailablePhoneScreenAccess
 import ai.droidcommand.screen.supervised.PhoneScreenAccess
+import ai.droidcommand.screen.supervised.PhoneStepExecutor
 import ai.droidcommand.screen.supervised.RecordingStore
 import ai.droidcommand.screen.supervised.SupervisedStepLog
 import ai.droidcommand.security.JsonFileAuditLog
@@ -29,9 +30,11 @@ class SupervisedRuntime @Inject constructor(
     val access: PhoneScreenAccess = FirstAvailablePhoneScreenAccess(
         listOf(
             AccessibilityPhoneScreenAccess(context),
-            ShizukuPhoneScreenAccess(context, shell),
+            ShizukuPhoneScreenAccess(shell),
         ),
     )
+
+    val executor = PhoneStepExecutor(access)
 
     val stepLog: SupervisedStepLog = FileSupervisedStepLog(
         context.filesDir.toPath().resolve("supervised").resolve("steps.tsv"),
@@ -42,6 +45,12 @@ class SupervisedRuntime @Inject constructor(
     )
 
     fun enabled(): Boolean = capabilities.load().supervisedPhoneControlEnabled
+
+    /** Trusted autonomy needs supervised phone control on as well; both are default-off. */
+    fun trustedAutonomyEnabled(): Boolean {
+        val settings = capabilities.load()
+        return settings.supervisedPhoneControlEnabled && settings.trustedAutonomyEnabled
+    }
 
     fun recordAndReplayEnabled(): Boolean =
         capabilities.load().supervisedPhoneControlEnabled &&

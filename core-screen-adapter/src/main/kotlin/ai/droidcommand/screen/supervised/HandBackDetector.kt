@@ -91,7 +91,7 @@ object HandBackDetector {
                 if (ExcludedPackages.isOwnApp(observation.packageName)) {
                     return Finding("Refusing to type into this app's own screen.")
                 }
-                if (looksLikeSecret(action.text)) {
+                if (SecretRedaction.mustOmitText(action.text)) {
                     return Finding("Refusing to type a password or card number. Do this step yourself.")
                 }
                 if (observation.elements.any { it.password }) {
