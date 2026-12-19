@@ -36,6 +36,7 @@ class PhoneAgentHost @Inject constructor(
         access = runtime.access,
         approver = AgentApprovals.approver(context),
         stepLog = runtime.stepLog,
+        executor = runtime.executor,
     )
     private val server = PhoneMcpHttpServer(PhoneMcpProtocol(bridge), ::token)
 
@@ -52,6 +53,7 @@ class PhoneAgentHost @Inject constructor(
     @Synchronized
     fun sync() {
         if (!enabled()) {
+            bridge.revoke()
             server.stop()
             bridge.end("Phone control for coding agents was turned off.")
             lastError = null
@@ -75,6 +77,7 @@ class PhoneAgentHost @Inject constructor(
     fun newToken(): String {
         val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val hex = bytes.joinToString("") { "%02x".format(it) }
+        bridge.revoke()
         prefs.edit().putString(KEY_TOKEN, hex).apply()
         bridge.end("A new key was made.")
         return hex

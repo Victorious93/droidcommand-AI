@@ -9,6 +9,11 @@ interface PhoneScreenAccess {
     fun isAvailable(): Boolean
     fun unavailableMessage(): String
     fun capture(): CaptureResult
+    fun capturePreview(): CaptureResult = capture()
+    fun forStep(): PhoneScreenAccess? = this
+    fun scrollAutomatically(action: PhoneAction.Scroll, screen: ScreenObservation, live: () -> Boolean): PerformResult =
+        PerformResult.Failed("Automatic scrolling needs Accessibility.")
+    fun performChecked(action: PhoneAction, screen: ScreenObservation): PerformResult = perform(action)
     fun perform(action: PhoneAction, timeoutMs: Long = SupervisedLimits.EXECUTE_TIMEOUT_MS): PerformResult
 }
 

@@ -17,6 +17,8 @@ sealed class PhoneAction {
     data class Done(override val reason: String) : PhoneAction()
     data class HandBack(override val reason: String) : PhoneAction()
 
+    fun auditSummary(): String = summary().substringBefore(": ")
+
     fun summary(): String = when (this) {
         is Tap -> "Tap #$elementId at ($x,$y): $reason"
         is Type -> "Type ${text.length} characters: $reason"

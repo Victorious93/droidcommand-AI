@@ -246,4 +246,30 @@ class PhoneAgentBridgeTest {
         assertFalse(read.refused, read.text)
         assertTrue(read.text.contains("New note"))
     }
+
+    @Test
+    fun `revocation while waiting for an approval invalidates the answer and session`() {
+        lateinit var host: PhoneAgentBridge
+        val revoking = object : OwnerApprover by owner {
+            override fun approveStep(client: String, step: PendingStep, timeoutMs: Long): OwnerAnswer {
+                host.revoke()
+                return OwnerAnswer.ALLOWED
+            }
+        }
+        host = PhoneAgentBridge({ true }, phone, revoking, nowMs = { now })
+        assertFalse(host.readScreen("test").refused)
+        assertTrue(host.act("test", mapOf("action" to "home")).refused)
+        assertTrue(phone.performed.isEmpty())
+        assertFalse(host.sessionActive())
+    }
+
+    @Test
+    fun `a refused screen read drops the preceding snapshot`() {
+        assertFalse(bridge.readScreen("test").refused)
+        phone.screens = mutableListOf(screen("com.example.shop", "Pay now"))
+        assertTrue(bridge.readScreen("test").refused)
+        phone.screens = mutableListOf(notes)
+        assertTrue(bridge.act("test", mapOf("action" to "back")).refused)
+        assertTrue(owner.stepAsks.isEmpty())
+    }
 }
