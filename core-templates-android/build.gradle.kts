@@ -32,8 +32,8 @@ dependencies {
     api(project(":core-templates"))
     // Skill.preferredProviderType is a core-llm type; core-templates only declares it as implementation.
     api(project(":core-llm"))
-    implementation("androidx.room:room-runtime:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
     testImplementation(kotlin("test-junit"))
     // Real Room + SQLite on the JVM (no emulator).
     testImplementation("org.robolectric:robolectric:4.16.1")
