@@ -56,7 +56,9 @@ class VoicePreviewReviewFailureTest {
     fun `an approval tapped while a new preview is generating does not survive either outcome`() {
         val ready = ready()
         ready.beginGeneration()
-        ready.approve() // the screen should block this, but the pure state must not keep it
+        assertNull(ready.playablePreview())
+        assertNull(ready.state.expiresAtMs)
+        assertEquals(VoicePreviewDecision.NONE, ready.approve().decision)
         assertEquals(VoicePreviewDecision.NONE, ready.recordGeneration(LocalVoicePreviewResult.Ready(preview(400))).decision)
 
         val failed = ready()
