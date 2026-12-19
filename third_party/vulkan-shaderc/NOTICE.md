@@ -2,7 +2,7 @@
 
 From llama.cpp v1.2.0 (tag `b13368`), `ggml-vulkan` compiles its compute shaders on the device. Its
 CMake downloads four projects at configure time, each pinned by commit and SHA-256 in llama.cpp's
-`ggml/src/ggml-vulkan/cmake/shaderc/sources.json`, builds them with the Android toolchain, and links
+[`sources.json` at the pinned llama.cpp revision](https://github.com/ggml-org/llama.cpp/blob/7b923e60af99239b876f33c192b736623ab573cf/ggml/src/ggml-vulkan/cmake/shaderc/sources.json), builds them with the Android toolchain, and links
 them into `libggml-vulkan.so`. They ship inside the APK whenever the Vulkan backend is built
 (the default; `-PdisableVulkan=true` leaves them out).
 
