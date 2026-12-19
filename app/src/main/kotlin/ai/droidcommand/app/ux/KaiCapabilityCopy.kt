@@ -36,7 +36,7 @@ object KaiCapabilityCopy {
                     AssistantCapability.CUSTOM_ASSISTANTS ->
                         "Named Chat assistants with their own instructions, model, and a shorter list of skills and tools. Off until you turn it on."
                     AssistantCapability.SUPERVISED_PHONE_CONTROL ->
-                        "The AI looks at this phone's screen and proposes one tap, type, scroll, Back, Home, or open-app step. You approve each step. Off until you turn it on."
+                        "Your selected model receives your goal and screen labels. Review taps, long presses, swipes, waits and typing on this phone. Off by default."
                     AssistantCapability.TRUSTED_AUTONOMY ->
                         "Allows up to eight vertical scrolls in a row with a floating Stop button. Taps, typing, navigation and opening apps still need your approval. Off until you turn it on."
                     AssistantCapability.RECORD_AND_REPLAY ->

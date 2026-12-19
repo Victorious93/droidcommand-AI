@@ -24,7 +24,7 @@ object RecordingCodec {
     )
     private val STEP_FIELDS = setOf(
         "index", "kind", "reason", "target", "text", "direction",
-        "packageName", "beforeThumb", "afterThumb",
+        "packageName", "beforeThumb", "afterThumb", "percent",
     )
     private val TARGET_FIELDS = setOf(
         "label", "text", "contentDescription", "resourceId",
@@ -141,7 +141,7 @@ object RecordingCodec {
             return StepRead.Rejected("Step $index thumbnail path is too long.")
         }
         return when (kind) {
-            RecordedKind.TAP -> {
+            RecordedKind.TAP, RecordedKind.LONG_PRESS -> {
                 val targetNode = obj.fields["target"] as? JsonMini.Obj
                     ?: return StepRead.Rejected("Step $index tap needs a target element.")
                 when (val target = readTarget(targetNode, index)) {
@@ -155,6 +155,18 @@ object RecordingCodec {
                         )
                     }
                 }
+            }
+            RecordedKind.WAIT_FOR_ELEMENT -> {
+                val label = obj.str("text").orEmpty()
+                if (!PhoneAction.WaitForElement.valid(label)) return StepRead.Rejected("Step $index needs a non-sensitive label.")
+                StepRead.Ok(RecordedStep(index, kind, reason, text = label, beforeThumb = before, afterThumb = after))
+            }
+            RecordedKind.SWIPE -> {
+                val dir = ScrollDirection.entries.firstOrNull { it.name.equals(obj.str("direction"), ignoreCase = true) }
+                    ?: return StepRead.Rejected("Step $index needs a swipe direction.")
+                val percent = obj.long("percent")?.takeIf { it in 10L..70L }?.toInt()
+                    ?: return StepRead.Rejected("Step $index needs a swipe distance of 10 to 70 percent.")
+                StepRead.Ok(RecordedStep(index, kind, reason, direction = dir, percent = percent, beforeThumb = before, afterThumb = after))
             }
             RecordedKind.TYPE -> {
                 val text = obj.str("text").orEmpty()
@@ -214,7 +226,7 @@ object RecordingCodec {
         appendLine("  \"kind\": ${quote(step.kind.wire())},")
         appendLine("  \"reason\": ${quote(step.reason)},")
         when (step.kind) {
-            RecordedKind.TAP -> {
+            RecordedKind.TAP, RecordedKind.LONG_PRESS -> {
                 val t = step.target
                 if (t != null) {
                     appendLine("  \"target\": {")
@@ -228,7 +240,11 @@ object RecordingCodec {
                     appendLine("  },")
                 }
             }
-            RecordedKind.TYPE -> appendLine("  \"text\": ${quote(step.text.orEmpty())},")
+            RecordedKind.SWIPE -> {
+                appendLine("  \"direction\": ${quote(step.direction?.name?.lowercase().orEmpty())},")
+                appendLine("  \"percent\": ${step.percent},")
+            }
+            RecordedKind.WAIT_FOR_ELEMENT, RecordedKind.TYPE -> appendLine("  \"text\": ${quote(step.text.orEmpty())},")
             RecordedKind.SCROLL -> appendLine("  \"direction\": ${quote(step.direction?.name?.lowercase().orEmpty())},")
             RecordedKind.OPEN_APP -> appendLine("  \"packageName\": ${quote(step.packageName.orEmpty())},")
             RecordedKind.BACK, RecordedKind.HOME -> Unit

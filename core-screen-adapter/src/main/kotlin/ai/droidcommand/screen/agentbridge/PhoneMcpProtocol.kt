@@ -146,7 +146,7 @@ class PhoneMcpProtocol(
         /** Newest first; the first is answered when a client asks for a version this server does not know. */
         val SUPPORTED_VERSIONS = listOf("2025-06-18", "2025-03-26", "2024-11-05")
 
-        private val ACT_KEYS = setOf("action", "reason", "element", "text", "direction", "package")
+        private val ACT_KEYS = setOf("action", "reason", "element", "text", "direction", "package", "percent")
 
         const val INSTRUCTIONS =
             "Operates this Android phone's screen for its owner, one step at a time. Call phone_read_screen, choose ONE " +
@@ -174,7 +174,7 @@ class PhoneMcpProtocol(
                     put(
                         "description",
                         "Propose ONE step on the screen you just read. It runs only after the owner taps Allow on the phone. " +
-                            "tap needs element; type needs text (into the focused field); scroll needs direction; " +
+                            "tap and long_press need element; type and wait_for_element need text; scroll needs direction; swipe needs finger direction and percent; " +
                             "open_app needs package; back and home need nothing else; done ends the session.",
                     )
                     put(
@@ -183,19 +183,24 @@ class PhoneMcpProtocol(
                             putJsonObject("properties") {
                                 putJsonObject("action") {
                                     put("type", "string")
-                                    putJsonArray("enum") { listOf("tap", "type", "scroll", "back", "home", "open_app", "done").forEach { add(it) } }
+                                    putJsonArray("enum") { listOf("tap", "long_press", "type", "scroll", "swipe", "wait_for_element", "back", "home", "open_app", "done").forEach { add(it) } }
                                 }
                                 putJsonObject("reason") {
                                     put("type", "string")
-                                    put("description", "Why, in a few words. Shown to the owner.")
+                                    put("description", "Why, in a few words.")
                                 }
                                 putJsonObject("element") {
                                     put("type", "integer")
-                                    put("description", "Element number from phone_read_screen (tap).")
+                                    put("description", "Element number from phone_read_screen (tap or long_press).")
                                 }
                                 putJsonObject("text") {
                                     put("type", "string")
-                                    put("description", "Text to type (type). Never a password or card number.")
+                                    put("description", "Text for the focused field or exact label to wait for (up to 5 seconds). Never a secret.")
+                                }
+                                putJsonObject("percent") {
+                                    put("type", "integer")
+                                    put("minimum", 10)
+                                    put("maximum", 70)
                                 }
                                 putJsonObject("direction") {
                                     put("type", "string")

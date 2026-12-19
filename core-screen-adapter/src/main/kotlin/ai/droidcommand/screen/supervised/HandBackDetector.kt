@@ -98,7 +98,12 @@ object HandBackDetector {
                     return Finding("Refusing to type while a password field is on screen.")
                 }
             }
-            is PhoneAction.Scroll -> {
+            is PhoneAction.WaitForElement -> {
+                if (!PhoneAction.WaitForElement.valid(action.label) || ExcludedPackages.isExcluded(observation.packageName)) {
+                    return Finding("This screen or label cannot be watched.")
+                }
+            }
+            is PhoneAction.Swipe, is PhoneAction.Scroll -> {
                 if (ExcludedPackages.isOwnApp(observation.packageName)) {
                     return Finding("Refusing to scroll this app's own screen.")
                 }

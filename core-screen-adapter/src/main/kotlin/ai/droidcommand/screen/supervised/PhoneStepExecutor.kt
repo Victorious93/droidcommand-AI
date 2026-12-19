@@ -39,6 +39,10 @@ class PhoneStepExecutor(
             }
             val action = pending.action
             HandBackDetector.inspectAction(action, before)?.let { return PerformResult.Failed(it.reason) }
+            if (action is PhoneAction.WaitForElement) {
+                if (automatic || !live()) return stopped()
+                return waitForElement(action, backend, fresh, ::live)
+            }
             // Check context too: a recycled row can present the same button for a different recipient.
             if (action !is PhoneAction.OpenApp && before.elements != fresh.elements) return changed()
             when (action) {
@@ -65,6 +69,37 @@ class PhoneStepExecutor(
         } finally {
             busy.set(false)
         }
+    }
+
+    private fun waitForElement(
+        action: PhoneAction.WaitForElement,
+        backend: PhoneScreenAccess,
+        first: ScreenObservation,
+        live: () -> Boolean,
+    ): PerformResult {
+        val started = nowMs()
+        var current = first
+        for (attempt in 0..20) {
+            if (!live()) return stopped()
+            if (nowMs() - started !in 0..5_000L) break
+            if (current.packageName != first.packageName || current.windowId != first.windowId ||
+                current.truncated || HandBackDetector.inspectAction(action, current) != null
+            ) {
+                return changed()
+            }
+            if (current.elements.any {
+                    it.packageName == first.packageName && !it.editable && !it.password &&
+                        (it.text == action.label || it.contentDescription == action.label)
+                }
+            ) {
+                return PerformResult.Ok("Element appeared.")
+            }
+            if (attempt == 20) break
+            sleep(250)
+            if (!live()) return stopped()
+            current = (backend.capture() as? CaptureResult.Ok)?.observation ?: return changed()
+        }
+        return PerformResult.Failed("The element did not appear in time.")
     }
 
     private fun changed() = PerformResult.Failed("The screen or target changed. Read the screen again.")

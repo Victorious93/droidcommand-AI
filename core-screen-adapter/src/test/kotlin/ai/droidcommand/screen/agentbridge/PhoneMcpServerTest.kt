@@ -195,4 +195,21 @@ class PhoneMcpServerTest {
         assertNull(result["approve"])
         assertEquals(JsonPrimitive(true), result["isError"]) // no session yet: refused before anything else
     }
+
+    @Test
+    fun `extended actions use the same owner gate over loopback HTTP`() {
+        fun invoke(fields: String): Boolean {
+            rpc(1, "tools/call", """{"name":"phone_read_screen","arguments":{}}""")
+            val result = json(rpc(2, "tools/call", """{"name":"phone_act","arguments":$fields}"""))["result"]!!.jsonObject
+            return !result["isError"]!!.jsonPrimitive.content.toBoolean()
+        }
+        assertTrue(invoke("""{"action":"long_press","element":1,"reason":"menu"}"""))
+        assertTrue((performed.single() as PhoneAction.Tap).longPress)
+        assertTrue(invoke("""{"action":"swipe","direction":"left","percent":30,"reason":"next"}"""))
+        assertEquals(30, (performed.last() as PhoneAction.Swipe).percent)
+        assertTrue(invoke("""{"action":"wait_for_element","text":"New note","reason":"ready"}"""))
+        stepAnswer = OwnerAnswer.DENIED
+        assertFalse(invoke("""{"action":"long_press","element":1,"reason":"menu"}"""))
+        assertEquals(2, performed.size)
+    }
 }

@@ -21,6 +21,9 @@ data class PhoneRecording(
 
 enum class RecordedKind {
     TAP,
+    LONG_PRESS,
+    SWIPE,
+    WAIT_FOR_ELEMENT,
     TYPE,
     SCROLL,
     BACK,
@@ -30,6 +33,9 @@ enum class RecordedKind {
 
     fun wire(): String = when (this) {
         TAP -> "tap"
+        LONG_PRESS -> "long_press"
+        SWIPE -> "finger_swipe"
+        WAIT_FOR_ELEMENT -> "wait_for_element"
         TYPE -> "type"
         SCROLL -> "scroll"
         BACK -> "back"
@@ -40,6 +46,9 @@ enum class RecordedKind {
     companion object {
         fun parse(raw: String): RecordedKind? = when (raw.trim().lowercase()) {
             "tap", "click" -> TAP
+            "long_press" -> LONG_PRESS
+            "finger_swipe" -> SWIPE
+            "wait_for_element" -> WAIT_FOR_ELEMENT
             "type", "input", "enter_text" -> TYPE
             "scroll", "swipe" -> SCROLL
             "back" -> BACK
@@ -97,9 +106,13 @@ data class RecordedStep(
     val packageName: String? = null,
     val beforeThumb: String = "",
     val afterThumb: String = "",
+    val percent: Int? = null,
 ) {
     fun summary(): String = when (kind) {
         RecordedKind.TAP -> "Tap ${target?.describe() ?: "(missing)"}: $reason"
+        RecordedKind.LONG_PRESS -> "Long-press ${target?.describe() ?: "(missing)"}: $reason"
+        RecordedKind.SWIPE -> "Swipe ${direction?.name?.lowercase()} $percent%: $reason"
+        RecordedKind.WAIT_FOR_ELEMENT -> "Wait for element: $reason"
         RecordedKind.TYPE -> "Type ${text?.length ?: 0} characters: $reason"
         RecordedKind.SCROLL -> "Scroll ${direction?.name?.lowercase() ?: "?"}: $reason"
         RecordedKind.BACK -> "Back: $reason"
@@ -108,9 +121,17 @@ data class RecordedStep(
     }
 
     fun toAction(matched: LabeledElement? = null): PhoneAction? = when (kind) {
-        RecordedKind.TAP -> {
+        RecordedKind.TAP, RecordedKind.LONG_PRESS -> {
             val el = matched ?: return null
-            PhoneAction.Tap(el.id, el.centerX, el.centerY, reason)
+            PhoneAction.Tap(el.id, el.centerX, el.centerY, reason, longPress = kind == RecordedKind.LONG_PRESS)
+        }
+        RecordedKind.SWIPE -> {
+            val distance = percent?.takeIf { it in 10..70 } ?: return null
+            PhoneAction.Swipe(direction ?: return null, distance, reason)
+        }
+        RecordedKind.WAIT_FOR_ELEMENT -> {
+            if (!PhoneAction.WaitForElement.valid(text.orEmpty())) return null
+            PhoneAction.WaitForElement(text.orEmpty(), reason)
         }
         RecordedKind.TYPE -> PhoneAction.Type(text.orEmpty(), reason)
         RecordedKind.SCROLL -> {
@@ -139,7 +160,7 @@ object RecordingCapture {
                 val el = obs.element(action.elementId) ?: return null
                 RecordedStep(
                     index = pending.index,
-                    kind = RecordedKind.TAP,
+                    kind = if (action.longPress) RecordedKind.LONG_PRESS else RecordedKind.TAP,
                     reason = action.reason,
                     target = RecordedTarget.from(el),
                     beforeThumb = beforeThumb,
@@ -157,6 +178,19 @@ object RecordingCapture {
                     afterThumb = afterThumb,
                 )
             }
+            is PhoneAction.Swipe -> RecordedStep(
+                index = pending.index,
+                kind = RecordedKind.SWIPE,
+                reason = action.reason,
+                direction = action.direction,
+                percent = action.percent,
+            )
+            is PhoneAction.WaitForElement -> RecordedStep(
+                index = pending.index,
+                kind = RecordedKind.WAIT_FOR_ELEMENT,
+                reason = action.reason,
+                text = action.label,
+            )
             is PhoneAction.Scroll -> RecordedStep(
                 index = pending.index,
                 kind = RecordedKind.SCROLL,

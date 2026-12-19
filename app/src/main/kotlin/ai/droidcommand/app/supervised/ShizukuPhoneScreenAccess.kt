@@ -9,6 +9,8 @@ import ai.droidcommand.screen.supervised.SupervisedLimits
 import ai.droidcommand.screen.supervised.UiDumpParser
 import ai.droidcommand.shizuku.PrivilegedResult
 import ai.droidcommand.shizuku.PrivilegedShell
+import android.content.Context
+import android.view.ViewConfiguration
 
 /**
  * Reads this phone's screen and injects one approved step through Shizuku
@@ -16,6 +18,7 @@ import ai.droidcommand.shizuku.PrivilegedShell
  * actions and does not flip that safety gate.
  */
 class ShizukuPhoneScreenAccess(
+    private val context: Context,
     private val shell: PrivilegedShell,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
 ) : PhoneScreenAccess {
@@ -60,7 +63,21 @@ class ShizukuPhoneScreenAccess(
     }
 
     private fun argvFor(action: PhoneAction): List<String>? = when (action) {
-        is PhoneAction.Tap -> listOf("/system/bin/input", "tap", action.x.toString(), action.y.toString())
+        is PhoneAction.Tap -> {
+            val x = action.x.toString()
+            val y = action.y.toString()
+            if (action.longPress) {
+                listOf("/system/bin/input", "swipe", x, y, x, y, (ViewConfiguration.getLongPressTimeout() + 150).toString())
+            } else {
+                listOf("/system/bin/input", "tap", x, y)
+            }
+        }
+        is PhoneAction.WaitForElement -> null
+        is PhoneAction.Swipe -> {
+            val metrics = context.resources.displayMetrics
+            val coords = action.path(metrics.widthPixels, metrics.heightPixels)
+            listOf("/system/bin/input", "swipe") + coords.map { it.toString() } + "300"
+        }
         is PhoneAction.Type -> listOf("/system/bin/input", "text", encode(action.text))
         is PhoneAction.Scroll -> swipe(action.direction)
         is PhoneAction.Back -> listOf("/system/bin/input", "keyevent", "4")
