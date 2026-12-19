@@ -9,8 +9,6 @@ import ai.droidcommand.screen.supervised.SupervisedLimits
 import ai.droidcommand.screen.supervised.UiDumpParser
 import ai.droidcommand.shizuku.PrivilegedResult
 import ai.droidcommand.shizuku.PrivilegedShell
-import android.content.Context
-import java.io.File
 
 /**
  * Reads this phone's screen and injects one approved step through Shizuku
@@ -18,7 +16,6 @@ import java.io.File
  * actions and does not flip that safety gate.
  */
 class ShizukuPhoneScreenAccess(
-    private val context: Context,
     private val shell: PrivilegedShell,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
 ) : PhoneScreenAccess {
@@ -42,8 +39,7 @@ class ShizukuPhoneScreenAccess(
                 is PrivilegedResult.Success -> cat.stdout
             }
             if (xml.isBlank()) return CaptureResult.Failed("The screen dump was empty.")
-            val shot = screenshot("before")
-            CaptureResult.Ok(UiDumpParser.parse(xml, nowMs(), shot))
+            CaptureResult.Ok(UiDumpParser.parse(xml, nowMs()))
         }.getOrElse { CaptureResult.Failed("Could not read the screen: ${it.message ?: it.javaClass.simpleName}") }
     }
 
@@ -58,7 +54,7 @@ class ShizukuPhoneScreenAccess(
                     val err = (result.stderr + " " + result.stdout).trim()
                     return PerformResult.Failed(err.ifBlank { "The step failed (exit ${result.exitCode})." })
                 }
-                PerformResult.Ok(action.summary(), screenshot("after"))
+                PerformResult.Ok(action.auditSummary())
             }
         }
     }
@@ -83,14 +79,6 @@ class ShizukuPhoneScreenAccess(
             ScrollDirection.RIGHT -> listOf(880, 960, 200, 960)
         }
         return listOf("/system/bin/input", "swipe", x1.toString(), y1.toString(), x2.toString(), y2.toString(), "300")
-    }
-
-    private fun screenshot(tag: String): String? {
-        val dir = context.getExternalFilesDir("supervised") ?: File(context.filesDir, "supervised")
-        if (!dir.exists() && !dir.mkdirs()) return null
-        val file = File(dir, "$tag-${nowMs()}.png")
-        val result = exec(listOf("/system/bin/screencap", "-p", file.absolutePath), 15_000L)
-        return if (result is PrivilegedResult.Success && result.exitCode == 0 && file.isFile) file.absolutePath else null
     }
 
     private fun exec(argv: List<String>, timeoutMs: Long): PrivilegedResult = try {
