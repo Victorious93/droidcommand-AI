@@ -262,6 +262,7 @@ object SettingsBackup {
         AssistantCapability.TRUSTED_AUTONOMY -> "trusted autonomy"
         AssistantCapability.VOICE_FAST_PATH -> "voice fast path"
         AssistantCapability.EVENT_TRIGGERS -> "event triggers"
+        AssistantCapability.CLOUD_BACKUP_PROVIDER -> "backup cloud provider"
     }
 
     private fun capabilityDiff(

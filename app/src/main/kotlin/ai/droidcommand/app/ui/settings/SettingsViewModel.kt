@@ -166,6 +166,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setCloudBackupProviderEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(cloudBackupProviderEnabled = enabled))
+        refreshCapabilities()
+    }
+
     fun setCustomAssistantsEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(customAssistantsEnabled = enabled))
         refreshCapabilities()

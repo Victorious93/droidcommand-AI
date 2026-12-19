@@ -82,6 +82,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.TRUSTED_AUTONOMY.wireName}=${settings.trustedAutonomyEnabled}")
             appendLine("${AssistantCapability.VOICE_FAST_PATH.wireName}=${settings.voiceFastPathEnabled}")
             appendLine("${AssistantCapability.EVENT_TRIGGERS.wireName}=${settings.eventTriggersEnabled}")
+            appendLine("${AssistantCapability.CLOUD_BACKUP_PROVIDER.wireName}=${settings.cloudBackupProviderEnabled}")
         }
 
         /**
@@ -124,6 +125,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 trustedAutonomyEnabled = flag(AssistantCapability.TRUSTED_AUTONOMY.wireName),
                 voiceFastPathEnabled = flag(AssistantCapability.VOICE_FAST_PATH.wireName),
                 eventTriggersEnabled = flag(AssistantCapability.EVENT_TRIGGERS.wireName),
+                cloudBackupProviderEnabled = flag(AssistantCapability.CLOUD_BACKUP_PROVIDER.wireName),
             )
         }
 
@@ -150,6 +152,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 trustedAutonomyEnabled = false,
                 voiceFastPathEnabled = false,
                 eventTriggersEnabled = false,
+                cloudBackupProviderEnabled = false,
             )
     }
 
