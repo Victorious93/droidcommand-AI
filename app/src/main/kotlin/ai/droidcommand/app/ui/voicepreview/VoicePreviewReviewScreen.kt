@@ -91,6 +91,7 @@ fun VoicePreviewReviewScreen(
         Card {
             Text("Preview", color = NeonCyan, fontWeight = FontWeight.Bold)
             when {
+                ui.revoked -> Text("No preview. Review authorization is paused.", color = NeonMagenta)
                 ui.generating -> Text("Generating the voice preview…", color = NeonMuted)
                 review.phase == VoicePreviewPhase.READY -> {
                     val seconds = ui.durationMs?.let { "%.1f s".format(it / 1000.0) } ?: "?"
@@ -101,7 +102,6 @@ fun VoicePreviewReviewScreen(
                     ) { Text(if (ui.playing) "Stop" else "▶ Listen") }
                 }
                 review.phase == VoicePreviewPhase.EXPIRED -> Text("Expired. This voice preview is no longer valid. Tap Regenerate to make a new one.", color = NeonMagenta)
-                ui.revoked -> Text("No preview. Drafts are switched off for this conversation.", color = NeonMagenta)
                 else -> Text(if (review.phase == VoicePreviewPhase.FAILED) "No preview." else "No preview yet.", color = NeonMuted)
             }
             review.message?.let { Text(it, color = NeonMuted) }

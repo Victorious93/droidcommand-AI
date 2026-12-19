@@ -18,10 +18,10 @@ data class VoicePreviewDraftSnapshot(
  * the JVM: opening a draft, generating, finishing a generation, approving, declining and choosing what may be played.
  *
  * Fail-closed consent: before a generation starts, when it finishes, and before approve, play or a refresh, the draft
- * must still be pending AND drafts must still be switched on for its conversation ([conversationAllowed]). If either
- * stopped being true, the preview and any decision are dropped and nothing can be approved or played until the owner
- * switches drafts back on and regenerates. A generation that finishes after the draft text or recipient changed is
- * also dropped, because its audio speaks the old text.
+ * must still be pending, drafts must still be switched on for its conversation ([conversationAllowed]), and the
+ * central emergency stop must be off. If authority is lost, the preview and any decision are dropped and nothing can
+ * be approved or played until the owner restores authority and regenerates. A generation that finishes after the
+ * draft text or recipient changed is also dropped, because its audio speaks the old text.
  *
  * Nothing here sends, drafts or hands anything to VictorSMS. Every method is synchronised, because generation runs on
  * a worker thread while taps and the refresh timer arrive from the main thread.
@@ -31,7 +31,8 @@ class VoicePreviewReviewSession(
     private val currentBinding: (String) -> VoicePreviewBinding?,
     private val localSnapshot: (String) -> VoicePreviewDraftSnapshot?,
     private val conversationAllowed: (String) -> Boolean,
-    private val synthesize: (String) -> LocalVoicePreviewResult,
+    private val emergencyStopped: () -> Boolean,
+    private val synthesize: (String, () -> Boolean) -> LocalVoicePreviewResult,
     private val clock: () -> Long = System::currentTimeMillis,
     private val ttlMs: Long = VoicePreviewReview.DEFAULT_TTL_MS,
 ) {
@@ -42,7 +43,7 @@ class VoicePreviewReviewSession(
     var unavailable: String? = null
         private set
 
-    /** True while the conversation's draft permission is off. */
+    /** True while the emergency stop is on or the conversation's draft permission is off. */
     var revoked: Boolean = false
         private set
 
@@ -57,10 +58,18 @@ class VoicePreviewReviewSession(
         data class Allowed(val binding: VoicePreviewBinding) : Access
         data object DraftGone : Access
         data object Revoked : Access
+        data object Stopped : Access
     }
 
     private fun access(): Access {
-        val binding = currentBinding(draftId) ?: return Access.DraftGone
+        if (emergencyStopped()) return Access.Stopped
+        val snapshot = localSnapshot(draftId) ?: return Access.DraftGone
+        if (!conversationAllowed(snapshot.conversation)) return Access.Revoked
+        if (emergencyStopped()) return Access.Stopped
+        val binding = currentBinding(draftId)
+        // Recipient preflight may block. Recheck the central stop and local authority afterwards.
+        if (emergencyStopped()) return Access.Stopped
+        if (binding == null) return Access.DraftGone
         return if (conversationAllowed(binding.conversation)) Access.Allowed(binding) else Access.Revoked
     }
 
@@ -69,10 +78,17 @@ class VoicePreviewReviewSession(
     fun open(): Boolean {
         activeGeneration = null
         unavailable = null
+        revoked = false
         return when (val a = access()) {
             Access.DraftGone -> {
                 review = null
                 unavailable = DRAFT_GONE
+                false
+            }
+            Access.Stopped -> {
+                review = null
+                revoked = true
+                unavailable = STOPPED_BEFORE_OPEN
                 false
             }
             Access.Revoked -> {
@@ -101,6 +117,10 @@ class VoicePreviewReviewSession(
                 draftGone()
                 null
             }
+            Access.Stopped -> {
+                revoke(r, STOPPED)
+                null
+            }
             Access.Revoked -> {
                 revoke(r)
                 null
@@ -115,10 +135,19 @@ class VoicePreviewReviewSession(
         }
     }
 
-    /** Blocking: call off the main thread. Do not hold the session lock while the voice is running. */
-    fun synthesize(generation: Generation): LocalVoicePreviewResult {
-        if (!synchronized(this) { activeGeneration === generation }) return LocalVoicePreviewResult.Rejected.CANCELLED
-        return synthesize.invoke(generation.binding.transcript)
+    /** Blocking: call off the main thread. The worker checks local authorization at each PCM callback. */
+    fun synthesize(generation: Generation, isCancelled: () -> Boolean = { false }): LocalVoicePreviewResult {
+        val cancelled = { isCancelled() || generationCancelled(generation) }
+        if (cancelled()) return LocalVoicePreviewResult.Rejected.CANCELLED
+        val result = synthesize.invoke(generation.binding.transcript, cancelled)
+        return if (cancelled()) LocalVoicePreviewResult.Rejected.CANCELLED else result
+    }
+
+    @Synchronized
+    private fun generationCancelled(generation: Generation): Boolean {
+        if (activeGeneration !== generation) return true
+        refreshLocal()
+        return activeGeneration !== generation
     }
 
     /**
@@ -133,6 +162,7 @@ class VoicePreviewReviewSession(
         val r = review ?: return
         when (val a = access()) {
             Access.DraftGone -> draftGone()
+            Access.Stopped -> revoke(r, STOPPED)
             Access.Revoked -> revoke(r)
             is Access.Allowed -> {
                 revoked = false
@@ -146,6 +176,7 @@ class VoicePreviewReviewSession(
         val r = review ?: return
         when (val a = access()) {
             Access.DraftGone -> draftGone()
+            Access.Stopped -> revoke(r, STOPPED)
             Access.Revoked -> revoke(r)
             is Access.Allowed -> {
                 revoked = false
@@ -164,12 +195,16 @@ class VoicePreviewReviewSession(
 
     /**
      * Local-only refresh for the timer while the screen is open: notices a dismissed draft, drafts switched off for
-     * the conversation, an edited text, and expiry. It does not ask VictorSMS for the recipient.
+     * the conversation, the emergency stop, an edited text, and expiry. It does not ask VictorSMS for the recipient.
      */
     @Synchronized
     fun refreshLocal() {
         val r = review ?: return
         if (unavailable == DRAFT_GONE) return
+        if (emergencyStopped()) {
+            revoke(r, STOPPED)
+            return
+        }
         val snap = localSnapshot(draftId)
         if (snap == null) {
             draftGone()
@@ -180,7 +215,7 @@ class VoicePreviewReviewSession(
             return
         }
         if (revoked) {
-            // Drafts were switched back on. The discarded preview stays discarded until the owner regenerates.
+            // Authority was restored. The discarded preview stays discarded until the owner regenerates.
             revoked = false
         }
         val bound = r.state.binding
@@ -197,6 +232,10 @@ class VoicePreviewReviewSession(
         when (val a = access()) {
             Access.DraftGone -> {
                 draftGone()
+                return null
+            }
+            Access.Stopped -> {
+                revoke(r, STOPPED)
                 return null
             }
             Access.Revoked -> {
@@ -222,13 +261,15 @@ class VoicePreviewReviewSession(
         unavailable = DRAFT_GONE
     }
 
-    private fun revoke(r: VoicePreviewReview) {
+    private fun revoke(r: VoicePreviewReview, message: String = REVOKED) {
         activeGeneration = null
         revoked = true
-        r.discardForRevocation(REVOKED)
+        r.discardForRevocation(message)
     }
 
     companion object {
+        const val STOPPED = "Emergency stop is on, so the voice preview and any decision were discarded. Nothing was sent. Release the stop in Communications, then regenerate."
+        const val STOPPED_BEFORE_OPEN = "Emergency stop is on. Release it in Communications before opening a voice preview."
         const val DRAFT_GONE = "That reply draft is no longer available."
         const val REVOKED = "Drafts were switched off for this conversation, so the voice preview and any decision were discarded. Nothing was sent. Switch drafts back on for it in Communications, then regenerate."
         const val REVOKED_BEFORE_OPEN = "Drafts are switched off for this conversation, so no voice preview can be reviewed. Switch drafts back on for it in Communications first."

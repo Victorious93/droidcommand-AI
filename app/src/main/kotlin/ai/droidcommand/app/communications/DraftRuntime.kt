@@ -36,6 +36,9 @@ class DraftRuntime(
         }.getOrDefault(emptyList())
     }
 
+    /** Central communications emergency stop; local read only. */
+    fun isEmergencyStopped(): Boolean = stopped()
+
     /** Owner-facing recipient preflight. Call off the main thread; a missing/old VictorSMS fails closed. */
     fun verifiedMediaRecipient(conversation: String): String? {
         if (!Regex("[a-f0-9]{32}").matches(conversation)) return null
