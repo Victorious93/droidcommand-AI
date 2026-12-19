@@ -30,7 +30,7 @@ data class VoicePreviewReviewUi(
     val fingerprint: String? = null,
     /** Set when the draft can no longer be reviewed at all. */
     val unavailable: String? = null,
-    /** True while drafts are switched off for the draft's conversation. */
+    /** True while conversation permission is off or the emergency stop is on. */
     val revoked: Boolean = false,
 )
 
@@ -64,10 +64,11 @@ class VoicePreviewReviewViewModel @Inject constructor(
                 currentBinding = ::currentBinding,
                 localSnapshot = ::localSnapshot,
                 conversationAllowed = { conversation -> conversation in drafts.inbox.enabledAt() },
-                synthesize = { text ->
+                emergencyStopped = drafts::isEmergencyStopped,
+                synthesize = { text, cancelled ->
                     voice.refresh()
                     val synth = voice.neuralSynthesizer()
-                    if (synth == null) LocalVoicePreviewResult.Rejected.UNAVAILABLE else LocalVoicePreviewBuilder(synth).build(text)
+                    if (synth == null) LocalVoicePreviewResult.Rejected.UNAVAILABLE else LocalVoicePreviewBuilder(synth).build(text, isCancelled = cancelled)
                 },
             )
             val generateFirst = withContext(Dispatchers.IO) { s.open() }
@@ -109,7 +110,7 @@ class VoicePreviewReviewViewModel @Inject constructor(
             }
             mutable.value = mutable.value.copy(generating = true)
             publish()
-            val result = withContext(Dispatchers.IO) { s.synthesize(generation) }
+            val result = withContext(Dispatchers.IO) { s.synthesize(generation) { !isActive } }
             // Re-check consent and the draft: a result that finished after drafts were switched off is dropped.
             withContext(Dispatchers.IO) { s.finishGeneration(generation, result) }
             mutable.value = mutable.value.copy(generating = false)
