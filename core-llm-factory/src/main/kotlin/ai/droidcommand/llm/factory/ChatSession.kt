@@ -807,7 +807,12 @@ class ChatSession(
                     offerTools = true,
                     structuredTools = false,
                     windowTokens = null,
-                    notice = "This reply came from the cloud provider ${candidate.spec.label}: the conversation was sent to it because cloud fallback is on.",
+                    notice = if (candidate.backup) {
+                        "This reply came from the backup cloud provider ${candidate.spec.label}: the conversation was sent to it because " +
+                            "the cloud provider picked in Chat could not answer and a backup is set."
+                    } else {
+                        "This reply came from the cloud provider ${candidate.spec.label}: the conversation was sent to it because cloud fallback is on."
+                    },
                     onSuccess = routedSuccess,
                 )
             }

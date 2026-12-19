@@ -100,8 +100,9 @@ sealed class RouteCandidate {
         override val toolCalling: Boolean get() = facts.toolCalling == true
     }
 
-    data class Cloud(val spec: CloudProviderSpec, val model: String, override val unavailable: String?) : RouteCandidate() {
-        override val endpoint = RouteEndpoint(RouteEndpoint.Kind.CLOUD, "Cloud (${spec.label})", model)
+    /** [backup] marks the second cloud provider, tried only after the one picked in Chat. */
+    data class Cloud(val spec: CloudProviderSpec, val model: String, override val unavailable: String?, val backup: Boolean = false) : RouteCandidate() {
+        override val endpoint = RouteEndpoint(RouteEndpoint.Kind.CLOUD, if (backup) "Backup cloud (${spec.label})" else "Cloud (${spec.label})", model)
         override val type = ProviderType.CLOUD
         override val contextTokens: Int? = null
         override val toolCalling = true
@@ -173,6 +174,12 @@ class RouteResolver(
      * instead.
      */
     private val extraDevice: (String) -> ExtraDeviceModel? = { null },
+    /**
+     * A second cloud provider tried after [cloudChoice] fails with a transient error, or null for none. Only read when
+     * the policy allows cloud. The caller returns null while the backup-provider capability is off. One that names
+     * the same provider as [cloudChoice] is ignored.
+     */
+    private val backupCloud: () -> CloudChoice? = { null },
 ) {
     fun settings(): InferenceSettings = runCatching { settings.load() }.getOrElse { InferenceSettings(policy = InferencePolicy.DEVICE_ONLY) }
 
@@ -203,7 +210,11 @@ class RouteResolver(
 
         if (ProviderType.LOCAL in policy.order) candidates += device(saved)
         if (ProviderType.SELF_HOSTED in policy.order) pc(saved, policy)?.let { candidates += it }
-        if (ProviderType.CLOUD in policy.order) candidates += cloud()
+        if (ProviderType.CLOUD in policy.order) {
+            val primary = cloud()
+            candidates += primary
+            backup(primary)?.let { candidates += it }
+        }
 
         val registered = candidates.map { candidate ->
             RegisteredProvider(
@@ -316,6 +327,18 @@ class RouteResolver(
         }
         val key = runCatching { vault.getSecret(choice.spec.secretId) }.getOrNull()
         return RouteCandidate.Cloud(choice.spec, choice.model.trim().ifEmpty { choice.spec.defaultModel }, if (key.isNullOrBlank()) "no API key is saved for ${choice.spec.label} (Settings)" else null)
+    }
+
+    private fun backup(primary: RouteCandidate.Cloud): RouteCandidate.Cloud? {
+        val choice = runCatching { backupCloud() }.getOrNull() ?: return null
+        if (choice.spec.id == primary.spec.id) return null
+        val key = runCatching { vault.getSecret(choice.spec.secretId) }.getOrNull()
+        return RouteCandidate.Cloud(
+            choice.spec,
+            choice.model.trim().ifEmpty { choice.spec.defaultModel },
+            if (key.isNullOrBlank()) "no API key is saved for ${choice.spec.label} (Settings)" else null,
+            backup = true,
+        )
     }
 
     /** Stands in for the provider in the selector's registry: the selector decides, the caller builds and dispatches. */

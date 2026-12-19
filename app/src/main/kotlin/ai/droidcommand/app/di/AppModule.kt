@@ -486,6 +486,13 @@ object AppModule {
                     unavailable = if (capabilities.load().fasterEngineEnabled) null else OnDeviceEngineSelection.GATE_OFF_MESSAGE,
                 )
             },
+            backupCloud = backupCloud@{
+                // Off unless the owner turned the capability on and picked a provider; the resolver only asks under cloud fallback.
+                if (!capabilities.load().cloudBackupProviderEnabled) return@backupCloud null
+                val spec = runCatching { settings.load() }.getOrNull()?.backupCloudId?.let(CloudProviderCatalog::byId)
+                    ?: return@backupCloud null
+                CloudChoice(spec, chatModelFor(context, spec))
+            },
         )
     }
 
