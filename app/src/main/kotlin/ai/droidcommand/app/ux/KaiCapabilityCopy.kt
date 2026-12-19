@@ -49,6 +49,8 @@ object KaiCapabilityCopy {
                         "A second on-phone engine (LiteRT-LM) for .litertlm files you already have. GGUF stays the default. Off until you turn it on."
                     AssistantCapability.MODEL_SHELF ->
                         "Search Hugging Face for GGUF files, see a Will it run on my phone? estimate, and download through the existing catalog downloader. Off until you turn it on."
+                    AssistantCapability.VOICE_FAST_PATH ->
+                        "After the wake word, simple requests skip the AI: the time and date are answered on this phone, and quick commands like flashlight or volume go to the quick-command card. A command runs hands-free only if you ticked Don't ask again for it. Off until you turn it on."
                     else -> "Off until a later phase turns this on."
                 },
                 enabled = settings.isEnabled(capability),
@@ -77,5 +79,6 @@ object KaiCapabilityCopy {
         AssistantCapability.QUICK_OFFLINE_COMMANDS -> "Quick offline commands"
         AssistantCapability.FASTER_ENGINE -> "Faster engine (LiteRT-LM)"
         AssistantCapability.CUSTOM_ASSISTANTS -> "Custom assistants"
+        AssistantCapability.VOICE_FAST_PATH -> "Voice fast path"
     }
 }

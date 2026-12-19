@@ -262,6 +262,7 @@ class ChatViewModel @Inject constructor(
     private val routeResolver: RouteResolver,
     private val botRuntime: BotRuntime,
     private val activityLog: ActivityLog,
+    private val quickCommands: ai.droidcommand.app.quickcommands.QuickCommandRuntime,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     private val prefs = context.getSharedPreferences("chat_prefs", Context.MODE_PRIVATE)
@@ -1530,11 +1531,47 @@ class ChatViewModel @Inject constructor(
                 }
             }
             is ai.droidcommand.app.assistant.JarvisCommand.Ask -> {
+                if (tryFastPath(command.text)) return
                 mutableState.update { it.copy(pendingInput = "", notice = null, error = null) }
                 handsFreeRound = true
                 send(command.text)
             }
         }
+    }
+
+    /**
+     * Voice fast path (own switch, off by default): the time and date are answered on the phone, and a sentence
+     * that matches a quick command goes to the quick-command card instead of the AI. It only runs without a tap
+     * when the owner already ticked "don't ask again" for that harmless action. Returns false to fall through
+     * to the AI.
+     */
+    private fun tryFastPath(text: String): Boolean {
+        if (!capabilities.load().voiceFastPathEnabled) return false
+        val route = ai.droidcommand.quickcommands.VoiceFastPath.route(
+            spoken = text,
+            quickEnabled = quickCommands.enabled(),
+            decide = quickCommands.engine::decide,
+        )
+        when (route) {
+            ai.droidcommand.quickcommands.FastPathRoute.NotFast -> return false
+            is ai.droidcommand.quickcommands.FastPathRoute.Answer -> {
+                mutableState.update { it.copy(pendingInput = "", notice = route.text, error = null) }
+                speakText(route.text)
+            }
+            is ai.droidcommand.quickcommands.FastPathRoute.Confirm -> {
+                ai.droidcommand.app.quickcommands.QuickVoiceInbox.offer(route.match)
+                mutableState.update { it.copy(pendingInput = "", notice = route.spoken, error = null) }
+                speakText(route.spoken)
+            }
+            is ai.droidcommand.quickcommands.FastPathRoute.RunNow -> {
+                viewModelScope.launch(Dispatchers.Default) {
+                    val result = quickCommands.engine.run(route.decision)
+                    mutableState.update { it.copy(pendingInput = "", notice = result.message, error = null) }
+                    speakText(result.message)
+                }
+            }
+        }
+        return true
     }
 
     /**
