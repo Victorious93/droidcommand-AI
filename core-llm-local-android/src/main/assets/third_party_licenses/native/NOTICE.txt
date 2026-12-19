@@ -1,0 +1,31 @@
+Third-party notices for the native libraries in this app
+=========================================================
+
+These libraries are compiled into the app's native code (libllama.so, libggml*.so,
+libggml-vulkan.so) by the core-llm-local-android module. Each licence file next to this one is
+copied unchanged from the project at the pinned revision below.
+
+llama.cpp and ggml (MIT)
+  https://github.com/ggml-org/llama.cpp  tag b13368 (v1.2.0), commit 7b923e60af99239b876f33c192b736623ab573cf
+  llama.cpp-LICENSE.txt
+
+Vulkan-Headers (Apache-2.0 and MIT; vulkan.hpp)
+  https://github.com/KhronosGroup/Vulkan-Headers  tag vulkan-sdk-1.4.363.0, commit 6802bb4733b63ed5efd3adb308a6c885ef180ea1
+  Vulkan-Headers-LICENSE.md, Vulkan-Headers-Apache-2.0.txt, Vulkan-Headers-MIT.txt
+
+Shaderc (Apache-2.0)
+  https://github.com/google/shaderc  commit b64fd42c4a2a9d501c47aca5d3571f7673a5e9cc
+  Shaderc-LICENSE.txt
+
+glslang (BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0, NVIDIA preprocessor licence,
+         GPL-3.0-or-later with the Bison exception for the generated parser glslang_tab.cpp)
+  https://github.com/KhronosGroup/glslang  commit e1b562a8bed273a02f30b59b66a5d499793cede5
+  glslang-LICENSE.txt
+
+SPIRV-Tools (Apache-2.0)
+  https://github.com/KhronosGroup/SPIRV-Tools  commit ef96ed763b43b59b33b31b362f09a02b729fa1c9
+  SPIRV-Tools-LICENSE.txt
+
+SPIRV-Headers (MIT-style Khronos licence; CC-BY-4.0 for some files)
+  https://github.com/KhronosGroup/SPIRV-Headers  commit 04fd3caa1e8267e4d95c806cad901181728e1006
+  SPIRV-Headers-LICENSE.txt, SPIRV-Headers-MIT.txt, SPIRV-Headers-CC-BY-4.0.txt

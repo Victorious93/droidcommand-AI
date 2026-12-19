@@ -32,6 +32,7 @@ fetch_pinned() {
 # b13368 = llama.cpp v1.2.0. From v1.2.0, ggml-vulkan compiles its shaders on the device with Shaderc;
 # its CMake downloads Shaderc, glslang, SPIRV-Tools and SPIRV-Headers itself, each pinned by SHA-256
 # (ggml/src/ggml-vulkan/cmake/shaderc/sources.json), so SPIRV-Headers is no longer fetched here.
-# Licences of those four: third_party/vulkan-shaderc/NOTICE.md.
+# Licences of those four: third_party/vulkan-shaderc/NOTICE.md. When a pin here changes, update the
+# shipped licence copies in src/main/assets/third_party_licenses/native/ (see that NOTICE.txt).
 fetch_pinned llama.cpp https://github.com/ggml-org/llama.cpp b13368 7b923e60af99239b876f33c192b736623ab573cf
 fetch_pinned Vulkan-Headers https://github.com/KhronosGroup/Vulkan-Headers vulkan-sdk-1.4.363.0 6802bb4733b63ed5efd3adb308a6c885ef180ea1
