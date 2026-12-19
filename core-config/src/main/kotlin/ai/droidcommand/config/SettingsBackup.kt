@@ -259,6 +259,7 @@ object SettingsBackup {
         AssistantCapability.QUICK_OFFLINE_COMMANDS -> "quick offline commands"
         AssistantCapability.FASTER_ENGINE -> "Faster engine"
         AssistantCapability.CUSTOM_ASSISTANTS -> "custom assistants"
+        AssistantCapability.VOICE_FAST_PATH -> "voice fast path"
     }
 
     private fun capabilityDiff(

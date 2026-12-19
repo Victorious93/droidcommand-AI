@@ -80,6 +80,20 @@ class QuickCommandViewModel @Inject constructor(
         }
     }
 
+    /** From the voice fast path: show the usual card for [match]. The owner still taps Do it. */
+    fun showFromVoice(match: QuickMatch) {
+        mutable.update {
+            it.copy(
+                busy = false,
+                enabled = runtime.enabled(),
+                pending = match,
+                showSkipOption = match.action.allowsSkip,
+                skipChecked = false,
+                notice = match.confirmText(),
+            )
+        }
+    }
+
     fun confirm() {
         val match = mutable.value.pending ?: return
         val skip = mutable.value.skipChecked
