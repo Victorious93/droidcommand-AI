@@ -48,6 +48,11 @@ class VoicePreviewReviewSession(
 
     val state: VoicePreviewReviewState? @Synchronized get() = review?.state
 
+    /** A particular attempt, even when the binding is identical to an earlier attempt. */
+    class Generation internal constructor(internal val binding: VoicePreviewBinding)
+
+    private var activeGeneration: Generation? = null
+
     private sealed interface Access {
         data class Allowed(val binding: VoicePreviewBinding) : Access
         data object DraftGone : Access
@@ -62,6 +67,7 @@ class VoicePreviewReviewSession(
     /** Opens the review. Returns true when the first preview should be generated. */
     @Synchronized
     fun open(): Boolean {
+        activeGeneration = null
         unavailable = null
         return when (val a = access()) {
             Access.DraftGone -> {
@@ -84,11 +90,11 @@ class VoicePreviewReviewSession(
     }
 
     /**
-     * Checks consent and the binding, then marks a generation as started. Returns the binding the preview is made
-     * for, or null when nothing may be generated (see [unavailable], [revoked] and the review message).
+     * Checks consent and the binding, then starts a new attempt. Its identity, not just the binding, must match
+     * at completion. Returns null when nothing may be generated (see [unavailable], [revoked] and the review message).
      */
     @Synchronized
-    fun beginGeneration(): VoicePreviewBinding? {
+    fun beginGeneration(): Generation? {
         val r = review ?: return null
         return when (val a = access()) {
             Access.DraftGone -> {
@@ -104,27 +110,33 @@ class VoicePreviewReviewSession(
                 unavailable = null
                 r.invalidateIfChanged(a.binding)
                 r.beginGeneration()
-                a.binding
+                Generation(a.binding).also { activeGeneration = it }
             }
         }
     }
 
-    /** Runs the voice for [forBinding]. Blocking: call off the main thread. Not synchronised, so taps are not held up. */
-    fun synthesize(forBinding: VoicePreviewBinding): LocalVoicePreviewResult = synthesize.invoke(forBinding.transcript)
+    /** Blocking: call off the main thread. Do not hold the session lock while the voice is running. */
+    fun synthesize(generation: Generation): LocalVoicePreviewResult {
+        if (!synchronized(this) { activeGeneration === generation }) return LocalVoicePreviewResult.Rejected.CANCELLED
+        return synthesize.invoke(generation.binding.transcript)
+    }
 
     /**
      * Records a finished generation, unless the draft disappeared, its conversation's permission was revoked, or its
      * text or recipient changed while the voice was working. In those cases the result is dropped.
      */
     @Synchronized
-    fun finishGeneration(forBinding: VoicePreviewBinding, result: LocalVoicePreviewResult) {
+    fun finishGeneration(generation: Generation, result: LocalVoicePreviewResult) {
+        // A duplicate, superseded or invalidated attempt must never resurrect audio or replace a newer decision.
+        if (activeGeneration !== generation) return
+        activeGeneration = null
         val r = review ?: return
         when (val a = access()) {
             Access.DraftGone -> draftGone()
             Access.Revoked -> revoke(r)
             is Access.Allowed -> {
                 revoked = false
-                if (a.binding != forBinding) r.invalidateIfChanged(a.binding) else r.recordGeneration(result)
+                if (a.binding != generation.binding) r.invalidateIfChanged(a.binding) else r.recordGeneration(result)
             }
         }
     }
@@ -137,7 +149,7 @@ class VoicePreviewReviewSession(
             Access.Revoked -> revoke(r)
             is Access.Allowed -> {
                 revoked = false
-                r.invalidateIfChanged(a.binding)
+                invalidateIfChanged(r, a.binding)
                 r.approve()
             }
         }
@@ -173,7 +185,7 @@ class VoicePreviewReviewSession(
         }
         val bound = r.state.binding
         if (snap.draftId != bound.draftId || snap.transcript != bound.transcript || snap.conversation != bound.conversation) {
-            r.invalidateIfChanged(bound.copy(draftId = snap.draftId, transcript = snap.transcript, conversation = snap.conversation))
+            invalidateIfChanged(r, bound.copy(draftId = snap.draftId, transcript = snap.transcript, conversation = snap.conversation))
         }
         r.state // applies expiry
     }
@@ -193,18 +205,25 @@ class VoicePreviewReviewSession(
             }
             is Access.Allowed -> {
                 revoked = false
-                r.invalidateIfChanged(a.binding)
+                invalidateIfChanged(r, a.binding)
             }
         }
         return r.playablePreview()
     }
 
+    private fun invalidateIfChanged(r: VoicePreviewReview, binding: VoicePreviewBinding) {
+        if (r.state.binding != binding) activeGeneration = null
+        r.invalidateIfChanged(binding)
+    }
+
     private fun draftGone() {
+        activeGeneration = null
         review?.discardForRevocation(DRAFT_GONE)
         unavailable = DRAFT_GONE
     }
 
     private fun revoke(r: VoicePreviewReview) {
+        activeGeneration = null
         revoked = true
         r.discardForRevocation(REVOKED)
     }
