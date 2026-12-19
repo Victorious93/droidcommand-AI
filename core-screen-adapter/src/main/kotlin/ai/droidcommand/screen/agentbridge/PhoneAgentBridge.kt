@@ -303,6 +303,7 @@ class PhoneAgentBridge(
         is AfterPlan.HandBack -> reason
         is AfterPlan.Finished -> reason
         is AfterPlan.AwaitingApproval -> pending.action.summary()
+        is AfterPlan.AutoRun -> pending.action.summary()
     }
 
     private inline fun <T> ReentrantLock.withTryLock(block: () -> T): T? {

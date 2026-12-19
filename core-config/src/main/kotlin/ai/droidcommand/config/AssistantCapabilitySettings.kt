@@ -35,6 +35,7 @@ enum class AssistantCapability(val wireName: String) {
     QUICK_OFFLINE_COMMANDS("quickOfflineCommandsEnabled"),
     FASTER_ENGINE("fasterEngineEnabled"),
     CUSTOM_ASSISTANTS("customAssistantsEnabled"),
+    TRUSTED_AUTONOMY("trustedAutonomyEnabled"),
 }
 
 data class AssistantCapabilitySettings(
@@ -58,6 +59,7 @@ data class AssistantCapabilitySettings(
     val quickOfflineCommandsEnabled: Boolean = false,
     val fasterEngineEnabled: Boolean = false,
     val customAssistantsEnabled: Boolean = false,
+    val trustedAutonomyEnabled: Boolean = false,
 ) {
     fun isEnabled(capability: AssistantCapability): Boolean = when (capability) {
         AssistantCapability.MCP_CLIENT -> mcpClientEnabled
@@ -80,6 +82,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.QUICK_OFFLINE_COMMANDS -> quickOfflineCommandsEnabled
         AssistantCapability.FASTER_ENGINE -> fasterEngineEnabled
         AssistantCapability.CUSTOM_ASSISTANTS -> customAssistantsEnabled
+        AssistantCapability.TRUSTED_AUTONOMY -> trustedAutonomyEnabled
     }
 
     fun disabledReason(capability: AssistantCapability): String =
@@ -114,6 +117,7 @@ data class AssistantCapabilitySettings(
                 quickOfflineCommandsEnabled = reader.optionalBoolean(ConfigKeys.QUICK_OFFLINE_COMMANDS_ENABLED),
                 fasterEngineEnabled = reader.optionalBoolean(ConfigKeys.FASTER_ENGINE_ENABLED),
                 customAssistantsEnabled = reader.optionalBoolean(ConfigKeys.CUSTOM_ASSISTANTS_ENABLED),
+                trustedAutonomyEnabled = reader.optionalBoolean(ConfigKeys.TRUSTED_AUTONOMY_ENABLED),
             )
         }
     }

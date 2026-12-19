@@ -2,14 +2,20 @@ package ai.droidcommand.screen.supervised
 
 /**
  * One owner-driven run. Nothing executes until [approve] is called for the
- * current pending step. There is no auto-run, no batch approve, and no
- * resume after a stop.
+ * current pending step. There is no batch approve and no resume after a stop.
+ *
+ * Trusted autonomy: when [trustedAutonomy] returns true (the owner's separate, default-off switch), a step that
+ * [StepRiskClassifier] grades [StepRisk.LOW] is returned as [AfterPlan.AutoRun] and moves straight to Executing.
+ * At most [maxAutoStepsInARow] steps run that way before the owner must tap once. [HandBackDetector] always runs
+ * first, so a hand-back is never turned into an auto-run. With the switch off the behaviour is unchanged.
  */
 class SupervisedRun(
     private val enabled: () -> Boolean,
     private val maxSteps: Int = SupervisedLimits.MAX_STEPS,
     private val stepTimeoutMs: Long = SupervisedLimits.STEP_TIMEOUT_MS,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val trustedAutonomy: () -> Boolean = { false },
+    private val maxAutoStepsInARow: Int = StepRiskClassifier.MAX_AUTO_STEPS_IN_A_ROW,
 ) {
     var state: SupervisedState = SupervisedState.Idle
         private set
@@ -18,6 +24,10 @@ class SupervisedRun(
     var runId: String = ""
         private set
     var stepsTaken: Int = 0
+        private set
+
+    /** Auto-run steps since the owner last tapped Approve. */
+    var autoStepsInARow: Int = 0
         private set
 
     val pending: PendingStep?
@@ -38,6 +48,7 @@ class SupervisedRun(
         goal = trimmed
         runId = "run-${nowMs()}"
         stepsTaken = 0
+        autoStepsInARow = 0
         state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
         return SupervisedDecision.ReadScreen
     }
@@ -109,8 +120,15 @@ class SupervisedRun(
                         observation = observation,
                         proposedAtMs = nowMs(),
                     )
-                    state = SupervisedState.AwaitingApproval(pending)
-                    AfterPlan.AwaitingApproval(pending)
+                    val grade = StepRiskClassifier.grade(action, observation)
+                    if (trustedAutonomy() && grade.risk == StepRisk.LOW && autoStepsInARow < maxAutoStepsInARow) {
+                        autoStepsInARow += 1
+                        state = SupervisedState.Executing(pending)
+                        AfterPlan.AutoRun(pending, grade.reason)
+                    } else {
+                        state = SupervisedState.AwaitingApproval(pending)
+                        AfterPlan.AwaitingApproval(pending, grade)
+                    }
                 }
             }
         }
@@ -133,6 +151,7 @@ class SupervisedRun(
             state = SupervisedState.HandedBack(finding.reason)
             return ApproveDecision.Denied(finding.reason)
         }
+        autoStepsInARow = 0
         state = SupervisedState.Executing(pending)
         return ApproveDecision.Run(pending)
     }
@@ -215,7 +234,11 @@ sealed class AfterObservation {
 }
 
 sealed class AfterPlan {
-    data class AwaitingApproval(val pending: PendingStep) : AfterPlan()
+    /** [grade] says why it was not auto-run (null when no grade applies, e.g. a replay card). */
+    data class AwaitingApproval(val pending: PendingStep, val grade: StepGrade? = null) : AfterPlan()
+
+    /** Trusted autonomy: graded LOW, already Executing. Perform it, then call [SupervisedRun.executed]. */
+    data class AutoRun(val pending: PendingStep, val reason: String) : AfterPlan()
     data class Finished(val reason: String) : AfterPlan()
     data class HandBack(val reason: String) : AfterPlan()
     data class Invalid(val reason: String) : AfterPlan()

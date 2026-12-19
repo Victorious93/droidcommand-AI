@@ -43,6 +43,12 @@ class SupervisedRuntime @Inject constructor(
 
     fun enabled(): Boolean = capabilities.load().supervisedPhoneControlEnabled
 
+    /** Trusted autonomy needs supervised phone control on as well; both are default-off. */
+    fun trustedAutonomyEnabled(): Boolean {
+        val settings = capabilities.load()
+        return settings.supervisedPhoneControlEnabled && settings.trustedAutonomyEnabled
+    }
+
     fun recordAndReplayEnabled(): Boolean =
         capabilities.load().supervisedPhoneControlEnabled &&
             capabilities.load().recordAndReplayEnabled

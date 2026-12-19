@@ -190,6 +190,16 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `trusted autonomy defaults off, survives a restart and a restore forces it off`() {
+        assertFalse(AssistantCapabilitySettings().trustedAutonomyEnabled)
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(trustedAutonomyEnabled = true, supervisedPhoneControlEnabled = true),
+        )
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).trustedAutonomyEnabled)
+        assertFalse(FileAssistantCapabilitySettingsStore.decodeForRestore(encoded).trustedAutonomyEnabled)
+    }
+
+    @Test
     fun `record and replay defaults off and restoring a settings backup cannot silently turn it on`() {
         val defaults = AssistantCapabilitySettings()
         assertFalse(defaults.recordAndReplayEnabled)

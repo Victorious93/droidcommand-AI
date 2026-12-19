@@ -170,6 +170,12 @@ class BenchmarkRunner(
                     endReason = plan.reason
                     return finish()
                 }
+                is AfterPlan.AutoRun -> {
+                    // The harness never turns trusted autonomy on, so this cannot happen; stop rather than run it.
+                    run.stop("Unexpected auto-run in the benchmark harness.")
+                    endReason = "Unexpected auto-run step."
+                    return finish()
+                }
             }
         }
         endReason = "The harness stopped after too many turns."

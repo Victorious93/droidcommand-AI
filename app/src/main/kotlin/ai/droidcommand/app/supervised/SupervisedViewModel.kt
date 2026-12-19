@@ -115,7 +115,11 @@ class SupervisedViewModel @Inject constructor(
             replay?.stop("Owner started a new run")
             replay = null
             captured.clear()
-            val run = SupervisedRun(enabled = { runtime.enabled() })
+            val run = SupervisedRun(
+                enabled = { runtime.enabled() },
+                trustedAutonomy = { runtime.trustedAutonomyEnabled() },
+            )
+            if (runtime.trustedAutonomyEnabled()) StopOverlay.show { stop() }
             when (val started = run.start(ui.goal)) {
                 is SupervisedDecision.Denied -> mutable.update { it.copy(error = started.reason, running = false) }
                 SupervisedDecision.ReadScreen -> {
@@ -216,6 +220,7 @@ class SupervisedViewModel @Inject constructor(
     }
 
     fun stop() {
+        StopOverlay.hide()
         session?.stop("Owner stopped")
         session = null
         replay?.stop("Owner stopped")
@@ -482,6 +487,7 @@ class SupervisedViewModel @Inject constructor(
     }
 
     private fun finishControl(reason: String, afterPath: String?) {
+        StopOverlay.hide()
         mutable.update {
             it.copy(
                 status = reason,
@@ -583,6 +589,7 @@ class SupervisedViewModel @Inject constructor(
                         )
                     }
                 }
+                is AfterPlan.AutoRun -> autoRun(run, planned.pending, planned.reason)
                 is AfterPlan.Finished -> finishControl(planned.reason, null)
                 is AfterPlan.HandBack -> {
                     logHandBack(planned.reason, observation.screenshotPath)
@@ -592,6 +599,48 @@ class SupervisedViewModel @Inject constructor(
                 is AfterPlan.LimitReached -> finishControl(planned.reason, null)
                 is AfterPlan.Stopped -> finishControl(planned.reason, null)
                 is AfterPlan.Denied -> mutable.update { it.copy(error = planned.reason, busy = false) }
+            }
+        }
+    }
+
+    /**
+     * Trusted autonomy: [SupervisedRun] graded this step LOW and already moved it to Executing. The app stays
+     * hidden, the step is recorded as "auto" in the step log and audit log, then the next screen is read.
+     * The floating Stop button ([StopOverlay]) or the in-app Stop ends the run before the next step.
+     */
+    private fun autoRun(run: SupervisedRun, pending: PendingStep, reason: String) {
+        if (session !== run) return
+        mutable.update { it.copy(status = "Step ${pending.index} (auto): ${pending.action.summary()}", pending = null, error = null) }
+        if (!audit(AuditEventType.ACCESS_GRANTED, "auto (trusted autonomy): ${pending.action.summary()} | $reason")) {
+            run.stop("The activity log is full.")
+            finishControl("The activity log is full. Nothing was tapped.", null)
+            return
+        }
+        val performed = runtime.access.perform(pending.action)
+        Thread.sleep(AUTO_SETTLE_MS)
+        when (performed) {
+            is PerformResult.Failed -> {
+                log(pending, "auto", performed.reason, pending.observation.screenshotPath, null)
+                run.executed(false, performed.reason)
+                mutable.update { it.copy(error = performed.reason) }
+                finishControl(performed.reason, null)
+            }
+            is PerformResult.Ok -> {
+                log(pending, "auto", performed.detail, pending.observation.screenshotPath, performed.afterPath)
+                RecordingCapture.fromApproved(
+                    pending,
+                    pending.observation.screenshotPath.orEmpty(),
+                    performed.afterPath.orEmpty(),
+                )?.let { captured += it }
+                when (val next = run.executed(true, performed.detail)) {
+                    SupervisedDecision.ReadScreen -> {
+                        mutable.update { it.copy(afterPath = performed.afterPath, status = "Reading the screen…", capturedCount = captured.size) }
+                        readAndPropose(run)
+                    }
+                    is SupervisedDecision.LimitReached -> finishControl(next.reason, performed.afterPath)
+                    is SupervisedDecision.Stopped -> finishControl(next.reason, performed.afterPath)
+                    is SupervisedDecision.Denied -> finishControl(next.reason, performed.afterPath)
+                }
             }
         }
     }
@@ -670,5 +719,8 @@ class SupervisedViewModel @Inject constructor(
     private companion object {
         const val SUBJECT = "supervised-phone-control"
         const val REPLAY_SUBJECT = "record-and-replay"
+
+        /** Pause after an auto-run step so the next app screen can settle before it is read. */
+        const val AUTO_SETTLE_MS = 900L
     }
 }
