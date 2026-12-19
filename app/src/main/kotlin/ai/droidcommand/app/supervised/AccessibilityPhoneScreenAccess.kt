@@ -3,9 +3,13 @@ package ai.droidcommand.app.supervised
 import ai.droidcommand.screen.supervised.A11yNodeSnapshot
 import ai.droidcommand.screen.supervised.AccessibilityTreeXml
 import ai.droidcommand.screen.supervised.CaptureResult
+import ai.droidcommand.screen.supervised.ExcludedPackages
+import ai.droidcommand.screen.supervised.HandBackDetector
 import ai.droidcommand.screen.supervised.PerformResult
 import ai.droidcommand.screen.supervised.PhoneAction
 import ai.droidcommand.screen.supervised.PhoneScreenAccess
+import ai.droidcommand.screen.supervised.ScreenObservation
+import ai.droidcommand.screen.supervised.ScrollDirection
 import ai.droidcommand.screen.supervised.ScrollGesture
 import ai.droidcommand.screen.supervised.SupervisedLimits
 import ai.droidcommand.screen.supervised.UiDumpParser
@@ -33,8 +37,7 @@ import java.util.concurrent.TimeUnit
  * [DcaAccessibilityService], so supervised control works without Shizuku or ADB.
  *
  * Same contract as [ShizukuPhoneScreenAccess]: nothing here decides what to do.
- * [ai.droidcommand.screen.supervised.SupervisedRun] decides, and only after the
- * owner taps Approve. Password text is never copied out of the tree
+ * [ai.droidcommand.screen.supervised.SupervisedRun] decides. Only a verified vertical scroll can skip an approval card. Password text is never copied out of the tree
  * ([AccessibilityTreeXml]), and typing into a password box is refused here as a
  * second line behind the hand-back rules.
  */
@@ -52,24 +55,91 @@ class AccessibilityPhoneScreenAccess(
         return runCatching {
             val root = svc.rootInActiveWindow
                 ?: return CaptureResult.Failed("Could not read the screen: no app window is active. Nothing was tapped.")
+            val window = root.windowId
             val snapshot = try {
                 snapshot(root, depth = 0)
             } finally {
                 recycle(root)
             }
             val xml = AccessibilityTreeXml.toXml(snapshot)
-            CaptureResult.Ok(UiDumpParser.parse(xml, nowMs(), screenshot(svc, "before")))
+            CaptureResult.Ok(UiDumpParser.parse(xml, nowMs()).copy(windowId = window))
         }.getOrElse { CaptureResult.Failed("Could not read the screen: ${it.message ?: it.javaClass.simpleName}") }
     }
 
     override fun perform(action: PhoneAction, timeoutMs: Long): PerformResult {
         val svc = service() ?: return PerformResult.Failed(unavailableMessage())
-        val outcome = runCatching { execute(svc, action, timeoutMs) }
+        return runCatching { execute(svc, action, timeoutMs) }
             .getOrElse { PerformResult.Failed("The step failed: ${it.message ?: it.javaClass.simpleName}") }
-        if (outcome !is PerformResult.Ok) return outcome
-        // Let the target app draw before the "after" picture.
-        SystemClock.sleep(SETTLE_MS)
-        return PerformResult.Ok(action.summary(), screenshot(svc, "after"))
+    }
+
+    override fun capturePreview(): CaptureResult {
+        val result = capture()
+        if (result !is CaptureResult.Ok) return result
+        val screen = result.observation
+        if (screen.packageName.isBlank() || ExcludedPackages.isExcluded(screen.packageName) ||
+            HandBackDetector.inspect(screen) != null || screen.elements.any { it.editable }
+        ) {
+            return result
+        }
+        val svc = service() ?: return result
+        val path = screenshot(svc, "before") ?: return result
+        val check = (capture() as? CaptureResult.Ok)?.observation
+        if (check == null || check.truncated || check.windowId != screen.windowId || check.packageName != screen.packageName || check.elements != screen.elements) {
+            File(path).delete()
+            return result
+        }
+        return CaptureResult.Ok(screen.copy(screenshotPath = path))
+    }
+
+    override fun scrollAutomatically(action: PhoneAction.Scroll, screen: ScreenObservation, live: () -> Boolean): PerformResult {
+        val refused = PerformResult.Failed("No verified scroll action is available. Use manual control.")
+        val target = screen.elements.singleOrNull { it.scrollable } ?: return refused
+        val command = when (action.direction) {
+            ScrollDirection.UP -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP
+            ScrollDirection.DOWN -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN
+            else -> return refused
+        }
+        val root = service()?.rootInActiveWindow ?: return refused
+        return try {
+            val matches = root.findAccessibilityNodeInfosByViewId(target.resourceId)
+            try {
+                val node = matches.singleOrNull() ?: return refused
+                val rect = Rect().also { node.getBoundsInScreen(it) }
+                if (node.windowId != screen.windowId || node.packageName?.toString() != screen.packageName ||
+                    node.className?.toString() != target.className || !node.isVisibleToUser || !node.isScrollable ||
+                    "[${rect.left},${rect.top}][${rect.right},${rect.bottom}]" != target.bounds ||
+                    command !in node.actionList || !live()
+                ) {
+                    return refused
+                }
+                if (node.performAction(command.id)) PerformResult.Ok("Scrolled") else refused
+            } finally {
+                matches.forEach(::recycle)
+            }
+        } catch (_: RuntimeException) {
+            refused
+        } finally {
+            recycle(root)
+        }
+    }
+
+    override fun performChecked(action: PhoneAction, screen: ScreenObservation): PerformResult {
+        val svc = service() ?: return PerformResult.Failed(unavailableMessage())
+        return runCatching {
+            val root = svc.rootInActiveWindow ?: return PerformResult.Failed("The window closed.")
+            try {
+                if (root.windowId != screen.windowId || root.packageName?.toString() != screen.packageName) {
+                    return PerformResult.Failed("The foreground window changed.")
+                }
+            } finally {
+                recycle(root)
+            }
+            if (action is PhoneAction.Type) {
+                type(svc, action.text, screen)
+            } else {
+                execute(svc, action, SupervisedLimits.EXECUTE_TIMEOUT_MS)
+            }
+        }.getOrElse { PerformResult.Failed("Android could not complete this step.") }
     }
 
     private fun execute(svc: AccessibilityService, action: PhoneAction, timeoutMs: Long): PerformResult = when (action) {
@@ -87,7 +157,7 @@ class AccessibilityPhoneScreenAccess(
         }
         is PhoneAction.Back -> global(svc, AccessibilityService.GLOBAL_ACTION_BACK, "Back")
         is PhoneAction.Home -> global(svc, AccessibilityService.GLOBAL_ACTION_HOME, "Home")
-        is PhoneAction.Type -> type(svc, action.text)
+        is PhoneAction.Type -> PerformResult.Failed("Typing requires a verified field.")
         is PhoneAction.OpenApp -> openApp(svc, action.packageName, timeoutMs)
         is PhoneAction.Done, is PhoneAction.HandBack -> PerformResult.Failed("That step cannot be run.")
     }
@@ -124,13 +194,22 @@ class AccessibilityPhoneScreenAccess(
     private fun global(svc: AccessibilityService, globalAction: Int, name: String): PerformResult =
         if (svc.performGlobalAction(globalAction)) PerformResult.Ok(name) else PerformResult.Failed("Android refused $name.")
 
-    private fun type(svc: AccessibilityService, text: String): PerformResult {
+    private fun type(svc: AccessibilityService, text: String, screen: ScreenObservation): PerformResult {
+        val expected = screen.focusedField() ?: return PerformResult.Failed("No verified field.")
         if (text.length > SupervisedLimits.MAX_TYPE_CHARS) return PerformResult.Failed("That text is too long. Nothing was typed.")
         val field = svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?: return PerformResult.Failed("No text box is selected. Tap the box first, then type.")
         try {
             if (field.isPassword) return PerformResult.Failed("That is a password box. Nothing was typed.")
             if (!field.isEditable) return PerformResult.Failed("The selected item is not a text box. Nothing was typed.")
+            val rect = Rect().also { field.getBoundsInScreen(it) }
+            if (!field.isFocused || !field.isVisibleToUser || !field.isEnabled || field.windowId != screen.windowId ||
+                field.packageName?.toString() != screen.packageName || field.viewIdResourceName.orEmpty() != expected.resourceId ||
+                field.className?.toString() != expected.className || field.text?.toString().orEmpty() != expected.text ||
+                "[${rect.left},${rect.top}][${rect.right},${rect.bottom}]" != expected.bounds
+            ) {
+                return PerformResult.Failed("The focused field changed. Nothing was typed.")
+            }
             val existing = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
             val args = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, existing + text)
@@ -204,6 +283,8 @@ class AccessibilityPhoneScreenAccess(
             password = node.isPassword,
             clickable = node.isClickable,
             focusable = node.isFocusable,
+            focused = node.isFocused,
+            editable = node.isEditable,
             scrollable = node.isScrollable,
             left = bounds.left,
             top = bounds.top,
@@ -232,9 +313,10 @@ class AccessibilityPhoneScreenAccess(
                 first
             }
             val bitmap = shot.bitmap ?: return null
-            val dir = context.getExternalFilesDir("supervised") ?: File(context.filesDir, "supervised")
+            val dir = File(context.cacheDir, "supervised")
             if (!dir.exists() && !dir.mkdirs()) return null
-            val file = File(dir, "$tag-${nowMs()}.png")
+            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(9)?.forEach { it.delete() }
+            val file = File.createTempFile("$tag-", ".png", dir)
             FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
             if (file.isFile) file.absolutePath else null
@@ -276,7 +358,6 @@ class AccessibilityPhoneScreenAccess(
     private companion object {
         const val TAP_MS = 60L
         const val SWIPE_MS = 300L
-        const val SETTLE_MS = 400L
         const val OPEN_APP_WAIT_MS = 9_000L
         const val POLL_MS = 250L
         const val SCREENSHOT_RETRY_MS = 1_100L
