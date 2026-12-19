@@ -198,6 +198,21 @@ class ManifestPolicyTest {
     }
 
     @Test
+    fun `event trigger listener is exported only to the system notification host`() {
+        val service = application.children("service").single {
+            it.androidAttr("name") == ".triggers.TriggerListenerService"
+        }
+        assertEquals("true", service.androidAttr("exported"))
+        assertEquals("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", service.androidAttr("permission"))
+        val actions = service.children("intent-filter").single().children("action").map { it.androidAttr("name") }
+        assertEquals(listOf("android.service.notification.NotificationListenerService"), actions)
+        val doIt = application.children("receiver").single {
+            it.androidAttr("name") == ".triggers.TriggerActionReceiver"
+        }
+        assertEquals("false", doIt.androidAttr("exported"))
+    }
+
+    @Test
     fun `screen control accessibility service is private, system-bound, and asks for no more than supervised control needs`() {
         val service = application.children("service").single { it.androidAttr("name") == ".supervised.DcaAccessibilityService" }
         assertEquals("false", service.androidAttr("exported"))
@@ -256,6 +271,7 @@ class ManifestPolicyTest {
                 ".companionassist.CompanionAssistActivity",
                 ".companionexec.CompanionExecActivity",
                 ".communications.CompanionCommsService",
+                ".triggers.TriggerListenerService",
                 ".quickcommands.QuickCommandTileService",
                 ".automation.VictorTaskerPluginReceiver",
                 ".widget.StatusWidgetProvider",
