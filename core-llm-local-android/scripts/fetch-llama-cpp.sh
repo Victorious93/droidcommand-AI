@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetches llama.cpp and the Khronos header-only dependencies its Vulkan backend needs, each at a
+# Fetches llama.cpp and the Khronos header-only dependency its Vulkan backend needs (vulkan.hpp), each at a
 # pinned tag, into third_party/ (gitignored). Every checkout must resolve to exactly the pinned
 # commit or it is deleted and the script fails: a tag name alone is not trusted (tags can be
 # moved, a commit hash cannot). To upgrade, change BOTH tag and commit and re-verify the build.
@@ -29,6 +29,9 @@ fetch_pinned() {
   echo "$name $tag fetched and verified ($actual)"
 }
 
-fetch_pinned llama.cpp https://github.com/ggml-org/llama.cpp b12977 1579b02545274244eb159d204218d8dfab37baf0
+# b13368 = llama.cpp v1.2.0. From v1.2.0, ggml-vulkan compiles its shaders on the device with Shaderc;
+# its CMake downloads Shaderc, glslang, SPIRV-Tools and SPIRV-Headers itself, each pinned by SHA-256
+# (ggml/src/ggml-vulkan/cmake/shaderc/sources.json), so SPIRV-Headers is no longer fetched here.
+# Licences of those four: third_party/vulkan-shaderc/NOTICE.md.
+fetch_pinned llama.cpp https://github.com/ggml-org/llama.cpp b13368 7b923e60af99239b876f33c192b736623ab573cf
 fetch_pinned Vulkan-Headers https://github.com/KhronosGroup/Vulkan-Headers vulkan-sdk-1.4.363.0 6802bb4733b63ed5efd3adb308a6c885ef180ea1
-fetch_pinned SPIRV-Headers https://github.com/KhronosGroup/SPIRV-Headers vulkan-sdk-1.4.363.0 496543121ce6419f23d6fa5d7194ba66c36212d2
