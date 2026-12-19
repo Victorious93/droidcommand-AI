@@ -519,6 +519,9 @@ private fun InferencePolicyPicker(state: ChatUiState, viewModel: ChatViewModel) 
                 }
             }
         }
+        if (state.inferencePolicy == InferencePolicy.CLOUD_FALLBACK && state.cloudFallbackConfirmed && state.backupCloudAvailable) {
+            BackupCloudPicker(state, viewModel)
+        }
         if (state.inferencePolicy.routed) {
             val device = state.localModels.firstOrNull { it.id == state.activeLocalModelId }?.label
             Text(
@@ -529,6 +532,43 @@ private fun InferencePolicyPicker(state: ChatUiState, viewModel: ChatViewModel) 
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/**
+ * The backup cloud provider: tried only when the cloud provider picked in Chat fails with an outage, a timeout or a rate
+ * limit. A bad API key is shown, not hidden by the backup. Shown only under confirmed cloud fallback with the
+ * capability on.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BackupCloudPicker(state: ChatUiState, viewModel: ChatViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("backup_cloud_picker")) {
+        SectionLabel("Backup cloud provider")
+        Text(
+            "If ${state.provider.label} is down, times out or is rate limited, the conversation is sent to this provider " +
+                "instead. It needs its own API key in Settings.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = state.backupCloud == null || state.backupCloud.id == state.provider.id,
+                onClick = { viewModel.setBackupCloud(null) },
+                enabled = !state.sending,
+                label = { Text("None") },
+                modifier = Modifier.testTag("backup_cloud_none"),
+            )
+            CloudProviderCatalog.all.filter { it.id != state.provider.id }.forEach { spec ->
+                FilterChip(
+                    selected = state.backupCloud?.id == spec.id,
+                    onClick = { viewModel.setBackupCloud(spec) },
+                    enabled = !state.sending,
+                    label = { Text(spec.label) },
+                    modifier = Modifier.testTag("backup_cloud_${spec.id}"),
+                )
+            }
         }
     }
 }
@@ -732,7 +772,12 @@ private fun OptionsPanel(
             text = {
                 Text(
                     "When neither your PC nor this device can answer, the whole conversation, with any attached excerpts and " +
-                        "notes added to a message, will be sent to ${state.provider.label} (the cloud provider picked here). " +
+                        "notes added to a message, will be sent to ${state.provider.label} (the cloud provider picked here)" +
+                        (
+                            state.backupCloud?.takeIf { state.backupCloudAvailable && it.id != state.provider.id }
+                                ?.let { ", or to ${it.label} (your backup) if ${state.provider.label} cannot answer" }
+                                .orEmpty()
+                        ) + ". " +
                         "Web search, if you switch it on, also becomes possible. Every reply says where it came from.",
                 )
             },

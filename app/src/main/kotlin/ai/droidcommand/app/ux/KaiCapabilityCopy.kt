@@ -53,6 +53,8 @@ object KaiCapabilityCopy {
                         "After the wake word, simple requests skip the AI: the time and date are answered on this phone, and quick commands like flashlight or volume go to the quick-command card. A command runs hands-free only if you ticked Don't ask again for it. Off until you turn it on."
                     AssistantCapability.EVENT_TRIGGERS ->
                         "When a chosen app posts a notification or the charger is plugged in, read it aloud, offer a quick command or a phone task, or run a harmless quick command you allowed. Never sends, calls, or pays. Needs notification access. Off until you turn it on."
+                    AssistantCapability.CLOUD_BACKUP_PROVIDER ->
+                        "Under the cloud fallback policy, pick a second cloud provider in Chat. It gets the conversation only when the first one is down, times out or is rate limited, never for a bad API key. Off until you turn it on."
                     else -> "Off until a later phase turns this on."
                 },
                 enabled = settings.isEnabled(capability),
@@ -83,5 +85,6 @@ object KaiCapabilityCopy {
         AssistantCapability.CUSTOM_ASSISTANTS -> "Custom assistants"
         AssistantCapability.VOICE_FAST_PATH -> "Voice fast path"
         AssistantCapability.EVENT_TRIGGERS -> "Event triggers"
+        AssistantCapability.CLOUD_BACKUP_PROVIDER -> "Backup cloud provider"
     }
 }

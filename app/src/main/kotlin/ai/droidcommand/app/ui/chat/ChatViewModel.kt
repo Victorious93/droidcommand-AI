@@ -197,6 +197,10 @@ data class ChatUiState(
     val cloudFallbackConfirmed: Boolean = false,
     /** True while the owner is being asked to confirm cloud fallback. */
     val confirmCloudFallback: Boolean = false,
+    /** True while the backup cloud provider capability is on (Settings, Advanced). */
+    val backupCloudAvailable: Boolean = false,
+    /** The cloud provider tried after [provider] fails with a transient error, or null for none. */
+    val backupCloud: CloudProviderSpec? = null,
     /** Where the last routed reply came from (endpoint, model, fallback reason, request size), or why nothing answered. */
     val routeSummary: String? = null,
     /**
@@ -357,7 +361,15 @@ class ChatViewModel @Inject constructor(
     /** Reads the saved policy. Runs off the main thread (it is a file). */
     private fun refreshInferencePolicy() {
         val saved = routeResolver.settings()
-        mutableState.update { it.copy(inferencePolicy = saved.policy, cloudFallbackConfirmed = saved.cloudFallbackConfirmed) }
+        val backupOn = runCatching { capabilities.load().cloudBackupProviderEnabled }.getOrDefault(false)
+        mutableState.update {
+            it.copy(
+                inferencePolicy = saved.policy,
+                cloudFallbackConfirmed = saved.cloudFallbackConfirmed,
+                backupCloudAvailable = backupOn,
+                backupCloud = saved.backupCloudId?.let(CloudProviderCatalog::byId),
+            )
+        }
     }
 
     /**
@@ -373,6 +385,21 @@ class ChatViewModel @Inject constructor(
     }
 
     fun confirmCloudFallback() = saveInferencePolicy(InferencePolicy.CLOUD_FALLBACK, confirmed = true)
+
+    /**
+     * Sets the backup cloud provider ([spec], or null for none). It is only ever used under confirmed cloud fallback
+     * and while its capability is on; the same provider as the one picked in Chat is not offered.
+     */
+    fun setBackupCloud(spec: CloudProviderSpec?) {
+        mutableState.update { it.copy(backupCloud = spec) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = runCatching { inferenceSettings.save(routeResolver.settings().copy(backupCloudId = spec?.id)) }
+            if (saved.isFailure) {
+                refreshInferencePolicy()
+                mutableState.update { it.copy(error = "The backup provider could not be saved, so it was not changed.") }
+            }
+        }
+    }
 
     fun dismissCloudFallback() = mutableState.update { it.copy(confirmCloudFallback = false) }
 

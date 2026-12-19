@@ -66,13 +66,17 @@ enum class InferencePolicy(val id: String, val label: String, val description: S
  * What is saved. [cloudFallbackConfirmed] is the owner's explicit yes to [InferencePolicy.CLOUD_FALLBACK]; without it
  * that policy is treated as [InferencePolicy.PC_THEN_DEVICE] ([effective]), so a policy value alone can never turn
  * cloud fallback on. [deviceModelId] and [pcKind] are the on-device model and PC server a routed policy uses; they are
- * kept here because Chat's own pick holds only one of the two at a time.
+ * kept here because Chat's own pick holds only one of the two at a time. [backupCloudId] is a second
+ * [ai.droidcommand.llm.factory.CloudProviderCatalog] id tried after the cloud provider picked in Chat when that one
+ * fails with a transient error (outage, timeout, rate limit); it is only used under confirmed cloud fallback and while
+ * the backup-provider capability is on.
  */
 data class InferenceSettings(
     val policy: InferencePolicy = InferencePolicy.MANUAL,
     val cloudFallbackConfirmed: Boolean = false,
     val deviceModelId: String? = null,
     val pcKind: PcHostKind? = null,
+    val backupCloudId: String? = null,
 ) {
     val effective: InferencePolicy
         get() = if (policy == InferencePolicy.CLOUD_FALLBACK && !cloudFallbackConfirmed) InferencePolicy.PC_THEN_DEVICE else policy
@@ -113,6 +117,7 @@ class FileInferenceSettingsStore(private val file: Path) : InferenceSettingsStor
             cloudFallbackConfirmed = props.getProperty(KEY_CLOUD_CONFIRMED) == "true",
             deviceModelId = props.getProperty(KEY_DEVICE_MODEL)?.takeIf { it.isNotBlank() },
             pcKind = PcHostKind.byId(props.getProperty(KEY_PC_KIND)),
+            backupCloudId = props.getProperty(KEY_BACKUP_CLOUD)?.trim()?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -123,6 +128,7 @@ class FileInferenceSettingsStore(private val file: Path) : InferenceSettingsStor
         props.setProperty(KEY_CLOUD_CONFIRMED, settings.cloudFallbackConfirmed.toString())
         settings.deviceModelId?.let { props.setProperty(KEY_DEVICE_MODEL, it) }
         settings.pcKind?.let { props.setProperty(KEY_PC_KIND, it.id) }
+        settings.backupCloudId?.let { props.setProperty(KEY_BACKUP_CLOUD, it) }
         file.parent?.let(Files::createDirectories)
         val tmp = file.resolveSibling("${file.fileName}.tmp")
         Files.newBufferedWriter(tmp).use { props.store(it, "droidcommand inference policy") }
@@ -138,5 +144,6 @@ class FileInferenceSettingsStore(private val file: Path) : InferenceSettingsStor
         const val KEY_CLOUD_CONFIRMED = "cloudFallbackConfirmed"
         const val KEY_DEVICE_MODEL = "deviceModelId"
         const val KEY_PC_KIND = "pcKind"
+        const val KEY_BACKUP_CLOUD = "backupCloudId"
     }
 }
