@@ -13,6 +13,9 @@ class KaiCapabilityCopyTest {
         val rows = KaiCapabilityCopy.rows()
         assertEquals(AssistantCapability.entries.toList(), rows.map { it.capability })
         assertEquals(21, rows.size)
+        val autonomy = rows.single { it.capability == AssistantCapability.TRUSTED_AUTONOMY }
+        assertFalse(autonomy.enabled)
+        assertTrue("vertical scrolls" in autonomy.detail)
         rows.forEach { row ->
             assertFalse(row.enabled, row.label)
             assertTrue(row.label.isNotBlank(), row.capability.wireName)

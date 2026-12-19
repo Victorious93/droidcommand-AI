@@ -20,7 +20,7 @@ class TrustedAutonomyTest {
     private fun screen(vararg nodes: String) = UiDumpParser.parse(
         """
         <hierarchy>
-          <node package="com.example.app" class="android.widget.FrameLayout" bounds="[0,0][100,100]">
+          <node package="com.example.app" class="android.widget.FrameLayout" scrollable="true" resource-id="com.example.app:id/list" bounds="[0,0][100,100]">
             ${nodes.joinToString("\n")}
           </node>
         </hierarchy>
@@ -43,23 +43,26 @@ class TrustedAutonomyTest {
     // --- classifier ---
 
     @Test
-    fun `navigation steps are low risk`() {
+    fun `only vertical scrolling on a scrollable screen is low risk`() {
         val obs = screen(button("Videos"))
+        val down = PhoneAction.Scroll(ScrollDirection.DOWN, "more")
+        assertEquals(StepRisk.LOW, StepRiskClassifier.grade(down, obs).risk)
+        val fixed = obs.copy(elements = obs.elements.map { it.copy(scrollable = false) })
+        assertEquals(StepRisk.NEEDS_APPROVAL, StepRiskClassifier.grade(down, fixed).risk)
         for (a in listOf(
-            PhoneAction.Scroll(ScrollDirection.DOWN, "more"),
+            PhoneAction.Scroll(ScrollDirection.LEFT, "more"),
             PhoneAction.Back("leave"),
             PhoneAction.Home("home"),
             PhoneAction.OpenApp("com.google.android.youtube", "open"),
         )) {
-            assertEquals(StepRisk.LOW, StepRiskClassifier.grade(a, obs).risk, a.toString())
+            assertEquals(StepRisk.NEEDS_APPROVAL, StepRiskClassifier.grade(a, obs).risk, a.toString())
         }
     }
 
     @Test
-    fun `plainly labelled tap is low risk, risky words need approval`() {
-        val obs = screen(button("Videos"), button("Post reply"), button("Save changes"), button(""), button("Call Mom"))
-        assertEquals(StepRisk.LOW, StepRiskClassifier.grade(PhoneAction.Tap(1, 0, 0, "x"), obs).risk)
-        for (id in 2..5) {
+    fun `all taps need approval regardless of language or label`() {
+        val obs = screen(button("Videos"), button("Post reply"), button("Save changes"), button(""), button("Call Mom"), button("Confirmar"))
+        for (id in 1..7) {
             assertEquals(StepRisk.NEEDS_APPROVAL, StepRiskClassifier.grade(PhoneAction.Tap(id, 0, 0, "x"), obs).risk, "element $id")
         }
     }
@@ -72,10 +75,10 @@ class TrustedAutonomyTest {
     }
 
     @Test
-    fun `typing is low risk only into a search field and without line breaks`() {
+    fun `typing always needs approval even on a search screen`() {
         val search = screen(searchBox)
         val compose = screen(messageBox)
-        assertEquals(StepRisk.LOW, StepRiskClassifier.grade(PhoneAction.Type("lofi music", "q"), search).risk)
+        assertEquals(StepRisk.NEEDS_APPROVAL, StepRiskClassifier.grade(PhoneAction.Type("lofi music", "q"), search).risk)
         assertEquals(StepRisk.NEEDS_APPROVAL, StepRiskClassifier.grade(PhoneAction.Type("a\nb", "q"), search).risk)
         assertEquals(StepRisk.NEEDS_APPROVAL, StepRiskClassifier.grade(PhoneAction.Type("hi mom", "q"), compose).risk)
     }
@@ -108,10 +111,10 @@ class TrustedAutonomyTest {
     fun `risky tap still waits and carries the grade`() {
         val s = run()
         s.start("reply")
-        val planned = plan(s, """{"action":"tap","element":1,"reason":"reply"}""", screen(button("Post reply")))
+        val planned = plan(s, """{"action":"tap","element":2,"reason":"reply"}""", screen(button("Post reply")))
         val waiting = assertIs<AfterPlan.AwaitingApproval>(planned)
         assertEquals(StepRisk.NEEDS_APPROVAL, waiting.grade?.risk)
-        assertTrue(waiting.grade!!.reason.contains("post"))
+        assertTrue(waiting.grade!!.reason.isNotBlank())
     }
 
     @Test
@@ -129,7 +132,7 @@ class TrustedAutonomyTest {
         val obs = screen(button("Videos"))
         val scroll = """{"action":"scroll","direction":"down","reason":"more"}"""
         repeat(2) {
-            assertIs<AfterPlan.AutoRun>(plan(s, scroll, obs))
+            assertIs<AfterPlan.AutoRun>(plan(s, scroll, screen(button("Page $it"))))
             s.executed(true, "scrolled")
         }
         val third = assertIs<AfterPlan.AwaitingApproval>(plan(s, scroll, obs))
@@ -137,6 +140,21 @@ class TrustedAutonomyTest {
         assertEquals(0, s.autoStepsInARow)
         s.executed(true, "scrolled")
         assertIs<AfterPlan.AutoRun>(plan(s, scroll, obs))
+    }
+
+    @Test
+    fun `auto scrolling stops on an unchanged screen or a short cycle`() {
+        val scroll = """{"action":"scroll","direction":"down"}"""
+        for (pages in listOf(listOf("A"), listOf("A", "B"))) {
+            val s = run()
+            s.start("Find the next event")
+            for (page in pages) {
+                assertIs<AfterPlan.AutoRun>(plan(s, scroll, screen(button(page))))
+                s.executed(true, "scrolled")
+            }
+            assertIs<AfterPlan.Stopped>(plan(s, scroll, screen(button("A"))))
+            assertIs<SupervisedState.Stopped>(s.state)
+        }
     }
 
     @Test

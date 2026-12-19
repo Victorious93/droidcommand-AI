@@ -26,6 +26,10 @@ object StopOverlay {
 
     @Volatile private var view: View? = null
 
+    @Volatile private var attached = false
+
+    fun available(): Boolean = attached && view?.context === DcaAccessibilityService.current && view != null
+
     fun show(onStop: () -> Unit) {
         main.post {
             if (view != null) return@post
@@ -44,6 +48,19 @@ object StopOverlay {
                     cornerRadius = 32 * density
                     setColor(Color.rgb(0xC6, 0x28, 0x28))
                 }
+                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) {
+                        if (view === v) attached = true
+                    }
+
+                    override fun onViewDetachedFromWindow(v: View) {
+                        if (view === v) {
+                            attached = false
+                            view = null
+                            onStop()
+                        }
+                    }
+                })
                 setOnClickListener {
                     hide()
                     onStop()
@@ -60,16 +77,21 @@ object StopOverlay {
                 x = (16 * density).toInt()
                 y = (96 * density).toInt()
             }
-            runCatching { wm.addView(button, params) }.onSuccess { view = button }
+            view = button
+            runCatching { wm.addView(button, params) }.onFailure {
+                attached = false
+                view = null
+            }
         }
     }
 
     fun hide() {
+        attached = false
         main.post {
             val current = view ?: return@post
             view = null
-            val service = DcaAccessibilityService.current
-            val wm = (service ?: current.context).getSystemService(WindowManager::class.java)
+            attached = false
+            val wm = current.context.getSystemService(WindowManager::class.java)
             runCatching { wm?.removeView(current) }
         }
     }

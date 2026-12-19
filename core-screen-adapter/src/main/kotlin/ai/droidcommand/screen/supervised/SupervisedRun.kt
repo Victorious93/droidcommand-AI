@@ -17,6 +17,9 @@ class SupervisedRun(
     private val trustedAutonomy: () -> Boolean = { false },
     private val maxAutoStepsInARow: Int = StepRiskClassifier.MAX_AUTO_STEPS_IN_A_ROW,
 ) {
+    private val recentScrolls = ArrayDeque<Pair<ScrollDirection, List<LabeledElement>>>()
+
+    @Volatile
     var state: SupervisedState = SupervisedState.Idle
         private set
     var goal: String = ""
@@ -48,6 +51,7 @@ class SupervisedRun(
         goal = trimmed
         runId = "run-${nowMs()}"
         stepsTaken = 0
+        recentScrolls.clear()
         autoStepsInARow = 0
         state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
         return SupervisedDecision.ReadScreen
@@ -86,10 +90,10 @@ class SupervisedRun(
     private fun ingestPlan(observation: ScreenObservation, plan: () -> PlanResult): AfterPlan {
         if (!enabled()) return stopPlan("The switch was turned off.")
         val current = state
-        if (current !is SupervisedState.Reading && current !is SupervisedState.AwaitingApproval) {
+        if (current !is SupervisedState.Reading) {
             return AfterPlan.Denied("No run is waiting for a step.")
         }
-        if (current is SupervisedState.Reading && nowMs() > current.deadlineMs) {
+        if (nowMs() > current.deadlineMs) {
             return stopPlan("This step timed out.")
         }
         if (stepsTaken >= maxSteps) {
@@ -122,6 +126,12 @@ class SupervisedRun(
                     )
                     val grade = StepRiskClassifier.grade(action, observation)
                     if (trustedAutonomy() && grade.risk == StepRisk.LOW && autoStepsInARow < maxAutoStepsInARow) {
+                        if (action is PhoneAction.Scroll) {
+                            val signature = action.direction to observation.elements
+                            if (signature in recentScrolls) return stopPlan("Scrolling repeated a screen. Check the app before continuing.")
+                            recentScrolls.addLast(signature)
+                            if (recentScrolls.size > 4) recentScrolls.removeFirst()
+                        }
                         autoStepsInARow += 1
                         state = SupervisedState.Executing(pending)
                         AfterPlan.AutoRun(pending, grade.reason)
@@ -152,6 +162,7 @@ class SupervisedRun(
             return ApproveDecision.Denied(finding.reason)
         }
         autoStepsInARow = 0
+        recentScrolls.clear()
         state = SupervisedState.Executing(pending)
         return ApproveDecision.Run(pending)
     }
@@ -195,7 +206,17 @@ data class PendingStep(
     val action: PhoneAction,
     val observation: ScreenObservation,
     val proposedAtMs: Long,
-)
+) {
+    fun approvalText(): String {
+        val target = when (action) {
+            is PhoneAction.Type -> "Insert ${kotlinx.serialization.json.JsonPrimitive(action.text)} into " +
+                (observation.focusedField()?.resourceId?.ifBlank { null } ?: "the focused field")
+            is PhoneAction.Tap -> "Tap ${observation.element(action.elementId)?.displayLabel()?.take(120)}"
+            else -> action.auditSummary()
+        }
+        return "${observation.packageName}\n$target"
+    }
+}
 
 sealed class SupervisedState {
     object Idle : SupervisedState()
