@@ -36,8 +36,8 @@ android {
 
 dependencies {
     api(project(":core-agent"))
-    implementation("androidx.room:room-runtime:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
     testImplementation(kotlin("test-junit"))
     // Real Room + SQLite on the JVM (no emulator): tests the DAO SQL, cascade delete and transaction.
     testImplementation("org.robolectric:robolectric:4.16.1")
