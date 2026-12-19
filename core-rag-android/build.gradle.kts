@@ -31,8 +31,8 @@ android {
 
 dependencies {
     api(project(":core-rag"))
-    implementation("androidx.room:room-runtime:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
     // Apache-2.0 port of Apache PDFBox for Android (com.tom-roush, Maven Central, last release 2.0.27.0).
     // The platform PdfRenderer only exposes text on very new Android versions, so this is the portable route.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
