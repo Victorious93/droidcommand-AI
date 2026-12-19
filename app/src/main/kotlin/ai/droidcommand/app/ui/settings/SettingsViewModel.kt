@@ -148,6 +148,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setVoiceFastPathEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(voiceFastPathEnabled = enabled))
+        refreshCapabilities()
+    }
+
     fun setCustomAssistantsEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(customAssistantsEnabled = enabled))
         refreshCapabilities()
