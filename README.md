@@ -35,7 +35,7 @@ _Steps above are taken from this repo’s build files / existing docs; anything 
   <img alt="Kotlin 2.4.10" src="https://img.shields.io/badge/Kotlin-2.4.10-7F52FF?logo=kotlin&logoColor=white">
   <img alt="JDK 21" src="https://img.shields.io/badge/JDK-21-orange">
   <img alt="minSdk 28" src="https://img.shields.io/badge/minSdk-28-3DDC84?logo=android&logoColor=white">
-  <img alt="License: none yet" src="https://img.shields.io/badge/license-not%20yet%20chosen-lightgrey">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 </p>
 
 <p align="center">
@@ -142,7 +142,8 @@ here unless the audit says what was actually run.
 | 🧰 **Security-tooling clients** | HackerAI, Pentest-Swarm, Metasploit and SET modules — all routed through the secure executor |
 | 🤖 **Bots & skills** | Helper-bot maker, skills, templates, MCP client, n8n bridge. A `SKILL.md` (or a zip with plain-text notes) can be imported from phone storage after a preview and an explicit tap; the switch is **off by default**, scripts are never run, and listed tools never grant permissions |
 | 🕒 **Check-ins** | `core-checkins`: notify-only scheduled check-ins. Each runs a short prompt on a timer, saves a history note and may show a notification. **Off by default**; the model is offered no tools, cannot approve anything and cannot start another run |
-| 📱 **Supervised phone control** | The AI looks at this phone's screen (Shizuku or ADB dump + screenshot) and proposes **one** tap, type, scroll, Back, Home, or open-app step. You approve each step on a card. **Off by default**; restoring a settings backup forces it off. Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. Never run on a real phone in this repo |
+| 📱 **Supervised phone control** | The AI looks at this phone's screen (Accessibility first, then Shizuku) and proposes **one** tap, type, scroll, Back, Home, or open-app step. You approve steps on a card. Optional Accessibility screenshot previews stay in the app cache. MCP reads and execution checks use the tree only. **Off by default**; restoring a settings backup forces it off. Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. Never run on a real phone in this repo |
+| 🚦 **Trusted autonomy** | Off by default and after restore. With the floating Stop button attached, up to eight vertical scrolls can run on a single identified scrollable view using Android scroll actions. A repeated screen stops the run. All taps, typing, app launches, navigation, MCP steps and replay steps still require approval. No physical-device validation yet. |
 | 📼 **Record and replay** | After a supervised run, save the steps and play them back with **no AI**. You still approve each step. Second switch, **off by default**; a settings restore forces it off. Recordings stay on this phone. Never run on a real phone ([`docs/RECORD_AND_REPLAY.md`](docs/RECORD_AND_REPLAY.md)) |
 | 📡 **On-phone model share** | `core-local-api`: optional loopback OpenAI-compatible HTTP for other apps **on this phone** to use the loaded GGUF or LiteRT-LM file. **Off by default**; text only; per-app keys; never LAN, tools, or cloud. See [`docs/LOCAL_SHARE.md`](docs/LOCAL_SHARE.md) |
 | 🃏 **Answer cards** | `core-generated-ui`: tappable answer cards in Chat |
@@ -334,10 +335,12 @@ only when `./gradlew test` passes for it. Device, root, live LLM credentials and
 
 ## 📜 License
 
-**This repository does not currently ship a `LICENSE` file.** Companion apps are independently licensed
-(notably Pentest-Swarm-AI from AGPL-3.0 upstream; VictorSuite from Termux/GPLv3). DCA integrates across process
-boundaries and does not vendor their source. Until a license is chosen, treat redistribution and contribution
-terms as undefined — add an SPDX license file before a public release.
+Licensed under the **Apache License, Version 2.0** ([`LICENSE`](LICENSE)); SPDX `Apache-2.0`. Bundled third-party
+notices stay under [`third_party/`](third_party/) (LiteRT-LM and Shizuku: Apache-2.0; Mermaid: MIT).
+
+Companion apps are independently licensed (notably Pentest-Swarm-AI from AGPL-3.0 upstream; VictorSuite from
+Termux/GPLv3). DCA integrates across process boundaries and does not vendor their source; GPL/AGPL code must not
+be linked into this repo.
 
 ---
 
