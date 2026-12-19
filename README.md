@@ -344,6 +344,8 @@ notices stay under [`third_party/`](third_party/) (LiteRT-LM and Shizuku: Apache
 Companion apps are independently licensed (notably Pentest-Swarm-AI from AGPL-3.0 upstream; VictorSuite from
 Termux/GPLv3). DCA integrates across process boundaries and does not vendor their source; GPL/AGPL code must not
 be linked into this repo.
+For on-device GGUF inference with the Vulkan backend, llama.cpp compiles shaders at runtime on the phone rather than bundling precompiled shaders. This can add setup time when the backend initializes; CPU inference doesn't use Vulkan shaders.
+
 The one exception is glslang's Bison-generated parser, linked into the Vulkan backend since llama.cpp v1.2.0
 under GPL-3.0's Bison exception; see [`third_party/vulkan-shaderc/NOTICE.md`](third_party/vulkan-shaderc/NOTICE.md).
 
