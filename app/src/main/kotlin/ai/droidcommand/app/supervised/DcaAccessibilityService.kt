@@ -9,13 +9,9 @@ import dagger.hilt.android.EntryPointAccessors
 /**
  * "DroidCommand screen control" in Android's Settings → Accessibility.
  *
- * This service never acts on its own. It does not react to accessibility events
- * (it asks only for window changes and ignores them), runs no timers and keeps
- * no data. It only lets [AccessibilityPhoneScreenAccess] read the screen and
- * perform one step after the owner taps Approve on a supervised-control card
- * ([ai.droidcommand.screen.supervised.SupervisedRun] is the gate; the
- * Supervised phone control switch must also be on). The owner turns the
- * service on and off in Android's own settings; this app cannot turn it on.
+ * Reads on request, ignoring accessibility events. The owner must enable the service in Android
+ * settings. Supervised actions need per-step approval except for opt-in, bounded vertical scrolling
+ * with the Stop overlay attached. MCP and recording replay always require per-step approval.
  *
  * When it connects (also after a reboot) it asks [PhoneAgentHost] to start or stop the coding-agent endpoint to match
  * the owner's switches; that endpoint is the same gate, with the owner's Allow on every session and step.
