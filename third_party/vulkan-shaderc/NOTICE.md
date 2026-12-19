@@ -28,7 +28,15 @@ part of this Apache-2.0 app. This is the one exception to the README's rule that
 linked into this repo; the owner accepted it on 2026-12-19 when choosing to move to llama.cpp
 v1.2.0. This note is not legal advice.
 
+## In the app
+
+The licence files of these four projects, of llama.cpp/ggml and of Vulkan-Headers are shipped in the
+APK as assets under `third_party_licenses/native/`, copied unchanged from the pinned revisions, with
+an index in `NOTICE.txt` (source: `core-llm-local-android/src/main/assets/third_party_licenses/native/`).
+
 ## Updating
 
-When the llama.cpp pin in `scripts/fetch-llama-cpp.sh` moves, re-read `sources.json` at the new tag
-and re-check each project's licence file at its new commit.
+When the llama.cpp pin in `scripts/fetch-llama-cpp.sh` moves, re-read `sources.json` at the new tag,
+re-check each project's licence file at its new commit, copy any changed licence file into the
+assets folder above, and update the commits in its `NOTICE.txt`. `NativeLicenceNoticesTest` checks
+that the index and the files match.
