@@ -94,9 +94,15 @@ class VoicePreviewReview(
     /** The preview that may be played right now, or null when there is none or it has expired. */
     fun playablePreview(): LocalVoicePreview? = state.let { if (it.phase == VoicePreviewPhase.READY) it.preview else null }
 
-    /** Marks a generation as started. The decision is cleared because a new preview is coming. */
+    /** Marks a generation as started. The previous preview and its decision no longer count. */
     fun beginGeneration(): VoicePreviewReviewState {
-        current = state.copy(decision = VoicePreviewDecision.NONE, message = "Generating the voice preview…")
+        current = state.copy(
+            phase = VoicePreviewPhase.EMPTY,
+            preview = null,
+            decision = VoicePreviewDecision.NONE,
+            message = "Generating the voice preview…",
+            expiresAtMs = null,
+        )
         return current
     }
 

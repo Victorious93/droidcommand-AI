@@ -102,16 +102,16 @@ class VoicePreviewReviewViewModel @Inject constructor(
         if (generationJob?.isActive == true) return
         stopPlayback()
         generationJob = viewModelScope.launch {
-            val forBinding = withContext(Dispatchers.IO) { s.beginGeneration() }
-            if (forBinding == null) {
+            val generation = withContext(Dispatchers.IO) { s.beginGeneration() }
+            if (generation == null) {
                 publish()
                 return@launch
             }
             mutable.value = mutable.value.copy(generating = true)
             publish()
-            val result = withContext(Dispatchers.IO) { s.synthesize(forBinding) }
+            val result = withContext(Dispatchers.IO) { s.synthesize(generation) }
             // Re-check consent and the draft: a result that finished after drafts were switched off is dropped.
-            withContext(Dispatchers.IO) { s.finishGeneration(forBinding, result) }
+            withContext(Dispatchers.IO) { s.finishGeneration(generation, result) }
             mutable.value = mutable.value.copy(generating = false)
             publish()
         }
@@ -161,7 +161,7 @@ class VoicePreviewReviewViewModel @Inject constructor(
             while (isActive) {
                 delay(TICK_MS)
                 val s = session ?: continue
-                if (mutable.value.generating) continue
+                // Observe revocation and local edits during synthesis too; a stale attempt must not be restored.
                 withContext(Dispatchers.IO) { s.refreshLocal() }
                 publish()
             }
