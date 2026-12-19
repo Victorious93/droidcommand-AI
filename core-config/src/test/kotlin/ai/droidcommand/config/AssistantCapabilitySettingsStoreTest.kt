@@ -139,6 +139,15 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn the backup cloud provider on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(AssistantCapabilitySettings(cloudBackupProviderEnabled = true))
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).isEnabled(AssistantCapability.CLOUD_BACKUP_PROVIDER))
+        assertFalse(FileAssistantCapabilitySettingsStore.decodeForRestore(encoded).cloudBackupProviderEnabled)
+        assertFalse(AssistantCapabilitySettings().cloudBackupProviderEnabled)
+        assertFalse(AssistantCapabilitySettings.DISABLED.cloudBackupProviderEnabled)
+    }
+
+    @Test
     fun `restoring a settings backup cannot silently turn custom assistants on`() {
         val encoded = FileAssistantCapabilitySettingsStore.encode(
             AssistantCapabilitySettings(customAssistantsEnabled = true, brainEnabled = true),
