@@ -420,6 +420,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.FASTER_ENGINE to "Faster engine (LiteRT-LM)",
         AssistantCapability.MODEL_SHELF to "Model shelf",
         AssistantCapability.CUSTOM_ASSISTANTS to "Custom assistants",
+        AssistantCapability.VOICE_FAST_PATH to "Voice fast path",
         AssistantCapability.EVENT_TRIGGERS to "Event triggers",
     )
     SectionLabel("Built-in features")
@@ -467,6 +468,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.FASTER_ENGINE -> viewModel.setFasterEngineEnabled(on)
                                 AssistantCapability.MODEL_SHELF -> viewModel.setModelShelfEnabled(on)
                                 AssistantCapability.CUSTOM_ASSISTANTS -> viewModel.setCustomAssistantsEnabled(on)
+                                AssistantCapability.VOICE_FAST_PATH -> viewModel.setVoiceFastPathEnabled(on)
                                 AssistantCapability.EVENT_TRIGGERS -> viewModel.setEventTriggersEnabled(on)
                                 else -> Unit
                             }

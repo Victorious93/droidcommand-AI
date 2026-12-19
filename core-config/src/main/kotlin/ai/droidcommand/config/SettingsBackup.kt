@@ -260,6 +260,7 @@ object SettingsBackup {
         AssistantCapability.FASTER_ENGINE -> "Faster engine"
         AssistantCapability.CUSTOM_ASSISTANTS -> "custom assistants"
         AssistantCapability.TRUSTED_AUTONOMY -> "trusted autonomy"
+        AssistantCapability.VOICE_FAST_PATH -> "voice fast path"
         AssistantCapability.EVENT_TRIGGERS -> "event triggers"
     }
 
