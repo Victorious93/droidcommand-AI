@@ -10,6 +10,7 @@ import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.prefs.CodingTunnelChoice
 import ai.droidcommand.app.quickcommands.QuickCommandRuntime
 import ai.droidcommand.app.supervised.agent.PhoneAgentHost
+import ai.droidcommand.app.triggers.TriggerRuntime
 import ai.droidcommand.app.ui.chat.ToolbarToggle
 import ai.droidcommand.checkins.CheckInCoordinator
 import ai.droidcommand.config.AssistantCapabilitySettings
@@ -43,6 +44,7 @@ class SettingsViewModel @Inject constructor(
     private val capabilityStore: AssistantCapabilitySettingsStore,
     private val checkIns: CheckInRuntime,
     private val quickCommands: QuickCommandRuntime,
+    private val triggers: TriggerRuntime,
     private val liteRtSettings: LiteRtSettings,
     private val phoneAgent: PhoneAgentHost,
 ) : ViewModel() {
@@ -145,6 +147,12 @@ class SettingsViewModel @Inject constructor(
 
     fun setRecordAndReplayEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(recordAndReplayEnabled = enabled))
+        refreshCapabilities()
+    }
+
+    fun setEventTriggersEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(eventTriggersEnabled = enabled))
+        triggers.applyMaster(enabled)
         refreshCapabilities()
     }
 
