@@ -322,6 +322,10 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
             )
         }
 
+        val voiceQuick by ai.droidcommand.app.quickcommands.QuickVoiceInbox.state.collectAsState()
+        LaunchedEffect(voiceQuick) {
+            ai.droidcommand.app.quickcommands.QuickVoiceInbox.consume()?.let(quickCommands::showFromVoice)
+        }
         QuickCommandBar(quickCommands)
 
         InputBar(
