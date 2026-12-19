@@ -22,32 +22,42 @@ class VoicePreviewReviewSessionTest {
     private val conversation = "conv-1"
     private var draft: VoicePreviewBinding? = VoicePreviewBinding("d1", "Hello there", conversation, "owner", "+15550001111")
     private var draftsOn = true
+    private var stopped = false
+    private var bindingReads = 0
+    private var duringBindingRead: () -> Unit = {}
     private var now = 5_000_000L
     private var synthesisRuns = 0
 
     /** Runs while the fake voice is "speaking", to change consent mid-synthesis. */
     private var duringSynthesis: () -> Unit = {}
 
-    private fun ready(): LocalVoicePreviewResult {
+    private fun ready(isCancelled: () -> Boolean = { false }, duringChunk: () -> Unit = {}): LocalVoicePreviewResult {
         val synth = object : NeuralSynthesizer {
             override val available = true
             override val sampleRate = 16_000
             override fun synthesize(text: String, onChunk: (FloatArray) -> Boolean) {
-                onChunk(FloatArray(800) { 0.1f })
+                if (onChunk(FloatArray(800) { 0.1f })) {
+                    duringChunk()
+                    onChunk(FloatArray(800) { 0.1f })
+                }
             }
         }
-        return LocalVoicePreviewBuilder(synth).build("Hello there")
+        return LocalVoicePreviewBuilder(synth).build("Hello there", isCancelled = isCancelled)
     }
 
     private fun session() = VoicePreviewReviewSession(
         draftId = "d1",
-        currentBinding = { draft },
+        currentBinding = {
+            bindingReads++
+            duringBindingRead()
+            draft
+        },
         localSnapshot = { draft?.let { VoicePreviewDraftSnapshot(it.draftId, it.transcript, it.conversation) } },
         conversationAllowed = { draftsOn && it == conversation },
-        synthesize = {
+        emergencyStopped = { stopped },
+        synthesize = { _, cancelled ->
             synthesisRuns++
-            duringSynthesis()
-            ready()
+            ready(cancelled, duringSynthesis)
         },
         clock = { now },
     )
@@ -283,6 +293,82 @@ class VoicePreviewReviewSessionTest {
         s.approve()
         assertEquals(VoicePreviewDecision.NONE, s.state!!.decision)
         assertNull(s.state!!.expiresAtMs)
+    }
+
+    @Test
+    fun `emergency stop refuses opening before recipient lookup or synthesis`() {
+        stopped = true
+        val s = session()
+        assertFalse(s.open())
+        assertEquals(VoicePreviewReviewSession.STOPPED_BEFORE_OPEN, s.unavailable)
+        assertEquals(0, bindingReads)
+        assertEquals(0, synthesisRuns)
+    }
+
+    @Test
+    fun `emergency stop engaged during recipient lookup refuses generation`() {
+        duringBindingRead = { stopped = true }
+        val s = session()
+        assertFalse(s.open())
+        assertEquals(VoicePreviewReviewSession.STOPPED_BEFORE_OPEN, s.unavailable)
+        assertEquals(1, bindingReads)
+        assertEquals(0, synthesisRuns)
+    }
+
+    @Test
+    fun `emergency stop during PCM synthesis cancels and discards the attempt`() {
+        val s = session()
+        assertTrue(s.open())
+        val generation = assertNotNull(s.beginGeneration())
+        duringSynthesis = { stopped = true }
+        val result = s.synthesize(generation)
+        assertEquals(LocalVoicePreviewResult.Rejected.CANCELLED, result)
+        assertTrue(s.revoked)
+        assertEquals(VoicePreviewReviewSession.STOPPED, s.state!!.message)
+        stopped = false
+        s.refreshLocal()
+        s.finishGeneration(generation, ready())
+        assertNull(s.playablePreview())
+        s.approve()
+        assertEquals(VoicePreviewDecision.NONE, s.state!!.decision)
+        duringSynthesis = {}
+        generate(s)
+        assertNotNull(s.playablePreview())
+    }
+
+    @Test
+    fun `emergency stop after approval clears audio and does not revive it on release`() {
+        val s = opened()
+        s.approve()
+        assertEquals(VoicePreviewDecision.APPROVED, s.state!!.decision)
+        val readsBeforeStop = bindingReads
+        stopped = true
+        assertNull(s.playablePreview())
+        s.approve()
+        assertNull(s.beginGeneration())
+        assertEquals(readsBeforeStop, bindingReads)
+        assertEquals(VoicePreviewDecision.NONE, s.state!!.decision)
+        assertEquals(VoicePreviewReviewSession.STOPPED, s.state!!.message)
+        stopped = false
+        s.refreshLocal()
+        assertNull(s.playablePreview())
+        assertFalse(s.revoked)
+        generate(s)
+        assertNotNull(s.playablePreview())
+    }
+
+    @Test
+    fun `worker cancellation during a PCM callback produces no playable preview`() {
+        val s = session()
+        assertTrue(s.open())
+        val generation = assertNotNull(s.beginGeneration())
+        var cancelled = false
+        duringSynthesis = { cancelled = true }
+        val result = s.synthesize(generation) { cancelled }
+        assertEquals(LocalVoicePreviewResult.Rejected.CANCELLED, result)
+        s.finishGeneration(generation, result)
+        assertNull(s.playablePreview())
+        assertEquals(VoicePreviewDecision.NONE, s.state!!.decision)
     }
 
     @Test
