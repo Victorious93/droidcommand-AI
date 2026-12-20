@@ -263,6 +263,7 @@ object SettingsBackup {
         AssistantCapability.VOICE_FAST_PATH -> "voice fast path"
         AssistantCapability.EVENT_TRIGGERS -> "event triggers"
         AssistantCapability.CLOUD_BACKUP_PROVIDER -> "backup cloud provider"
+        AssistantCapability.TALK_TO_PC -> "Talk to PC"
     }
 
     private fun capabilityDiff(

@@ -347,6 +347,30 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn Talk to PC on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(AssistantCapabilitySettings(talkToPcEnabled = true))
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).talkToPcEnabled)
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).isEnabled(AssistantCapability.TALK_TO_PC))
+        assertFalse(FileAssistantCapabilitySettingsStore.decodeForRestore(encoded).talkToPcEnabled)
+        assertFalse(AssistantCapabilitySettings().talkToPcEnabled)
+        assertFalse(AssistantCapabilitySettings.DISABLED.talkToPcEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("allowUiActions"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
+    fun `Talk to PC stays off unless the owner enables it`() {
+        val store = InMemoryAssistantCapabilitySettingsStore()
+        assertFalse(store.load().talkToPcEnabled)
+        assertFalse(AssistantCapabilitySettings().talkToPcEnabled)
+        store.save(AssistantCapabilitySettings(talkToPcEnabled = true))
+        assertTrue(store.load().talkToPcEnabled)
+        assertEquals(listOf(AssistantCapability.TALK_TO_PC), store.load().enabledCapabilities())
+    }
+
+    @Test
     fun `quick offline commands stay off unless the owner enables them`() {
         val store = InMemoryAssistantCapabilitySettingsStore()
         assertFalse(store.load().quickOfflineCommandsEnabled)
