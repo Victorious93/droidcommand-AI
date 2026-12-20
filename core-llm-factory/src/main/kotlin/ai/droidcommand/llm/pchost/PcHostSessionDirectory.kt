@@ -6,7 +6,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.Properties
 
-/** Last known status of an authorized VictorLinux / PC-hosted session. */
+/** Last result of a local PC metadata check, not a live VictorLinux job. */
 enum class PcSessionStatus(val id: String) {
     CONNECTED("connected"),
     DISCONNECTED("disconnected"),
@@ -22,12 +22,13 @@ enum class PcSessionStatus(val id: String) {
  * A read-only snapshot of one authorized private-host session. Opening it must never start a
  * job or send a turn: [PcHostSessionDirectory.inspect] only returns this record.
  *
- * [stale] is true when the last check could not reach the host. The host, reported model,
- * status and last update are what screens show.
+ * [stale] is true when the last check could not reach the host. The host, saved model selection,
+ * last-check status and check time are what screens show.
  */
 data class AuthorizedPcSession(
     val id: String,
     val host: String,
+    // Historical storage name: the local model selection, not the model reported by a run.
     val reportedModel: String,
     val status: PcSessionStatus,
     val lastUpdateMillis: Long,

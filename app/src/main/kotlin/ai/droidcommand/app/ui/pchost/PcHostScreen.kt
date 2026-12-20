@@ -228,7 +228,7 @@ private fun factColor(state: PcCheckState): Color {
 @Composable
 private fun SessionsSection(talk: TalkToPcUi, viewModel: PcHostViewModel) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    SectionLabel("Existing sessions")
+    SectionLabel("Last PC checks")
     DroidCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(PcHostCopy.SESSIONS_INTRO, style = MaterialTheme.typography.bodySmall, color = muted)
