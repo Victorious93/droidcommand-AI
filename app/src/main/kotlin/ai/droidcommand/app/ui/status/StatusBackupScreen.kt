@@ -98,8 +98,8 @@ fun StatusBackupScreen(
                 Text(
                     "Save or restore this app's built-in feature switches. The file never includes keys, tokens, " +
                         "passwords, a Hugging Face token, or share-server keys. Restore replaces the current switches " +
-                        "and turns every built-in feature off. Android's own backup is off for this app, so this is " +
-                        "the copy you can keep. This is not the macros backup below.",
+                        "and turns every feature switch off, including sharing the on-phone model. Android's own " +
+                        "backup is off for this app, so this is the copy you can keep. This is not the macros backup below.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -156,9 +156,8 @@ fun StatusBackupScreen(
             text = {
                 Text(
                     "This replaces the built-in feature switches on this phone with the file you pick. " +
-                        "Every built-in feature will be switched off, including supervised phone control, " +
-                        "Faster engine, quick offline commands, Model shelf, record and replay, custom assistants, " +
-                        "and share on-phone model. Keys and tokens are not in that file and will not come back. " +
+                        "Every feature switch will be turned off, including sharing the on-phone model. " +
+                        "Keys and tokens are not in that file and will not come back. " +
                         "Remote control stays off. Cancel leaves everything as it is.",
                 )
             },
