@@ -41,7 +41,10 @@ object ScreenHelpCatalog {
         body = "Your PC runs the model (with Ollama or another OpenAI-compatible server) and this phone sends each chat message to it. " +
             "The model file stays on the PC; nothing is imported onto the phone. It works whenever the phone can reach the PC, " +
             "on the same Wi-Fi or over your VPN, even when the internet is down. A model marked cloud-backed is different: " +
-            "the PC forwards it to an internet service. To run a model on the phone itself, import a .gguf file on the Models tab instead.",
+            "the PC forwards it to an internet service. With Talk to PC on (Advanced, off until you turn it on), Save and test connection " +
+            "shows three facts separately: can this PC be reached, is access still allowed, and is the chosen model on that PC. Unchecked stays unknown. " +
+            "A check never sends a chat. Existing sessions are listed here to look at; looking never starts a job. " +
+            "To run a model on the phone itself, import a .gguf file on the Models tab instead.",
     )
 
     val SETTINGS = ScreenHelp(
@@ -57,7 +60,7 @@ object ScreenHelpCatalog {
             "remote-control toggles, built-in Shizuku, and later Kai capabilities live here. " +
             "Those capabilities stay off until you turn them on (Brain, helper bots, skill files, " +
             "answer cards, scheduled check-ins, supervised phone control, record and replay, " +
-            "quick offline commands, Faster engine, the Model shelf, and custom assistants). " +
+            "quick offline commands, Faster engine, the Model shelf, custom assistants, and Talk to PC). " +
             "Remote control stays off until you turn it on and confirm. " +
             "Shizuku Start on boot stays off until you turn that on. " +
             "Sharing the on-phone model with other apps on this phone stays off until you turn that on and confirm. " +
