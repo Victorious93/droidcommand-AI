@@ -113,7 +113,10 @@ Pair confirmation opens; installing never makes an app trusted. **Auto-update** 
   Restoring a settings backup turns the shelf **off** and never restores a Hugging Face token. An optional token in
   Settings is stored encrypted and is only sent to huggingface.co.
 - **On your PC.** Settings → PC-hosted models lets Chat talk to Ollama or an OpenAI-compatible server on your PC over your LAN or VPN. This is
-  different from importing a `.gguf` onto the phone. See `docs/PC_HOSTED_MODELS.md`.
+  different from importing a `.gguf` onto the phone. With **Talk to PC** on (Advanced → Built-in features, off until you turn it on),
+  **Save and test connection** reports three facts separately: can this PC be reached, is access still allowed, and is the chosen model
+  on that PC. Unchecked stays unknown. A check never sends a chat. Existing sessions can be looked at; looking never starts a job.
+  Restoring a settings backup turns Talk to PC **off**. See `docs/PC_HOSTED_MODELS.md`.
 - **Cloud keys.** Settings holds API keys for Anthropic, OpenAI, Google (Gemini) and Groq. Keys are stored encrypted
   on this phone and never shown again after saving.
 - **Where text may go.** The inference policy (this device only / my PC only / prefer PC then device / confirmed
