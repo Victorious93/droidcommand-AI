@@ -9,6 +9,7 @@ import ai.droidcommand.app.ui.theme.DroidDangerButton
 import ai.droidcommand.app.ui.theme.DroidPrimaryButton
 import ai.droidcommand.app.ui.theme.DroidTextButton
 import ai.droidcommand.app.ux.ScreenHelpCatalog
+import ai.droidcommand.screen.supervised.FirstStepCheckState
 import ai.droidcommand.screen.supervised.PhoneRecording
 import android.app.Activity
 import android.content.Context
@@ -31,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,15 +45,33 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
 fun SupervisedScreen(viewModel: SupervisedViewModel = hiltViewModel()) {
     val ui by viewModel.state.collectAsState()
     val context = LocalContext.current
     val activity = context as? Activity
+    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
         // From an event-trigger notification tap: pre-fill only. The owner still taps Start.
         TriggerNavInbox.consumeGoal()?.let(viewModel::setGoal)
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onUiForeground(true)
+                Lifecycle.Event.ON_STOP -> viewModel.onUiForeground(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onUiForeground(false)
+        }
     }
 
     Column(
@@ -140,6 +160,7 @@ fun SupervisedScreen(viewModel: SupervisedViewModel = hiltViewModel()) {
                     ui.replaySteps.forEach { step ->
                         Text("${step.index}. ${step.summary()}", style = MaterialTheme.typography.bodySmall)
                     }
+                    ScreenCheckAction(ui, viewModel, activity, context)
                     DroidPrimaryButton(
                         onClick = {
                             viewModel.confirmReplay(
@@ -270,11 +291,14 @@ private fun RecordingsSection(ui: SupervisedUi, viewModel: SupervisedViewModel) 
     )
     if (ui.replaySteps.isNotEmpty() && !ui.previewingReplay) {
         DroidCard(modifier = Modifier.testTag("recording_steps_card")) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Steps", style = MaterialTheme.typography.titleSmall)
                 ui.replaySteps.forEach { step ->
                     Text("${step.index}. ${step.summary()}", style = MaterialTheme.typography.bodySmall)
                 }
+                val context = LocalContext.current
+                val activity = context as? Activity
+                ScreenCheckAction(ui, viewModel, activity, context)
             }
         }
     }
@@ -359,6 +383,45 @@ private fun Thumb(path: String?, label: String) {
         modifier = Modifier.fillMaxWidth().height(120.dp).testTag("supervised_thumb_$label"),
         contentScale = ContentScale.Fit,
     )
+}
+
+@Composable
+private fun ScreenCheckAction(
+    ui: SupervisedUi,
+    viewModel: SupervisedViewModel,
+    activity: Activity?,
+    context: Context,
+) {
+    val recordingId = ui.openedRecordingId ?: return
+    DroidTextButton(
+        onClick = {
+            viewModel.checkCurrentScreen(
+                id = recordingId,
+                hideApp = { activity?.moveTaskToBack(true) },
+                showApp = { bringAppForward(context) },
+            )
+        },
+        enabled = ui.enabled && !ui.busy && ui.pending == null,
+        modifier = Modifier.fillMaxWidth().testTag("recording_check_screen"),
+    ) { Text("Check current screen") }
+    Text(
+        "This is only a look. Replay will check again, and you still approve each step.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    ui.screenCheck?.let { result ->
+        val color = when (result.state) {
+            FirstStepCheckState.MATCHES -> MaterialTheme.colorScheme.primary
+            FirstStepCheckState.DOES_NOT_MATCH -> MaterialTheme.colorScheme.error
+            FirstStepCheckState.CANNOT_CHECK -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Text(
+            result.message(),
+            color = color,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag("recording_check_result"),
+        )
+    }
 }
 
 /** Android's own Accessibility list, where the owner turns DroidCommand screen control on or off. This app cannot. */
