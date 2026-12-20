@@ -4,7 +4,7 @@ Save a supervised phone-control run as a list of steps, then play it back later 
 
 Idea only from [droidrun/Mobilerun](https://github.com/droidrun/Mobilerun) (MIT). No source was copied.
 
-**Not run on a real phone.** JVM tests cover the file format, the on-screen matcher, secret-field redaction, per-step approval, import-starts-off, the default-off switch, and restore-forces-off.
+**Not run on a real phone.** JVM tests cover the file format, the on-screen matcher, secret-field redaction, per-step approval, import-starts-off, the default-off switch, restore-forces-off, and the first-step match check.
 
 ## How to turn it on and use it
 
@@ -12,7 +12,7 @@ Idea only from [droidrun/Mobilerun](https://github.com/droidrun/Mobilerun) (MIT)
 2. Turn on **Advanced → Built-in features → Record and replay**. It stays **off** until you do. Restoring a settings backup turns it off again.
 3. Run a supervised goal as usual (Advanced → This phone → Supervised phone control). Approve each step.
 4. When the run finishes, name it and tap **Save recording**. The steps stay on this phone.
-5. Later, open the recording, read the full step list, tap **Replay**, then **Approve this step** for each step (same card as supervised control). A big **Stop** button ends it.
+5. Later, open the recording, read the full step list. You can tap **Check current screen** for a one-time look (Matches / Doesn't match / Can't check). Then tap **Replay**, then **Approve this step** for each step (same card as supervised control). A big **Stop** button ends it. The look does not skip those checks.
 
 Imported recordings start **off**. You see their steps first. Turn one on only after you have looked at it.
 
@@ -29,11 +29,13 @@ Needs DroidCommand screen control (Android Settings → Accessibility) **or** Sh
 
 `allowUiActions` and `externalControlEnabled` are not changed. FleetCatalog is not touched. Certificate checks stay fail-closed.
 
-## Planned: can this replay start here?
+## Check current screen
 
-With a saved recording open and supervised control explicitly enabled, offer a foreground-only **Check current screen**. Reuse the existing first-step matcher. Show **Matches**, **Doesn't match** (with a short, redacted reason) or **Can't check** when screen access or a usable match is unavailable. Do not request broader permissions. Do not tap, generate an AI request, start replay, persist screen data, or monitor the screen in the background. The result is advisory: replay must re-check the current screen and ask for the normal per-step approvals, even after a match.
+With a saved recording open and supervised control on, tap **Check current screen**. It reads the screen once (the same first-step matcher replay uses) and shows **Matches**, **Doesn't match** (short, redacted reason) or **Can't check** when screen access or a usable match is unavailable. It does not request extra permissions, tap, ask a model, start replay, save the dump, or watch the screen in the background. Leaving this screen clears the result.
 
-Acceptance: on an authorized test surface, use synthetic matching, mismatching, changed and sensitive screens. No action or model request occurs; the preview expires on leaving the foreground, and sensitive text never appears in the result or logs. Existing stop and hand-back rules remain in effect.
+The look is advisory only. Replay still reads the screen again and still asks you to **Approve this step** for each step, even after a match. Stop and hand-back rules are unchanged.
+
+**Not run on a real phone.** JVM tests cover matching, mismatching, changed and sensitive screens, no tap or model request, expiry on leaving the foreground, and no secret text in the result or logs.
 
 ## File format (version 1)
 

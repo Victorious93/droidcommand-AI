@@ -4,6 +4,8 @@ import ai.droidcommand.screen.supervised.AfterObservation
 import ai.droidcommand.screen.supervised.AfterPlan
 import ai.droidcommand.screen.supervised.ApproveDecision
 import ai.droidcommand.screen.supervised.CaptureResult
+import ai.droidcommand.screen.supervised.FirstStepCheckResult
+import ai.droidcommand.screen.supervised.FirstStepMatchCheck
 import ai.droidcommand.screen.supervised.ImportResult
 import ai.droidcommand.screen.supervised.PendingStep
 import ai.droidcommand.screen.supervised.PerformResult
@@ -54,7 +56,9 @@ data class SupervisedUi(
     val canSave: Boolean = false,
     val recordings: List<PhoneRecording> = emptyList(),
     val replaySteps: List<RecordedStep> = emptyList(),
+    val openedRecordingId: String? = null,
     val previewingReplay: Boolean = false,
+    val screenCheck: FirstStepCheckResult? = null,
     val importJson: String = "",
     val exportJson: String? = null,
     val confirmDeleteId: String? = null,
@@ -78,6 +82,19 @@ class SupervisedViewModel @Inject constructor(
     @Volatile
     private var replay: ReplayRun? = null
     private val captured = mutableListOf<RecordedStep>()
+
+    private val firstStepCheck = FirstStepMatchCheck(
+        supervisedEnabled = { runtime.enabled() },
+        recordAndReplayEnabled = { runtime.recordAndReplayEnabled() },
+        accessAvailable = { runtime.access.isAvailable() },
+        capture = { runtime.access.capture() },
+    )
+
+    @Volatile
+    private var peekingForCheck = false
+
+    @Volatile
+    private var uiForeground = true
 
     init {
         refresh()
@@ -110,7 +127,60 @@ class SupervisedViewModel @Inject constructor(
 
     override fun onCleared() {
         stop()
+        firstStepCheck.leaveForeground()
         super.onCleared()
+    }
+
+    /**
+     * The match preview is only for the screen that is open. Leaving the
+     * foreground expires it. A brief hide used to read the app underneath
+     * does not count.
+     */
+    fun onUiForeground(foreground: Boolean) {
+        uiForeground = foreground
+        if (peekingForCheck) return
+        if (foreground) {
+            firstStepCheck.enterForeground()
+        } else {
+            firstStepCheck.leaveForeground()
+            mutable.update { it.copy(screenCheck = null) }
+        }
+    }
+
+    /**
+     * Read-only. Does not tap, ask a model, start replay, or keep the dump.
+     * Replay still re-checks and still needs Approve on every step.
+     */
+    fun checkCurrentScreen(id: String, hideApp: () -> Unit, showApp: () -> Unit) {
+        if (work?.isCompleted == false) return
+        work = viewModelScope.launch(Dispatchers.IO) {
+            refresh()
+            val recording = runtime.recordings.get(id)
+            val canPeek = recording != null &&
+                runtime.enabled() &&
+                runtime.recordAndReplayEnabled() &&
+                runtime.access.isAvailable()
+            peekingForCheck = canPeek
+            try {
+                if (canPeek) {
+                    firstStepCheck.enterForeground()
+                    hideApp()
+                    delay(700)
+                }
+                val result = firstStepCheck.check(recording)
+                mutable.update {
+                    it.copy(
+                        openedRecordingId = id,
+                        replaySteps = recording?.steps ?: it.replaySteps,
+                        screenCheck = result,
+                        error = null,
+                    )
+                }
+            } finally {
+                if (canPeek) showApp()
+                peekingForCheck = false
+            }
+        }
     }
 
     fun setGoal(text: String) {
@@ -164,6 +234,8 @@ class SupervisedViewModel @Inject constructor(
                             capturedCount = 0,
                             previewingReplay = false,
                             replaySteps = emptyList(),
+                            openedRecordingId = null,
+                            screenCheck = null,
                         )
                     }
                     hideApp()
@@ -269,6 +341,7 @@ class SupervisedViewModel @Inject constructor(
                 pending = null,
                 status = "Stopped.",
                 previewingReplay = false,
+                screenCheck = null,
                 canSave = runtime.recordAndReplayEnabled() && captured.isNotEmpty(),
                 capturedCount = captured.size,
                 saveName = it.saveName.ifBlank { it.goal.take(RecordingCodec.MAX_NAME_CHARS) },
@@ -314,7 +387,9 @@ class SupervisedViewModel @Inject constructor(
         val recording = runtime.recordings.get(id) ?: return
         mutable.update {
             it.selectedHint(recording).copy(
+                openedRecordingId = recording.id,
                 previewingReplay = false,
+                screenCheck = null,
                 error = if (!recording.enabled) {
                     "This recording is off. Look at the steps below, then turn it on before replaying."
                 } else {
@@ -355,8 +430,10 @@ class SupervisedViewModel @Inject constructor(
                     replay = run
                     mutable.update {
                         it.copy(
+                            openedRecordingId = recording.id,
                             replaySteps = started.steps,
                             previewingReplay = true,
+                            screenCheck = null,
                             running = true,
                             pending = null,
                             error = null,
@@ -377,7 +454,15 @@ class SupervisedViewModel @Inject constructor(
             val run = replay ?: return@launch
             when (val next = run.confirmPreview()) {
                 ReplayDecision.ReadScreen -> {
-                    mutable.update { it.copy(previewingReplay = false, busy = true, status = "Reading the screen…", error = null) }
+                    mutable.update {
+                        it.copy(
+                            previewingReplay = false,
+                            screenCheck = null,
+                            busy = true,
+                            status = "Reading the screen…",
+                            error = null,
+                        )
+                    }
                     hideApp()
                     try {
                         delay(700)
@@ -415,7 +500,9 @@ class SupervisedViewModel @Inject constructor(
                 confirmDeleteId = null,
                 recordings = runtime.recordings.all(),
                 replaySteps = emptyList(),
+                openedRecordingId = null,
                 previewingReplay = false,
+                screenCheck = null,
                 status = "Recording deleted.",
             )
         }
@@ -465,6 +552,8 @@ class SupervisedViewModel @Inject constructor(
                         importJson = "",
                         recordings = runtime.recordings.all(),
                         replaySteps = result.recording.steps,
+                        openedRecordingId = result.recording.id,
+                        screenCheck = null,
                         error = null,
                         status = "Imported “${result.recording.name}” (off). Check the steps, then turn it on before first use.",
                     )
