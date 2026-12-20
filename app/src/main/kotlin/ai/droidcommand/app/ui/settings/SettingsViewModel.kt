@@ -171,6 +171,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setTalkToPcEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(talkToPcEnabled = enabled))
+        refreshCapabilities()
+    }
+
     fun setCustomAssistantsEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(customAssistantsEnabled = enabled))
         refreshCapabilities()

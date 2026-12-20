@@ -39,6 +39,7 @@ enum class AssistantCapability(val wireName: String) {
     VOICE_FAST_PATH("voiceFastPathEnabled"),
     EVENT_TRIGGERS("eventTriggersEnabled"),
     CLOUD_BACKUP_PROVIDER("cloudBackupProviderEnabled"),
+    TALK_TO_PC("talkToPcEnabled"),
 }
 
 data class AssistantCapabilitySettings(
@@ -66,6 +67,7 @@ data class AssistantCapabilitySettings(
     val voiceFastPathEnabled: Boolean = false,
     val eventTriggersEnabled: Boolean = false,
     val cloudBackupProviderEnabled: Boolean = false,
+    val talkToPcEnabled: Boolean = false,
 ) {
     fun isEnabled(capability: AssistantCapability): Boolean = when (capability) {
         AssistantCapability.MCP_CLIENT -> mcpClientEnabled
@@ -92,6 +94,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.VOICE_FAST_PATH -> voiceFastPathEnabled
         AssistantCapability.EVENT_TRIGGERS -> eventTriggersEnabled
         AssistantCapability.CLOUD_BACKUP_PROVIDER -> cloudBackupProviderEnabled
+        AssistantCapability.TALK_TO_PC -> talkToPcEnabled
     }
 
     fun disabledReason(capability: AssistantCapability): String =
@@ -130,6 +133,7 @@ data class AssistantCapabilitySettings(
                 voiceFastPathEnabled = reader.optionalBoolean(ConfigKeys.VOICE_FAST_PATH_ENABLED),
                 eventTriggersEnabled = reader.optionalBoolean(ConfigKeys.EVENT_TRIGGERS_ENABLED),
                 cloudBackupProviderEnabled = reader.optionalBoolean(ConfigKeys.CLOUD_BACKUP_PROVIDER_ENABLED),
+                talkToPcEnabled = reader.optionalBoolean(ConfigKeys.TALK_TO_PC_ENABLED),
             )
         }
     }

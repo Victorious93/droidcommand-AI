@@ -70,9 +70,11 @@ import ai.droidcommand.llm.factory.CloudPromptClient
 import ai.droidcommand.llm.factory.CloudProviderCatalog
 import ai.droidcommand.llm.factory.CloudProviderSpec
 import ai.droidcommand.llm.litert.OnDeviceEngineSelection
+import ai.droidcommand.llm.pchost.FilePcHostSessionDirectory
 import ai.droidcommand.llm.pchost.FilePcHostSettingsStore
 import ai.droidcommand.llm.pchost.PcHostClient
 import ai.droidcommand.llm.pchost.PcHostKind
+import ai.droidcommand.llm.pchost.PcHostSessionDirectory
 import ai.droidcommand.llm.pchost.PcHostSettingsStore
 import ai.droidcommand.llm.routing.CloudChoice
 import ai.droidcommand.llm.routing.ExtraDeviceModel
@@ -517,6 +519,12 @@ object AppModule {
     @Singleton
     fun providePcHostSettingsStore(@ApplicationContext context: Context): PcHostSettingsStore =
         FilePcHostSettingsStore(context.filesDir.toPath().resolve("pc-hosts.properties"))
+
+    /** Last-known authorized Talk to PC sessions. Host, model, status and last update only — no keys. */
+    @Provides
+    @Singleton
+    fun providePcHostSessionDirectory(@ApplicationContext context: Context): PcHostSessionDirectory =
+        FilePcHostSessionDirectory(context.filesDir.toPath().resolve("pc-sessions.properties"))
 
     @Provides
     @Singleton

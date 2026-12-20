@@ -22,6 +22,7 @@ class SettingsBackupApplierTest {
                 modelShelfEnabled = true,
                 recordAndReplayEnabled = true,
                 customAssistantsEnabled = true,
+                talkToPcEnabled = true,
                 brainEnabled = true,
                 botMakerEnabled = true,
             ),
@@ -56,6 +57,7 @@ class SettingsBackupApplierTest {
         assertFalse(applied.capabilities.modelShelfEnabled)
         assertFalse(applied.capabilities.recordAndReplayEnabled)
         assertFalse(applied.capabilities.customAssistantsEnabled)
+        assertFalse(applied.capabilities.talkToPcEnabled)
         assertTrue(applied.capabilities.brainEnabled)
         assertTrue(applied.capabilities.botMakerEnabled)
         assertFalse(applied.share.enabled)

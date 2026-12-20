@@ -83,6 +83,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
             appendLine("${AssistantCapability.VOICE_FAST_PATH.wireName}=${settings.voiceFastPathEnabled}")
             appendLine("${AssistantCapability.EVENT_TRIGGERS.wireName}=${settings.eventTriggersEnabled}")
             appendLine("${AssistantCapability.CLOUD_BACKUP_PROVIDER.wireName}=${settings.cloudBackupProviderEnabled}")
+            appendLine("${AssistantCapability.TALK_TO_PC.wireName}=${settings.talkToPcEnabled}")
         }
 
         /**
@@ -126,16 +127,17 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 voiceFastPathEnabled = flag(AssistantCapability.VOICE_FAST_PATH.wireName),
                 eventTriggersEnabled = flag(AssistantCapability.EVENT_TRIGGERS.wireName),
                 cloudBackupProviderEnabled = flag(AssistantCapability.CLOUD_BACKUP_PROVIDER.wireName),
+                talkToPcEnabled = flag(AssistantCapability.TALK_TO_PC.wireName),
             )
         }
 
         /**
          * Backup/restore decode. Always leaves answer cards, scheduled check-ins,
          * skill file import, supervised phone control, record-and-replay, the
-         * Model shelf, the faster engine, quick offline commands, and custom
-         * assistants off: restoring a file must not silently turn those switches
-         * on. The owner still has to flip them in Settings. A Hugging Face token
-         * is never in this file. Used by [SettingsBackup.parse].
+         * Model shelf, the faster engine, quick offline commands, custom
+         * assistants, and Talk to PC off: restoring a file must not silently turn
+         * those switches on. The owner still has to flip them in Settings. A
+         * Hugging Face token is never in this file. Used by [SettingsBackup.parse].
          */
         fun decodeForRestore(text: String): AssistantCapabilitySettings =
             decode(text).copy(
@@ -153,6 +155,7 @@ class FileAssistantCapabilitySettingsStore(private val file: Path) : AssistantCa
                 voiceFastPathEnabled = false,
                 eventTriggersEnabled = false,
                 cloudBackupProviderEnabled = false,
+                talkToPcEnabled = false,
             )
     }
 
