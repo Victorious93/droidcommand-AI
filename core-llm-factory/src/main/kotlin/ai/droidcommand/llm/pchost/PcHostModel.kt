@@ -112,6 +112,16 @@ object PcHostCopy {
     const val CHAT_ONLY =
         "Used by AI Chat only. Plans, one-step commands, the assist pop-ups and memory extraction still use the cloud provider or the on-device model."
 
+    const val CHECK_INTRO =
+        "Save and test connection reports three things separately. Unchecked stays unknown. " +
+            "A check never sends a chat and never falls back to the cloud."
+
+    const val SESSIONS_INTRO =
+        "Existing sessions on this phone. Looking at one never starts a job or sends a message."
+
+    const val SESSIONS_EMPTY =
+        "No authorized sessions yet. Save and test a connection while Talk to PC is on."
+
     /** One line under "Test connection" after the server answered. [savedModel] is the model picked earlier, if any. */
     fun reachable(kind: PcHostKind, version: String?, models: List<PcHostModel>, savedModel: String?): String {
         val server = kind.label + version?.let { " $it" }.orEmpty()
@@ -133,4 +143,19 @@ object PcHostCopy {
             ?.let { " The model saved earlier, \"$it\", is not on the server any more: pick another." }.orEmpty()
         return "Connected to $server. ${models.size} model${if (models.size == 1) "" else "s"}. $split$gone"
     }
+
+    /** One line for an authorized session's status. A disconnected result is called stale. */
+    fun sessionStatus(session: AuthorizedPcSession): String =
+        if (session.stale) "Status: disconnected (stale)" else "Status: connected"
+
+    fun sessionLastUpdate(millis: Long): String {
+        if (millis <= 0L) return "Last update: not recorded"
+        val fmt = java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale.ROOT)
+        return "Last update: ${fmt.format(java.util.Date(millis))}"
+    }
+
+    fun sessionHost(session: AuthorizedPcSession): String = "Host: ${session.host}"
+
+    fun sessionModel(session: AuthorizedPcSession): String =
+        if (session.reportedModel.isBlank()) "Model: not reported" else "Model: ${session.reportedModel}"
 }

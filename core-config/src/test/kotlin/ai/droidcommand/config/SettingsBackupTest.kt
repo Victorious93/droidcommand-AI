@@ -39,6 +39,7 @@ class SettingsBackupTest {
         assertFalse(text.contains("@openai/codex"), text)
         assertTrue(text.contains("kind=${SettingsBackup.KIND}"))
         assertTrue(text.contains("supervisedPhoneControlEnabled=true"))
+        assertTrue(text.contains("talkToPcEnabled=true"))
         assertTrue(text.contains("enabled=true"))
     }
 
@@ -72,6 +73,7 @@ class SettingsBackupTest {
         assertFalse(parsed.capabilities.generatedUiEnabled)
         assertFalse(parsed.capabilities.scheduledCheckInsEnabled)
         assertFalse(parsed.capabilities.skillFileImportEnabled)
+        assertFalse(parsed.capabilities.talkToPcEnabled)
         assertTrue(parsed.capabilities.brainEnabled)
         assertTrue(parsed.capabilities.botMakerEnabled)
         assertTrue(parsed.capabilities.skillScriptsEnabled)
@@ -203,6 +205,7 @@ class SettingsBackupTest {
         val previous = AssistantCapabilitySettings(
             supervisedPhoneControlEnabled = true,
             fasterEngineEnabled = true,
+            talkToPcEnabled = true,
             brainEnabled = true,
         )
         val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
@@ -212,6 +215,7 @@ class SettingsBackupTest {
         assertTrue(summary.contains("switched off"), summary)
         assertTrue(summary.contains("supervised phone control"), summary)
         assertTrue(summary.contains("Faster engine"), summary)
+        assertTrue(summary.contains("Talk to PC"), summary)
         assertTrue(summary.contains("Share on-phone model was on and is now off"), summary)
         assertTrue(summary.contains("Brain notes"), summary)
         assertTrue(summary.contains("Remote control was not changed"), summary)
@@ -238,6 +242,7 @@ class SettingsBackupTest {
         quickOfflineCommandsEnabled = true,
         fasterEngineEnabled = true,
         customAssistantsEnabled = true,
+        talkToPcEnabled = true,
     )
 
     private fun envelope(vararg bodyLines: String): String = buildString {
