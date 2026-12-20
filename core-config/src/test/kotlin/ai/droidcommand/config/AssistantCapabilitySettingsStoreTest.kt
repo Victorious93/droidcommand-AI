@@ -68,6 +68,25 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup forces every AssistantCapability off`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(AssistantCapabilitySettings.allEnabled())
+        val live = FileAssistantCapabilitySettingsStore.decode(encoded)
+        assertEquals(AssistantCapability.entries.toList(), live.enabledCapabilities())
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertEquals(AssistantCapabilitySettings.DISABLED, restored)
+        for (capability in AssistantCapability.entries) {
+            assertFalse(restored.isEnabled(capability), capability.wireName)
+        }
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("allowUiActions"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+        assertFalse(encoded.contains("token"))
+    }
+
+    @Test
     fun `restoring a settings backup cannot silently turn answer cards on`() {
         val encoded = FileAssistantCapabilitySettingsStore.encode(
             AssistantCapabilitySettings(generatedUiEnabled = true, brainEnabled = true),
@@ -79,7 +98,7 @@ class AssistantCapabilitySettingsStoreTest {
             encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
         )
         assertFalse(restored.generatedUiEnabled)
-        assertTrue(restored.brainEnabled)
+        assertFalse(restored.brainEnabled)
         assertFalse(restored.mcpClientEnabled)
         assertFalse(encoded.contains("externalControlEnabled"))
     }
@@ -96,7 +115,7 @@ class AssistantCapabilitySettingsStoreTest {
             encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
         )
         assertFalse(restored.skillFileImportEnabled)
-        assertTrue(restored.brainEnabled)
+        assertFalse(restored.brainEnabled)
         assertFalse(restored.generatedUiEnabled)
         assertFalse(encoded.contains("externalControlEnabled"))
         assertFalse(encoded.contains("password"))
@@ -159,7 +178,7 @@ class AssistantCapabilitySettingsStoreTest {
             encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
         )
         assertFalse(restored.customAssistantsEnabled)
-        assertTrue(restored.brainEnabled)
+        assertFalse(restored.brainEnabled)
         assertFalse(restored.generatedUiEnabled)
         assertFalse(restored.modelShelfEnabled)
         assertFalse(restored.fasterEngineEnabled)
@@ -181,7 +200,7 @@ class AssistantCapabilitySettingsStoreTest {
             encoded + "\nexternalControlEnabled=true\nallowUiActions=true\nhuggingface.hub.token=hf_notreal\n",
         )
         assertFalse(restored.modelShelfEnabled)
-        assertTrue(restored.brainEnabled)
+        assertFalse(restored.brainEnabled)
         assertFalse(restored.generatedUiEnabled)
         assertFalse(restored.supervisedPhoneControlEnabled)
         assertFalse(restored.fasterEngineEnabled)
@@ -207,7 +226,7 @@ class AssistantCapabilitySettingsStoreTest {
             encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
         )
         assertFalse(restored.supervisedPhoneControlEnabled)
-        assertTrue(restored.brainEnabled)
+        assertFalse(restored.brainEnabled)
         assertFalse(restored.generatedUiEnabled)
         assertFalse(restored.modelShelfEnabled)
         assertFalse(encoded.contains("externalControlEnabled"))
@@ -259,7 +278,7 @@ class AssistantCapabilitySettingsStoreTest {
             encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
         )
         assertFalse(restored.fasterEngineEnabled)
-        assertTrue(restored.brainEnabled)
+        assertFalse(restored.brainEnabled)
         assertFalse(restored.generatedUiEnabled)
         assertFalse(restored.supervisedPhoneControlEnabled)
         assertFalse(restored.modelShelfEnabled)
@@ -335,7 +354,7 @@ class AssistantCapabilitySettingsStoreTest {
             encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
         )
         assertFalse(restored.quickOfflineCommandsEnabled)
-        assertTrue(restored.brainEnabled)
+        assertFalse(restored.brainEnabled)
         assertFalse(restored.generatedUiEnabled)
         assertFalse(restored.supervisedPhoneControlEnabled)
         assertFalse(restored.fasterEngineEnabled)

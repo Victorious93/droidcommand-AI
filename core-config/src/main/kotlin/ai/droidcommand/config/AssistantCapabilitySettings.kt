@@ -97,6 +97,46 @@ data class AssistantCapabilitySettings(
         AssistantCapability.TALK_TO_PC -> talkToPcEnabled
     }
 
+    /**
+     * Exhaustive setter for one [AssistantCapability]. A new enum entry will not
+     * compile until this `when` (and [isEnabled]) handle it, so backup restore
+     * cannot miss a future switch.
+     */
+    fun withEnabled(capability: AssistantCapability, enabled: Boolean): AssistantCapabilitySettings =
+        when (capability) {
+            AssistantCapability.MCP_CLIENT -> copy(mcpClientEnabled = enabled)
+            AssistantCapability.LINUX_ENVIRONMENT -> copy(linuxEnvironmentEnabled = enabled)
+            AssistantCapability.BACKGROUND_AUTOMATION -> copy(backgroundAutomationEnabled = enabled)
+            AssistantCapability.MAILBOX_ACCESS -> copy(mailboxAccessEnabled = enabled)
+            AssistantCapability.SMS_ACCESS -> copy(smsAccessEnabled = enabled)
+            AssistantCapability.CLOUD_TRANSFER -> copy(cloudTransferEnabled = enabled)
+            AssistantCapability.GENERATED_UI -> copy(generatedUiEnabled = enabled)
+            AssistantCapability.SCHEDULED_CHECKINS -> copy(scheduledCheckInsEnabled = enabled)
+            AssistantCapability.SKILL_SCRIPTS -> copy(skillScriptsEnabled = enabled)
+            AssistantCapability.SKILL_FILE_IMPORT -> copy(skillFileImportEnabled = enabled)
+            AssistantCapability.SUPERVISED_PHONE_CONTROL -> copy(supervisedPhoneControlEnabled = enabled)
+            AssistantCapability.RECORD_AND_REPLAY -> copy(recordAndReplayEnabled = enabled)
+            AssistantCapability.AGENT_PHONE_CONTROL -> copy(agentPhoneControlEnabled = enabled)
+            AssistantCapability.KAI_BUILD -> copy(kaiBuildEnabled = enabled)
+            AssistantCapability.BRAIN -> copy(brainEnabled = enabled)
+            AssistantCapability.BOT_MAKER -> copy(botMakerEnabled = enabled)
+            AssistantCapability.MODEL_SHELF -> copy(modelShelfEnabled = enabled)
+            AssistantCapability.QUICK_OFFLINE_COMMANDS -> copy(quickOfflineCommandsEnabled = enabled)
+            AssistantCapability.FASTER_ENGINE -> copy(fasterEngineEnabled = enabled)
+            AssistantCapability.CUSTOM_ASSISTANTS -> copy(customAssistantsEnabled = enabled)
+            AssistantCapability.TRUSTED_AUTONOMY -> copy(trustedAutonomyEnabled = enabled)
+            AssistantCapability.VOICE_FAST_PATH -> copy(voiceFastPathEnabled = enabled)
+            AssistantCapability.EVENT_TRIGGERS -> copy(eventTriggersEnabled = enabled)
+            AssistantCapability.CLOUD_BACKUP_PROVIDER -> copy(cloudBackupProviderEnabled = enabled)
+            AssistantCapability.TALK_TO_PC -> copy(talkToPcEnabled = enabled)
+        }
+
+    /** Every [AssistantCapability] off. Used by settings-backup restore. */
+    fun forcedOffForRestore(): AssistantCapabilitySettings =
+        AssistantCapability.entries.fold(this) { acc, capability ->
+            acc.withEnabled(capability, false)
+        }
+
     fun disabledReason(capability: AssistantCapability): String =
         "${capability.wireName} is disabled until enabled in Settings; new work will not start."
 
@@ -105,6 +145,12 @@ data class AssistantCapabilitySettings(
 
     companion object {
         val DISABLED = AssistantCapabilitySettings()
+
+        /** Every [AssistantCapability] on. Tests use this so a new switch cannot be omitted. */
+        fun allEnabled(): AssistantCapabilitySettings =
+            AssistantCapability.entries.fold(DISABLED) { acc, capability ->
+                acc.withEnabled(capability, true)
+            }
 
         fun load(source: ConfigSource): AssistantCapabilitySettings {
             val reader = ConfigReader(source)
