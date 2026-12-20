@@ -107,6 +107,8 @@ object ScreenHelpCatalog {
             "turned on in Android's Settings → Accessibility, or Shizuku running. " +
             "After a run you can save the steps as a recording and play them back later with no AI, " +
             "if Record and replay is also on. You still approve every step. " +
+            "Open a recording and tap Check current screen for a one-time look at whether the first step " +
+            "matches; replay still checks again and still asks you each step. " +
             "Remote control and Chat UI taps stay off.",
     )
 
