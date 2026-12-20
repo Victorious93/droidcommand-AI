@@ -226,7 +226,7 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
         CurrentModelCard(state)
         SectionLabel("Performance Dashboard")
         if (state.installed.any { it.id == state.activeId } || state.benchmark.running) {
-            LocalBenchmarkCard(state, viewModel::benchmarkSelected, viewModel::stopBenchmark)
+            LocalBenchmarkCard(state, viewModel::benchmarkSelected, viewModel::stopBenchmark, viewModel::select)
         } else {
             DroidNote("Select a supported on-device model in Models to run a phone speed test.")
         }
@@ -313,7 +313,7 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
         }
     }
     if (state.installed.any { it.id == state.activeId } || state.benchmark.running) {
-        LocalBenchmarkCard(state, viewModel::benchmarkSelected, viewModel::stopBenchmark)
+        LocalBenchmarkCard(state, viewModel::benchmarkSelected, viewModel::stopBenchmark, viewModel::select)
     }
     if (state.installed.isEmpty()) {
         DroidCard(modifier = Modifier.testTag("models_empty"), borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) {
@@ -450,17 +450,35 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
 // Catalog
 
 @Composable
-private fun LocalBenchmarkCard(state: ModelsUiState, onStart: () -> Unit, onStop: () -> Unit) {
+private fun LocalBenchmarkCard(
+    state: ModelsUiState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onUseSmaller: (String) -> Unit,
+) {
     val test = state.benchmark
     val label = state.installed.firstOrNull { it.id == (if (test.running) test.modelId else state.activeId) }?.label
+    val precheck = when {
+        test.precheck != null && (test.running || test.modelId == state.activeId) -> test.precheck
+        else -> state.memoryPrecheck
+    }
     DroidCard(modifier = Modifier.testTag("models_local_benchmark")) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Test this model on my phone", style = MaterialTheme.typography.titleSmall)
             label?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Text(
-                "Runs a short built-in prompt on the model already loaded by on-device Chat. No network or chat history.",
+                "Shows an estimate of RAM before anything is loaded. A short built-in prompt runs only after you tap Run test, and only on a model Chat has already loaded. No network or chat history.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            ModelsPresentation.memoryPrecheckLines(precheck).forEach { Text(it) }
+            val smallerId = precheck?.suggestedModelId
+            val smallerLabel = precheck?.suggestedModelLabel
+            if (!test.running && smallerId != null && smallerLabel != null) {
+                DroidSecondaryButton(
+                    onClick = { onUseSmaller(smallerId) },
+                    modifier = Modifier.testTag("models_use_smaller_model"),
+                ) { Text("Use $smallerLabel") }
+            }
             if (test.running) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 DroidSecondaryButton(onClick = onStop, enabled = !test.stopping) {
@@ -468,13 +486,12 @@ private fun LocalBenchmarkCard(state: ModelsUiState, onStart: () -> Unit, onStop
                 }
             } else {
                 if (test.modelId == state.activeId) test.notice?.let { DroidNote(it) }
-                ModelsPresentation.warmBenchmarkLines(state.activeId, test.modelId, test.sample).forEach { Text(it) }
-                if (test.modelId == state.activeId && test.sample?.observedPeakRssBytes != null) {
-                    Text(
-                        "Includes the loaded model and other app work. Short spikes may not be sampled.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+                ModelsPresentation.warmBenchmarkLines(
+                    state.activeId,
+                    test.modelId,
+                    test.sample,
+                    test.fallbackFrom,
+                ).forEach { Text(it) }
                 DroidSecondaryButton(
                     onClick = onStart,
                     enabled = state.activeId != null && state.nativeProblem == null,

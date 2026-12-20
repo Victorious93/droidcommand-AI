@@ -1,6 +1,8 @@
 package ai.droidcommand.app.ui.models
 
 import ai.droidcommand.llm.local.BackendKind
+import ai.droidcommand.llm.local.MemoryPrecheckResult
+import ai.droidcommand.llm.local.MemoryPrecheckVerdict
 import ai.droidcommand.llm.local.RamFitVerdict
 import ai.droidcommand.llm.local.SavedSpeedTest
 import ai.droidcommand.llm.local.WarmBenchmarkSample
@@ -139,11 +141,11 @@ class ModelsPresentationTest {
         val sample = WarmBenchmarkSample(BackendKind.VULKAN, 25.25, 1_250.0, 20, 5_767_168L)
         assertEquals(
             listOf(
-                "Backend used: Vulkan",
-                "First text: 25.3 ms",
-                "Generation: 1250.0 ms",
-                "Output: 20 text fragments (16.0/s)",
-                "Sampled app memory peak: 5.5 MiB (not GPU memory)",
+                "Measured — not the estimate above",
+                "Engine that ran: Vulkan",
+                "Time to first token: 25.3 ms (measured)",
+                "Generation speed: 16.0 text fragments/s (measured)",
+                "Peak app memory: 5.5 MiB (measured; includes the loaded model and other app work; not GPU memory)",
             ),
             ModelsPresentation.warmBenchmarkLines("model", "model", sample),
         )
@@ -153,19 +155,85 @@ class ModelsPresentationTest {
     fun `warm benchmark displays true token throughput without relabeling first text`() {
         val sample = WarmBenchmarkSample(BackendKind.CPU, 10.0, 500.0, 2, generatedTokens = 3)
         val lines = ModelsPresentation.warmBenchmarkLines("model", "model", sample)
-        assertEquals("First text: 10.0 ms", lines[1])
-        assertEquals("Output: 3 generated tokens (6.0/s including prompt processing)", lines[3])
+        assertEquals("Time to first token: 10.0 ms (measured)", lines[2])
+        assertEquals("Generation speed: 6.0 tokens/s including prompt processing (measured)", lines[3])
     }
 
     @Test
     fun `warm benchmark results do not carry over to another model`() {
         val sample = WarmBenchmarkSample(BackendKind.CPU, 5.0, 100.0, 8)
         assertEquals(
-            "Sampled app memory peak: unavailable",
+            "Peak app memory: not measured",
             ModelsPresentation.warmBenchmarkLines("model", "model", sample).last(),
         )
         assertTrue(ModelsPresentation.warmBenchmarkLines("other", "model", sample).isEmpty())
         assertTrue(ModelsPresentation.warmBenchmarkLines(null, "model", sample).isEmpty())
         assertTrue(ModelsPresentation.warmBenchmarkLines("model", "model", null).isEmpty())
+    }
+
+    @Test
+    fun `measured readout names a fallback engine honestly`() {
+        val sample = WarmBenchmarkSample(BackendKind.CPU, 12.0, 200.0, 4)
+        val lines = ModelsPresentation.warmBenchmarkLines("model", "model", sample, fallbackFrom = BackendKind.VULKAN)
+        assertEquals(
+            "Engine that ran: CPU. Vulkan was requested, but this phone does not support it.",
+            lines[1],
+        )
+        assertTrue(lines.first().contains("not the estimate"))
+    }
+
+    @Test
+    fun `pre-check lines keep the estimate distinct from a measured run and never claim a missing fit`() {
+        val mb = 1024L * 1024L
+        val fit = MemoryPrecheckResult(
+            verdict = MemoryPrecheckVerdict.FITS,
+            modelId = "qwen",
+            contextTokens = 2048,
+            estimatedModelBytes = 400L * mb,
+            estimatedContextBytes = 2L * mb,
+            estimatedTotalBytes = 402L * mb,
+            headroomBytes = 5L * 1024 * mb,
+            totalRamBytes = 8L * 1024 * mb,
+            summary = "unused",
+            suggestion = null,
+            allowLoad = true,
+            allowWarmBenchmark = true,
+            claimsFits = true,
+        )
+        val fitLines = ModelsPresentation.memoryPrecheckLines(fit)
+        assertEquals("Estimate before load — not a guarantee", fitLines.first())
+        assertTrue(fitLines.any { it.startsWith("Model: about") })
+        assertTrue(fitLines.any { it.contains("2048 tokens") })
+        assertTrue(fitLines.any { it.contains("free") })
+        assertTrue(fitLines.last().contains("estimate, not a guarantee"))
+        assertFalse(fitLines.any { it.contains("Measured") })
+
+        val tooBig = fit.copy(
+            verdict = MemoryPrecheckVerdict.TOO_LARGE,
+            claimsFits = false,
+            allowLoad = false,
+            suggestion = "Pick a smaller model, or set up a VictorLinux PC under Settings → PC-hosted models.",
+        )
+        val tooBigLines = ModelsPresentation.memoryPrecheckLines(tooBig)
+        assertTrue(tooBigLines.any { it.contains("too large") })
+        assertTrue(tooBigLines.any { it.contains("was not loaded") })
+        assertTrue(tooBigLines.any { it.contains("VictorLinux PC") })
+        assertFalse(tooBigLines.any { it.contains("Looks like this model can fit") })
+
+        val missing = fit.copy(
+            verdict = MemoryPrecheckVerdict.UNAVAILABLE,
+            claimsFits = false,
+            allowLoad = false,
+            estimatedModelBytes = null,
+            estimatedContextBytes = null,
+            estimatedTotalBytes = null,
+            headroomBytes = null,
+            totalRamBytes = null,
+        )
+        val missingLines = ModelsPresentation.memoryPrecheckLines(missing)
+        assertTrue(missingLines.any { it.contains("Could not estimate") })
+        assertTrue(missingLines.any { it.contains("not a claim that the model fits") })
+        assertFalse(missingLines.any { it.contains("Looks like this model can fit") })
+        assertTrue(ModelsPresentation.memoryPrecheckLines(null).isEmpty())
     }
 }
