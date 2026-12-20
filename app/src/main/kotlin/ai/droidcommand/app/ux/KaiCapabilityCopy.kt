@@ -56,7 +56,7 @@ object KaiCapabilityCopy {
                     AssistantCapability.CLOUD_BACKUP_PROVIDER ->
                         "Under the cloud fallback policy, pick a second cloud provider in Chat. It gets the conversation only when the first one is down, times out or is rate limited, never for a bad API key. Off until you turn it on."
                     AssistantCapability.TALK_TO_PC ->
-                        "Check that your PC can be reached, that access is still allowed, and that the chosen model is on that PC. Also list existing sessions. A check never sends a chat or falls back to the cloud. Off until you turn it on."
+                        "Check that your PC can be reached, whether model listing succeeded, and what model location the server reported. Also list saved PC checks. A check never sends a chat or falls back to the cloud. Off until you turn it on."
                     else -> "Off until a later phase turns this on."
                 },
                 enabled = settings.isEnabled(capability),

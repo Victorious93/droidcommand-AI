@@ -83,7 +83,7 @@ class PcHostDiagnosticsTest {
             assertEquals(PcCheckState.OK, report.reachability.state)
             assertEquals(PcCheckState.OK, report.authorization.state)
             assertEquals(PcCheckState.FAILED, report.model.state)
-            assertTrue(report.model.message.contains("not on this PC"))
+            assertTrue(report.model.message.contains("not listed by this server"))
             assertTrue(server.requests.none { inferencePath(it.path) })
             assertTrue(server.requests.none { it.path.contains("/v1/chat") })
         }
@@ -134,6 +134,24 @@ class PcHostDiagnosticsTest {
             assertEquals(PcCheckState.OK, report.authorization.state)
             assertEquals(PcCheckState.FAILED, report.model.state)
             assertTrue(report.model.message.contains("internet"))
+        }
+    }
+
+    @Test
+    fun `generic model listing does not prove execution on this PC`() {
+        FakePcServer { request, conn ->
+            when (request.path) {
+                "/v1/models" -> conn.respond(200, """{"data":[{"id":"test-model"}]}""")
+                else -> conn.respond(404, "{}")
+            }
+        }.use { server ->
+            val addr = (PcHostAddress.parse(PcHostKind.OPENAI_COMPATIBLE, server.address) as PcHostAddressParse.Ok).address
+            val report = PcHostDiagnostics.check(PcHostKind.OPENAI_COMPATIBLE, addr, "test-model", key = null, client)
+            assertEquals(PcCheckState.OK, report.reachability.state)
+            assertEquals(PcCheckState.OK, report.authorization.state)
+            assertEquals(PcCheckState.UNKNOWN, report.model.state)
+            assertTrue(report.model.message.contains("execution location unknown"))
+            assertEquals(listOf("/v1/models"), server.requests.map { it.path })
         }
     }
 

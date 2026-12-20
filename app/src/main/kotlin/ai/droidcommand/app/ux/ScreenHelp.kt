@@ -38,12 +38,12 @@ object ScreenHelpCatalog {
 
     val PC_HOSTS = ScreenHelp(
         title = "What are PC-hosted models?",
-        body = "Your PC runs the model (with Ollama or another OpenAI-compatible server) and this phone sends each chat message to it. " +
-            "The model file stays on the PC; nothing is imported onto the phone. It works whenever the phone can reach the PC, " +
+        body = "This phone sends each chat message to your PC server (Ollama or OpenAI-compatible); an unverified server may forward it. " +
+            "Nothing is imported onto the phone. A local PC model works whenever the phone can reach the PC, " +
             "on the same Wi-Fi or over your VPN, even when the internet is down. A model marked cloud-backed is different: " +
             "the PC forwards it to an internet service. With Talk to PC on (Advanced, off until you turn it on), Save and test connection " +
-            "shows three facts separately: can this PC be reached, is access still allowed, and is the chosen model on that PC. Unchecked stays unknown. " +
-            "A check never sends a chat. Existing sessions are listed here to look at; looking never starts a job. " +
+            "shows three facts separately: can this PC be reached, did the model listing succeed, and what model location did the server report. Unchecked stays unknown. " +
+            "A check never sends a chat. Last PC checks are local snapshots; looking never starts a job. " +
             "To run a model on the phone itself, import a .gguf file on the Models tab instead.",
     )
 
