@@ -423,6 +423,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.VOICE_FAST_PATH to "Voice fast path",
         AssistantCapability.EVENT_TRIGGERS to "Event triggers",
         AssistantCapability.CLOUD_BACKUP_PROVIDER to "Backup cloud provider",
+        AssistantCapability.TALK_TO_PC to "Talk to PC",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -472,6 +473,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.VOICE_FAST_PATH -> viewModel.setVoiceFastPathEnabled(on)
                                 AssistantCapability.EVENT_TRIGGERS -> viewModel.setEventTriggersEnabled(on)
                                 AssistantCapability.CLOUD_BACKUP_PROVIDER -> viewModel.setCloudBackupProviderEnabled(on)
+                                AssistantCapability.TALK_TO_PC -> viewModel.setTalkToPcEnabled(on)
                                 else -> Unit
                             }
                         },
