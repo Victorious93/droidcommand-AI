@@ -7,7 +7,7 @@ import ai.droidcommand.config.AssistantCapabilitySettings
  * Owner-facing labels for the Kai-integration gates.
  * The gates themselves stay default OFF. Brain, Bot Maker, Skill files, Skill file import,
  * Answer cards, Scheduled check-ins, Supervised phone control, Record and replay,
- * Quick offline commands, Faster engine, the Model shelf, and Custom assistants can be turned on.
+ * Quick offline commands, Faster engine, the Model shelf, Custom assistants, and Talk to PC can be turned on.
  */
 data class KaiCapabilityRow(
     val capability: AssistantCapability,
@@ -55,6 +55,8 @@ object KaiCapabilityCopy {
                         "When a chosen app posts a notification or the charger is plugged in, read it aloud, offer a quick command or a phone task, or run a harmless quick command you allowed. Never sends, calls, or pays. Needs notification access. Off until you turn it on."
                     AssistantCapability.CLOUD_BACKUP_PROVIDER ->
                         "Under the cloud fallback policy, pick a second cloud provider in Chat. It gets the conversation only when the first one is down, times out or is rate limited, never for a bad API key. Off until you turn it on."
+                    AssistantCapability.TALK_TO_PC ->
+                        "Check that your PC can be reached, that access is still allowed, and that the chosen model is on that PC. Also list existing sessions. A check never sends a chat or falls back to the cloud. Off until you turn it on."
                     else -> "Off until a later phase turns this on."
                 },
                 enabled = settings.isEnabled(capability),
@@ -86,5 +88,6 @@ object KaiCapabilityCopy {
         AssistantCapability.VOICE_FAST_PATH -> "Voice fast path"
         AssistantCapability.EVENT_TRIGGERS -> "Event triggers"
         AssistantCapability.CLOUD_BACKUP_PROVIDER -> "Backup cloud provider"
+        AssistantCapability.TALK_TO_PC -> "Talk to PC"
     }
 }
