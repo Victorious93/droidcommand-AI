@@ -101,8 +101,8 @@ object PcHostToolNotices {
 object PcHostCopy {
     /** Shown on the settings screen and in Help: the two ways to use a model without a cloud provider, and how they differ. */
     const val TWO_WORKFLOWS =
-        "Two different things. PC-hosted: the model stays on your PC and every message is sent to the PC, which writes the reply; " +
-            "nothing is copied to this phone, and it works whenever the phone can reach the PC (same Wi-Fi or VPN), with or without internet. " +
+        "Two different things. PC-hosted: every message is sent to the PC server; the server may run the model locally or forward the request. " +
+            "Nothing is copied to this phone. A local PC model can work over Wi-Fi or VPN without internet. " +
             "On-device: you import a .gguf model file onto this phone (Models tab) and the phone itself writes the reply; no PC and no network are involved."
 
     const val TOOLS =
@@ -117,10 +117,10 @@ object PcHostCopy {
             "A check never sends a chat and never falls back to the cloud."
 
     const val SESSIONS_INTRO =
-        "Existing sessions on this phone. Looking at one never starts a job or sends a message."
+        "Saved connection checks on this phone, not running VictorLinux jobs. Looking at one never starts a job or sends a message."
 
     const val SESSIONS_EMPTY =
-        "No authorized sessions yet. Save and test a connection while Talk to PC is on."
+        "No saved connection checks yet. Save and test a connection while Talk to PC is on."
 
     /** One line under "Test connection" after the server answered. [savedModel] is the model picked earlier, if any. */
     fun reachable(kind: PcHostKind, version: String?, models: List<PcHostModel>, savedModel: String?): String {
@@ -136,8 +136,9 @@ object PcHostCopy {
         val local = models.count { it.location == PcModelLocation.SERVER_LOCAL }
         val split = when {
             local + cloud == 0 -> "This kind of server does not say where each model runs."
-            cloud == 0 -> "All of them run on your PC."
-            else -> "$local on your PC, $cloud cloud-backed (the PC forwards those to the internet)."
+            local + cloud < models.size -> "$local reported on your PC, $cloud cloud-backed, ${models.size - local - cloud} location unknown."
+            cloud == 0 -> "All are reported on your PC."
+            else -> "$local reported on your PC, $cloud cloud-backed (the PC forwards those to the internet)."
         }
         val gone = savedModel?.takeIf { it.isNotBlank() && models.none { m -> m.id == it } }
             ?.let { " The model saved earlier, \"$it\", is not on the server any more: pick another." }.orEmpty()
@@ -146,7 +147,7 @@ object PcHostCopy {
 
     /** One line for an authorized session's status. A disconnected result is called stale. */
     fun sessionStatus(session: AuthorizedPcSession): String =
-        if (session.stale) "Status: disconnected (stale)" else "Status: connected"
+        if (session.stale) "Last check: disconnected (stale)" else "Last check: model listing succeeded"
 
     fun sessionLastUpdate(millis: Long): String {
         if (millis <= 0L) return "Last update: not recorded"
@@ -157,5 +158,5 @@ object PcHostCopy {
     fun sessionHost(session: AuthorizedPcSession): String = "Host: ${session.host}"
 
     fun sessionModel(session: AuthorizedPcSession): String =
-        if (session.reportedModel.isBlank()) "Model: not reported" else "Model: ${session.reportedModel}"
+        if (session.reportedModel.isBlank()) "Saved model selection: none" else "Saved model selection: ${session.reportedModel}"
 }
