@@ -3,8 +3,9 @@
 The phone is the control panel, not the trainer. Start with one owner, one paired
 PC, and one reviewed local training job. Keep the existing Models tab and
 inference policy. This preview opens from **Models → On this phone** and reuses the
-current model card and the existing on-device benchmark. It makes no new PC
-request and changes no settings or routing.
+current model card and the existing on-device benchmark, including the RAM
+estimate shown before a test and the measured engine / speed / peak memory after
+an owner-started run. It makes no new PC request and changes no settings or routing.
 
 | Section | Source of truth | What the phone should eventually do |
 | --- | --- | --- |

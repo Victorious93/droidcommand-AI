@@ -24,7 +24,13 @@ import ai.droidcommand.llm.local.HuggingFaceGgufClient
 import ai.droidcommand.llm.local.HuggingFaceGgufFile
 import ai.droidcommand.llm.local.HuggingFaceRepoHit
 import ai.droidcommand.llm.local.HuggingFaceSearchResult
+import ai.droidcommand.llm.local.BackendKind
 import ai.droidcommand.llm.local.InferenceException
+import ai.droidcommand.llm.local.LocalBenchmarkGate
+import ai.droidcommand.llm.local.LocalModelMemoryPrecheck
+import ai.droidcommand.llm.local.MemoryPrecheckCandidate
+import ai.droidcommand.llm.local.MemoryPrecheckRequest
+import ai.droidcommand.llm.local.MemoryPrecheckResult
 import ai.droidcommand.llm.local.ModelMetadata
 import ai.droidcommand.llm.local.PhoneProfile
 import ai.droidcommand.llm.local.SavedSpeedTest
@@ -34,6 +40,8 @@ import ai.droidcommand.llm.local.WarmBenchmarkSample
 import ai.droidcommand.llm.local.WillItRun
 import ai.droidcommand.llm.local.WillItRunAssessment
 import ai.droidcommand.llm.local.WillItRunVerdict
+import ai.droidcommand.llm.pchost.PcHostKind
+import ai.droidcommand.llm.pchost.PcHostSettingsStore
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -89,6 +97,10 @@ data class ModelBenchmarkUi(
     val stopping: Boolean = false,
     val sample: WarmBenchmarkSample? = null,
     val notice: String? = null,
+    val precheck: MemoryPrecheckResult? = null,
+    val actualBackend: BackendKind? = null,
+    val fallbackFrom: BackendKind? = null,
+    val unsupportedBackend: Boolean = false,
 )
 
 data class ModelsUiState(
@@ -115,6 +127,8 @@ data class ModelsUiState(
     val explainAllFiles: Boolean = false,
     val confirmDeleteId: String? = null,
     val benchmark: ModelBenchmarkUi = ModelBenchmarkUi(),
+    /** Latest pre-load RAM estimate for the selected on-phone model. Never a load or a route change. */
+    val memoryPrecheck: MemoryPrecheckResult? = null,
     val shelfEnabled: Boolean = false,
     val pendingDownload: PendingModelDownload? = null,
     val offerSpeedTestId: String? = null,
@@ -131,6 +145,7 @@ class ModelsViewModel @Inject constructor(
     private val capabilities: AssistantCapabilitySettingsStore,
     private val downloads: ModelDownloadScheduler,
     private val vault: EncryptedSecretsVault,
+    private val pcHosts: PcHostSettingsStore,
 ) : ViewModel() {
     private val prefs = context.getSharedPreferences("chat_prefs", Context.MODE_PRIVATE)
     private val speedTests: SpeedTestStore = FileSpeedTestStore(context.filesDir.toPath().resolve("local-speed-tests.txt"))
@@ -176,6 +191,9 @@ class ModelsViewModel @Inject constructor(
             val allFiles = hasAllFilesAccess()
             val scanned = if (scan && allFiles) runtime.scanStorage() else emptyList()
             val saved = speedTests.load().associateBy { it.modelId }
+            val precheck = installed.firstOrNull { it.id == active }?.let { model ->
+                LocalModelMemoryPrecheck.assess(memoryRequest(model, installed))
+            }
             mutableState.update {
                 it.copy(
                     installed = installed,
@@ -191,6 +209,7 @@ class ModelsViewModel @Inject constructor(
                     ramFreeBytes = snap?.availableBytes ?: deviceAvailable(),
                     shelfEnabled = capabilities.load().modelShelfEnabled,
                     savedSpeedTests = saved,
+                    memoryPrecheck = precheck,
                 )
             }
             catalog.forEach { watchDownload(it.entry.metadata) }
@@ -369,8 +388,15 @@ class ModelsViewModel @Inject constructor(
         if (mutableState.value.activeId != id) stopBenchmark()
         selectForChat(id)
         mutableState.update {
+            val model = it.installed.firstOrNull { row -> row.id == id }
+            val precheck = model?.let { row -> LocalModelMemoryPrecheck.assess(memoryRequest(row, it.installed)) }
             val benchmark = it.benchmark.takeIf { test -> test.running || test.modelId == id } ?: ModelBenchmarkUi()
-            it.copy(activeId = id, status = "Selected. Chat will run this model on the device.", benchmark = benchmark)
+            it.copy(
+                activeId = id,
+                status = "Selected. Chat will run this model on the device.",
+                benchmark = benchmark,
+                memoryPrecheck = precheck,
+            )
         }
     }
 
@@ -388,33 +414,46 @@ class ModelsViewModel @Inject constructor(
 
     /**
      * One-tap speed test using the existing warm benchmark. Does not change Chat's selected model.
-     * Results stay on this phone; nothing is uploaded.
+     * Results stay on this phone; nothing is uploaded. A too-large or unknown RAM estimate never loads,
+     * unloads, starts a PC request, or falls back to the cloud.
      */
     private fun runSpeedTest(id: String, requireActive: Boolean) {
         val current = mutableState.value
         if (current.benchmark.running || current.nativeProblem != null || current.installed.none { it.id == id }) return
         if (requireActive && current.activeId != id) return
-        mutableState.update { it.copy(benchmark = ModelBenchmarkUi(modelId = id, running = true), offerSpeedTestId = null) }
+        val model = current.installed.first { it.id == id }
+        mutableState.update {
+            it.copy(
+                benchmark = ModelBenchmarkUi(modelId = id, running = true, precheck = it.memoryPrecheck),
+                offerSpeedTestId = null,
+            )
+        }
         benchmarkJob = viewModelScope.launch {
-            var result = ModelBenchmarkUi()
+            var result = ModelBenchmarkUi(modelId = id, precheck = current.memoryPrecheck)
             try {
-                val sample = withContext(Dispatchers.IO) {
+                val report = withContext(Dispatchers.IO) {
                     // Never create a provider or load a model for this test.
-                    val measured = runtime.resources.pool?.benchmarkWarm(id, cancelled = { !isActive })
-                    if (measured != null) persistSpeedTest(id, measured)
-                    measured
+                    val report = LocalBenchmarkGate.run(memoryRequest(model, current.installed)) {
+                        runtime.resources.pool?.benchmarkWarm(id, cancelled = { !isActive })
+                    }
+                    if (report.sample != null) persistSpeedTest(id, report.sample)
+                    report
                 }
                 result = ModelBenchmarkUi(
                     modelId = id,
-                    sample = sample,
-                    notice = if (sample == null) {
-                        "No sample. Get a reply from this model in on-device Chat, then try again. Chat's selected model was not changed."
-                    } else {
-                        null
-                    },
+                    sample = report.sample,
+                    notice = report.notice,
+                    precheck = report.precheck,
+                    actualBackend = report.actualBackend,
+                    fallbackFrom = report.fallbackFrom,
+                    unsupportedBackend = report.unsupportedBackend,
                 )
             } catch (_: InferenceException) {
-                result = ModelBenchmarkUi(modelId = id, notice = "This test couldn't finish on the loaded model.")
+                result = ModelBenchmarkUi(
+                    modelId = id,
+                    notice = "This test couldn't finish on the loaded model.",
+                    precheck = current.memoryPrecheck,
+                )
             } finally {
                 val finished = result
                 val show = isActive
@@ -425,6 +464,7 @@ class ModelsViewModel @Inject constructor(
                     ui.copy(
                         benchmark = if (show) finished else ModelBenchmarkUi(),
                         savedSpeedTests = saved ?: ui.savedSpeedTests,
+                        memoryPrecheck = finished.precheck ?: ui.memoryPrecheck,
                     )
                 }
             }
@@ -654,6 +694,39 @@ class ModelsViewModel @Inject constructor(
 
     private fun willItRun(size: Long, contextTokens: Int, phone: PhoneProfile): WillItRunAssessment =
         WillItRun.assess(size, contextTokens, phone)
+
+    private fun memoryRequest(
+        model: ImportedModel,
+        installed: List<ImportedModel> = mutableState.value.installed,
+    ): MemoryPrecheckRequest {
+        val snap = runtime.resources.memory?.snapshot()
+        val total = snap?.totalBytes?.takeIf { it > 0L } ?: deviceTotal().takeIf { it > 0L }
+        val available = snap?.availableBytes?.takeIf { it >= 0L } ?: deviceAvailable().takeIf { it >= 0L }
+        return MemoryPrecheckRequest(
+            modelId = model.id,
+            modelLabel = model.label,
+            fileBytes = model.metadata.sizeBytes,
+            contextTokens = model.metadata.contextTokens,
+            totalRamBytes = total,
+            availableRamBytes = available,
+            smallerCandidates = installed.filter { it.id != model.id }.map { row ->
+                MemoryPrecheckCandidate(row.id, row.label, row.metadata.sizeBytes, row.metadata.contextTokens)
+            },
+            configuredPcHostLabel = configuredPcHostLabel(),
+            alreadyLoaded = runtime.resources.pool?.isLoaded(model.id) == true,
+        )
+    }
+
+    /** Saved PC endpoint only — never probes, connects, or sends. */
+    private fun configuredPcHostLabel(): String? {
+        for (kind in PcHostKind.entries) {
+            val endpoint = pcHosts.load(kind) ?: continue
+            val target = endpoint.target(kind)
+            if (target != null) return "VictorLinux PC (${kind.label} · ${target.model})"
+            if (endpoint.address.isNotBlank()) return "VictorLinux PC (${kind.label})"
+        }
+        return null
+    }
 
     private fun phone(snap: ai.droidcommand.llm.local.MemorySnapshot?): PhoneProfile =
         PhoneProfile(
