@@ -11,14 +11,21 @@ class PcHostCopyTest {
     @Test
     fun `the test result separates models on the PC from cloud-backed ones`() {
         assertEquals(
-            "Connected to Ollama 0.12.6. 2 models. 1 on your PC, 1 cloud-backed (the PC forwards those to the internet).",
+            "Connected to Ollama 0.12.6. 2 models. 1 reported on your PC, 1 cloud-backed (the PC forwards those to the internet).",
             PcHostCopy.reachable(PcHostKind.OLLAMA, "0.12.6", listOf(local, cloud), "gemma4:latest"),
         )
-        assertEquals("Connected to Ollama. 1 model. All of them run on your PC.", PcHostCopy.reachable(PcHostKind.OLLAMA, null, listOf(local), null))
+        assertEquals("Connected to Ollama. 1 model. All are reported on your PC.", PcHostCopy.reachable(PcHostKind.OLLAMA, null, listOf(local), null))
         assertTrue(
             PcHostCopy.reachable(PcHostKind.OPENAI_COMPATIBLE, null, listOf(PcHostModel("m", PcModelLocation.UNKNOWN)), null)
                 .contains("does not say where each model runs"),
         )
+    }
+
+    @Test
+    fun `mixed known and unknown models do not all look local`() {
+        val unknown = PcHostModel("unverified", PcModelLocation.UNKNOWN)
+        val summary = PcHostCopy.reachable(PcHostKind.OPENAI_COMPATIBLE, null, listOf(local, unknown), null)
+        assertTrue(summary.contains("1 location unknown"))
     }
 
     @Test
