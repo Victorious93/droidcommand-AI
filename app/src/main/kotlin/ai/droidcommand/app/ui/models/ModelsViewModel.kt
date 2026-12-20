@@ -436,7 +436,8 @@ class ModelsViewModel @Inject constructor(
                     val report = LocalBenchmarkGate.run(memoryRequest(model, current.installed)) {
                         runtime.resources.pool?.benchmarkWarm(id, cancelled = { !isActive })
                     }
-                    if (report.sample != null) persistSpeedTest(id, report.sample)
+                    val sample = report.sample
+                    if (sample != null) persistSpeedTest(id, sample)
                     report
                 }
                 result = ModelBenchmarkUi(
