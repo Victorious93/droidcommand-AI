@@ -249,11 +249,11 @@ Reuse **Save and test connection** on **Settings → PC-hosted models**. When th
 | Fact | Unknown until checked | Example after a check |
 |---|---|---|
 | Private-host reachability | "This PC: not checked yet" | reachable, or cannot be reached |
-| Current authorization | "Access: not checked yet" | allowed, or refused |
-| Chosen model availability | "Model: not checked yet" | on this PC, not on this PC, or forwarded to the internet |
+| Metadata access | "Access: not checked yet" | model listing allowed, or refused |
+| Chosen model location | "Model: not checked yet" | reported on this PC, not listed, location unknown, or forwarded to the internet |
 
 The check is the existing probe (`GET /api/tags` then `GET /api/version`, or `GET /v1/models`). It sends no chat, audio, or inference request and never falls back to a cloud provider. Changing the selected host, or removing the saved key, clears the three facts back to unknown. Picking another model from a list already fetched re-evaluates only the model fact; no new request.
 
-Existing authorized sessions are listed on the same screen (host, reported model, status, last update). A disconnected result is marked **stale**. Looking at a session returns the local snapshot only: it never starts a job or sends a turn. Offline does not create a session that was not already authorized; revoked access removes it.
+**Last PC checks** lists local snapshots, not actual VictorLinux job sessions. The model is the saved selection, not a model reported by an inference run, and the timestamp is the last check attempt. A disconnected result is marked **stale**. A successful model listing does not prove pairing, execution or current connectivity. Looking at a check never starts a job or sends a turn. A refused access check removes the local snapshot.
 
 Design idea only: [Hermes-Relay](https://github.com/Codename-11/hermes-relay) session list. No new gateway and no device-control path.

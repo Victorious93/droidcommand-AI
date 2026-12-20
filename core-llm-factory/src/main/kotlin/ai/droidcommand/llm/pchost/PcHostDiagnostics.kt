@@ -117,7 +117,7 @@ object PcHostDiagnostics {
                 host = trimmedHost,
                 chosenModel = trimmedModel,
                 reachability = PcCheckFact(PcCheckState.OK, "This PC: reachable on your private network"),
-                authorization = PcCheckFact(PcCheckState.OK, "Access: allowed"),
+                authorization = PcCheckFact(PcCheckState.OK, "Access: model listing allowed"),
                 model = modelFact(trimmedModel, probe.models),
                 listed = probe.models,
                 requestedPaths = requestedPaths,
@@ -132,14 +132,16 @@ object PcHostDiagnostics {
         val found = listed.firstOrNull { it.id == chosenModel }
         return when {
             found == null ->
-                PcCheckFact(PcCheckState.FAILED, "Model: \"$chosenModel\" is not on this PC")
+                PcCheckFact(PcCheckState.FAILED, "Model: \"$chosenModel\" is not listed by this server")
             found.location == PcModelLocation.CLOUD_BACKED ->
                 PcCheckFact(
                     PcCheckState.FAILED,
                     "Model: \"$chosenModel\" is forwarded to the internet, not run on this PC",
                 )
+            found.location == PcModelLocation.SERVER_LOCAL ->
+                PcCheckFact(PcCheckState.OK, "Model: \"$chosenModel\" is reported on this PC (not run)")
             else ->
-                PcCheckFact(PcCheckState.OK, "Model: \"$chosenModel\" is on this PC")
+                PcCheckFact(PcCheckState.UNKNOWN, "Model: \"$chosenModel\" is listed; execution location unknown")
         }
     }
 
