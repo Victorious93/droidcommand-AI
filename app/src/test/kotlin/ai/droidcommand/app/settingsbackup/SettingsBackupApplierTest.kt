@@ -1,5 +1,6 @@
 package ai.droidcommand.app.settingsbackup
 
+import ai.droidcommand.config.AssistantCapability
 import ai.droidcommand.config.AssistantCapabilitySettings
 import ai.droidcommand.config.InMemoryAssistantCapabilitySettingsStore
 import ai.droidcommand.config.SettingsBackup
@@ -13,20 +14,8 @@ import kotlin.test.assertTrue
 
 class SettingsBackupApplierTest {
     @Test
-    fun `round-trip export restore forces built-in switches and sharing off`() {
-        val capabilities = InMemoryAssistantCapabilitySettingsStore(
-            AssistantCapabilitySettings(
-                supervisedPhoneControlEnabled = true,
-                fasterEngineEnabled = true,
-                quickOfflineCommandsEnabled = true,
-                modelShelfEnabled = true,
-                recordAndReplayEnabled = true,
-                customAssistantsEnabled = true,
-                talkToPcEnabled = true,
-                brainEnabled = true,
-                botMakerEnabled = true,
-            ),
-        )
+    fun `round-trip export restore forces every feature switch and sharing off`() {
+        val capabilities = InMemoryAssistantCapabilitySettingsStore(AssistantCapabilitySettings.allEnabled())
         val share = InMemoryLocalShareSettingsStore(LocalShareSettings(enabled = true, port = 9_001))
         val applier = SettingsBackupApplier(capabilities, share)
         val exported = assertIs<SettingsBackup.Export.Ready>(applier.export())
@@ -51,20 +40,19 @@ class SettingsBackupApplierTest {
         )
         share.save(LocalShareSettings(enabled = true, port = 80))
         val applied = assertIs<SettingsBackupApply.Applied>(applier.restore(exported.text))
-        assertFalse(applied.capabilities.supervisedPhoneControlEnabled)
-        assertFalse(applied.capabilities.fasterEngineEnabled)
-        assertFalse(applied.capabilities.quickOfflineCommandsEnabled)
-        assertFalse(applied.capabilities.modelShelfEnabled)
-        assertFalse(applied.capabilities.recordAndReplayEnabled)
-        assertFalse(applied.capabilities.customAssistantsEnabled)
-        assertFalse(applied.capabilities.talkToPcEnabled)
-        assertTrue(applied.capabilities.brainEnabled)
-        assertTrue(applied.capabilities.botMakerEnabled)
+        assertEquals(AssistantCapabilitySettings.DISABLED, applied.capabilities)
+        for (capability in AssistantCapability.entries) {
+            assertFalse(applied.capabilities.isEnabled(capability), capability.wireName)
+        }
+        assertFalse(applied.capabilities.brainEnabled)
+        assertFalse(applied.capabilities.botMakerEnabled)
+        assertFalse(applied.capabilities.skillScriptsEnabled)
         assertFalse(applied.share.enabled)
         assertEquals(9_001, applied.share.port)
         assertFalse(share.load().enabled)
-        assertTrue(applied.summary.contains("switched off"))
+        assertTrue(applied.summary.contains("Every feature switch is off"))
         assertTrue(applied.summary.contains("Share on-phone model was on and is now off"))
+        assertFalse(applied.summary.contains("Still on from the file"))
     }
 
     @Test

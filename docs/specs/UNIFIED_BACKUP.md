@@ -200,14 +200,10 @@ Order:
    settings backup, `core-config.SettingsBackup`, Storage Access Framework).
    Import of that file uses
    `FileAssistantCapabilitySettingsStore.decodeForRestore`, which
-   forces `generatedUiEnabled=false`, `scheduledCheckInsEnabled=false`,
-   `skillFileImportEnabled=false`, `supervisedPhoneControlEnabled=false`,
-   `recordAndReplayEnabled=false`, `fasterEngineEnabled=false`,
-   `quickOfflineCommandsEnabled=false`, `modelShelfEnabled=false`, and
-   `customAssistantsEnabled=false` so a restore cannot silently turn
-   answer cards, scheduled check-ins, skill file import, supervised
-   phone control, record-and-replay, the faster engine, quick offline
-   commands, the Model shelf, or custom assistants on. A Hugging Face
+   forces **every** `AssistantCapability` off (the enum is the source of
+   truth, including Brain notes, Helper bots, Skill files, Talk to PC,
+   and the older gates) so a restore cannot silently turn any feature
+   switch on. A Hugging Face
    token is never in that file (`token` is already a forbidden backup
    fragment). On-phone model share (`local-share.settings`) is also
    **not** in this bundle. If that file is restored separately, import

@@ -55,8 +55,11 @@ class SettingsBackupTest {
     }
 
     @Test
-    fun `round-trip restore forces built-in switches off and keeps non-gated flags`() {
+    fun `round-trip restore forces every off-by-default feature switch off`() {
         val original = allOn()
+        for (capability in AssistantCapability.entries) {
+            assertTrue(original.isEnabled(capability), capability.wireName)
+        }
         val exported = assertIs<SettingsBackup.Export.Ready>(
             SettingsBackup.encode(
                 original,
@@ -64,20 +67,20 @@ class SettingsBackupTest {
             ),
         )
         val parsed = assertIs<SettingsBackup.Parse.Ready>(SettingsBackup.parse(exported.text))
-        assertFalse(parsed.capabilities.supervisedPhoneControlEnabled)
-        assertFalse(parsed.capabilities.fasterEngineEnabled)
-        assertFalse(parsed.capabilities.quickOfflineCommandsEnabled)
-        assertFalse(parsed.capabilities.modelShelfEnabled)
-        assertFalse(parsed.capabilities.recordAndReplayEnabled)
-        assertFalse(parsed.capabilities.customAssistantsEnabled)
-        assertFalse(parsed.capabilities.generatedUiEnabled)
-        assertFalse(parsed.capabilities.scheduledCheckInsEnabled)
-        assertFalse(parsed.capabilities.skillFileImportEnabled)
-        assertFalse(parsed.capabilities.talkToPcEnabled)
-        assertTrue(parsed.capabilities.brainEnabled)
-        assertTrue(parsed.capabilities.botMakerEnabled)
-        assertTrue(parsed.capabilities.skillScriptsEnabled)
-        assertTrue(parsed.capabilities.mcpClientEnabled)
+        assertEquals(AssistantCapabilitySettings.DISABLED, parsed.capabilities)
+        for (capability in AssistantCapability.entries) {
+            assertFalse(parsed.capabilities.isEnabled(capability), capability.wireName)
+        }
+        assertFalse(parsed.capabilities.brainEnabled)
+        assertFalse(parsed.capabilities.botMakerEnabled)
+        assertFalse(parsed.capabilities.skillScriptsEnabled)
+        assertFalse(parsed.capabilities.mcpClientEnabled)
+        assertFalse(parsed.capabilities.linuxEnvironmentEnabled)
+        assertFalse(parsed.capabilities.backgroundAutomationEnabled)
+        assertFalse(parsed.capabilities.mailboxAccessEnabled)
+        assertFalse(parsed.capabilities.smsAccessEnabled)
+        assertFalse(parsed.capabilities.cloudTransferEnabled)
+        assertFalse(parsed.capabilities.kaiBuildEnabled)
         val share = assertNotNull(parsed.localShareEncoded)
         assertTrue(share.contains("enabled=true"))
         assertTrue(share.contains("port=2048"))
@@ -87,6 +90,7 @@ class SettingsBackupTest {
         assertEquals(parsed.capabilities, store.load())
         assertFalse(store.load().fasterEngineEnabled)
         assertFalse(store.load().supervisedPhoneControlEnabled)
+        assertFalse(store.load().brainEnabled)
     }
 
     @Test
@@ -110,7 +114,8 @@ class SettingsBackupTest {
         assertFalse(parsed.capabilities.modelShelfEnabled)
         assertFalse(parsed.capabilities.recordAndReplayEnabled)
         assertFalse(parsed.capabilities.customAssistantsEnabled)
-        assertTrue(parsed.capabilities.brainEnabled)
+        assertFalse(parsed.capabilities.brainEnabled)
+        assertEquals(AssistantCapabilitySettings.DISABLED, parsed.capabilities)
     }
 
     @Test
@@ -193,7 +198,8 @@ class SettingsBackupTest {
         )
         val loaded = store.load()
         assertFalse(loaded.supervisedPhoneControlEnabled)
-        assertTrue(loaded.brainEnabled)
+        assertFalse(loaded.brainEnabled)
+        assertEquals(AssistantCapabilitySettings.DISABLED, loaded)
         val written = java.nio.file.Files.readString(file)
         assertFalse(written.contains("hf_"))
         assertFalse(written.contains("externalControlEnabled"))
@@ -212,38 +218,21 @@ class SettingsBackupTest {
             FileAssistantCapabilitySettingsStore.encode(previous),
         )
         val summary = SettingsBackup.summarize(previous, restored, shareWasOn = true)
-        assertTrue(summary.contains("switched off"), summary)
+        assertTrue(summary.contains("Every feature switch is off"), summary)
+        assertTrue(summary.contains("including sharing the on-phone model"), summary)
+        assertTrue(summary.contains("Switched off by this restore"), summary)
         assertTrue(summary.contains("supervised phone control"), summary)
         assertTrue(summary.contains("Faster engine"), summary)
         assertTrue(summary.contains("Talk to PC"), summary)
         assertTrue(summary.contains("Share on-phone model was on and is now off"), summary)
         assertTrue(summary.contains("Brain notes"), summary)
+        assertFalse(summary.contains("Still on from the file"), summary)
         assertTrue(summary.contains("Remote control was not changed"), summary)
         assertTrue(summary.contains("Keys, tokens and passwords were not restored"), summary)
+        assertTrue(restored.enabledCapabilities().isEmpty())
     }
 
-    private fun allOn() = AssistantCapabilitySettings(
-        mcpClientEnabled = true,
-        linuxEnvironmentEnabled = true,
-        backgroundAutomationEnabled = true,
-        mailboxAccessEnabled = true,
-        smsAccessEnabled = true,
-        cloudTransferEnabled = true,
-        generatedUiEnabled = true,
-        scheduledCheckInsEnabled = true,
-        skillScriptsEnabled = true,
-        skillFileImportEnabled = true,
-        supervisedPhoneControlEnabled = true,
-        recordAndReplayEnabled = true,
-        kaiBuildEnabled = true,
-        brainEnabled = true,
-        botMakerEnabled = true,
-        modelShelfEnabled = true,
-        quickOfflineCommandsEnabled = true,
-        fasterEngineEnabled = true,
-        customAssistantsEnabled = true,
-        talkToPcEnabled = true,
-    )
+    private fun allOn() = AssistantCapabilitySettings.allEnabled()
 
     private fun envelope(vararg bodyLines: String): String = buildString {
         appendLine("kind=${SettingsBackup.KIND}")

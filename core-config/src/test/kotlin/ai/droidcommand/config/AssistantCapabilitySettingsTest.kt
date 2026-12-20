@@ -26,6 +26,19 @@ class AssistantCapabilitySettingsTest {
     }
 
     @Test
+    fun `allEnabled covers every capability and forcedOffForRestore turns them all off`() {
+        val allOn = AssistantCapabilitySettings.allEnabled()
+        assertEquals(AssistantCapability.entries.toList(), allOn.enabledCapabilities())
+        for (capability in AssistantCapability.entries) {
+            assertTrue(allOn.isEnabled(capability), capability.wireName)
+            assertFalse(allOn.withEnabled(capability, false).isEnabled(capability), capability.wireName)
+        }
+        val forcedOff = allOn.forcedOffForRestore()
+        assertEquals(AssistantCapabilitySettings.DISABLED, forcedOff)
+        assertTrue(forcedOff.enabledCapabilities().isEmpty())
+    }
+
+    @Test
     fun `encoded settings never mention external control or secrets`() {
         val encoded = FileAssistantCapabilitySettingsStore.encode(AssistantCapabilitySettings.DISABLED)
         assertFalse(encoded.contains("externalControlEnabled"))
