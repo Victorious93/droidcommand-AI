@@ -265,9 +265,8 @@ through a bot as **unverified** until that is fixed.
 - **Settings backup.** Android's own backup is off for this app. Advanced → **Status and backup** has **Save settings backup**
   and **Restore settings backup**, which use the system file picker (no extra storage permission). The file is the
   built-in feature switches only. It never includes API keys, passwords, a Hugging Face token, or share-server keys.
-  Restore asks first (Cancel leaves things as they are), then **replaces** the current switches and turns every built-in
-  feature off, including supervised phone control, Faster engine, quick offline commands, Model shelf, record and replay,
-  custom assistants, and share on-phone model. It does not turn on Android's accessibility service, and it never includes
+  Restore asks first (Cancel leaves things as they are), then **replaces** the current switches and turns every
+  feature switch off, including sharing the on-phone model. It does not turn on Android's accessibility service, and it never includes
   a Claude Code or Codex login (those stay inside VictorSuite). Remote control stays off. A short summary is shown
   afterwards. A broken or oversized file is refused with a message; nothing is applied. This is not **Restore local
   backup** on the same screen, which only restores macros, pairings and status rows. Not tested on a real phone.

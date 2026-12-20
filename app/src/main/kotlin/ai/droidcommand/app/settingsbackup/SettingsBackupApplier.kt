@@ -9,7 +9,8 @@ import ai.droidcommand.localapi.LocalShareSettingsStore
 
 /**
  * JVM-testable save/restore for the Status and backup settings file.
- * Sharing is forced off; tokens stay in the vault and are never copied.
+ * Every feature switch and sharing are forced off; tokens stay in the vault
+ * and are never copied.
  */
 class SettingsBackupApplier(
     private val capabilities: AssistantCapabilitySettingsStore,

@@ -5,7 +5,8 @@ package ai.droidcommand.config
  * plus the share-on-phone-model properties file, wrapped so both can travel in
  * one document. Secrets, API keys, passwords, Hugging Face tokens, and
  * share-server `dca_` keys are refused on save and on restore. Restoring uses
- * [FileAssistantCapabilitySettingsStore.decodeForRestore] and never writes
+ * [FileAssistantCapabilitySettingsStore.decodeForRestore] (every
+ * [AssistantCapability] forced off) and never writes
  * `externalControlEnabled` or `allowUiActions`.
  *
  * The file is untrusted input: oversized, binary, or malformed content is
@@ -84,7 +85,7 @@ object SettingsBackup {
 
     /**
      * Parse an exported backup (or a legacy raw capability-settings file) for restore.
-     * Built-in feature switches in the capability section are forced off through
+     * Every [AssistantCapability] in the capability section is forced off through
      * [FileAssistantCapabilitySettingsStore.decodeForRestore]. The optional
      * local-share blob is returned unchanged so the share store can force sharing
      * off; this parser never turns sharing on.
@@ -119,16 +120,14 @@ object SettingsBackup {
     ): String {
         val keptOn = restored.enabledCapabilities().map { labelFor(it) }
         return buildString {
-            append("Settings restored. All built-in features are switched off")
-            append(" (supervised phone control, Faster engine, quick offline commands, Model shelf,")
-            append(" record and replay, custom assistants, share on-phone model,")
-            append(" answer cards, scheduled check-ins, and skill file import).")
+            append("Settings restored. Every feature switch is off, including sharing the on-phone model. ")
+            append("Turn them back on in Settings if you want them.")
             append(" Keys, tokens and passwords were not restored. Remote control was not changed.")
             if (shareWasOn) {
                 append(" Share on-phone model was on and is now off.")
             }
             if (keptOn.isNotEmpty()) {
-                append(" Still on from the file: ${keptOn.joinToString()}. Turn built-in features back on yourself if you want them.")
+                append(" Still on from the file: ${keptOn.joinToString()}. Turn them back on yourself if you want them.")
             }
             val turnedOff = capabilityDiff(previous, restored)
             if (turnedOff.isNotEmpty()) {
