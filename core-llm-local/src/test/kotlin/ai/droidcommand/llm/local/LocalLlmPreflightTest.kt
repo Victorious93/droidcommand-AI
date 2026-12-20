@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -187,7 +188,10 @@ class LocalLlmPreflightTest {
         val pool = LocalProviderPool(repo) { Backend().also { backends += it } }
         val a = pool.provider("a")
         assertSame(a, pool.provider("a"), "two chats on the same model must share one loaded copy")
+        assertFalse(pool.isLoaded("a"), "creating a provider must not load")
+        assertFalse(pool.isLoaded("missing"))
         a.complete(request)
+        assertTrue(pool.isLoaded("a"))
         pool.provider("a").complete(request)
         assertEquals(1, backends.single().loadedContexts.size)
         pool.provider("b").complete(request) // switching models frees the previous one first
@@ -195,6 +199,7 @@ class LocalLlmPreflightTest {
         assertEquals(1, backends[1].loadedContexts.size)
         pool.close("b")
         assertEquals(1, backends[1].unloads)
+        assertFalse(pool.isLoaded("b"))
         pool.provider("a").complete(request)
         assertEquals(2, backends[0].loadedContexts.size, "a model that was unloaded loads again on its next use")
         pool.closeAll()

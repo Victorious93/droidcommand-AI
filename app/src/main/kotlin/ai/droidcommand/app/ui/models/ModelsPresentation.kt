@@ -2,6 +2,8 @@ package ai.droidcommand.app.ui.models
 
 import ai.droidcommand.app.ui.components.PillTone
 import ai.droidcommand.llm.local.BackendKind
+import ai.droidcommand.llm.local.MemoryPrecheckResult
+import ai.droidcommand.llm.local.MemoryPrecheckVerdict
 import ai.droidcommand.llm.local.RamFitVerdict
 import ai.droidcommand.llm.local.SavedSpeedTest
 import ai.droidcommand.llm.local.WarmBenchmarkSample
@@ -109,34 +111,74 @@ internal object ModelsPresentation {
      */
     fun isCommonPick(quant: String?): Boolean = quant.equals("Q4_K_M", ignoreCase = true)
 
-    fun warmBenchmarkLines(currentId: String?, testedId: String?, sample: WarmBenchmarkSample?): List<String> {
+    fun memoryPrecheckLines(precheck: MemoryPrecheckResult?): List<String> {
+        if (precheck == null) return emptyList()
+        val lines = mutableListOf("Estimate before load — not a guarantee")
+        precheck.estimatedModelBytes?.let { lines += "Model: about ${sizeLabel(it)}" }
+        precheck.estimatedContextBytes?.let {
+            lines += "Context (${precheck.contextTokens} tokens): about ${sizeLabel(it)}"
+        }
+        precheck.estimatedTotalBytes?.let { lines += "Together: about ${sizeLabel(it)}" }
+        val head = precheck.headroomBytes
+        val total = precheck.totalRamBytes
+        if (head != null && total != null) {
+            lines += "This phone has about ${sizeLabel(head)} free of ${sizeLabel(total)} right now"
+        }
+        lines += when (precheck.verdict) {
+            MemoryPrecheckVerdict.FITS ->
+                "Looks like this model can fit. This is an estimate, not a guarantee."
+            MemoryPrecheckVerdict.TIGHT ->
+                "RAM looks tight, so the app may still be killed. This is an estimate, not a guarantee."
+            MemoryPrecheckVerdict.TOO_LARGE ->
+                "This model looks too large for this phone. This is an estimate, not a guarantee. The model was not loaded."
+            MemoryPrecheckVerdict.UNAVAILABLE ->
+                "Could not estimate memory for this model. This is not a claim that the model fits. The model was not loaded."
+        }
+        precheck.suggestion?.let { lines += it }
+        return lines
+    }
+
+    fun warmBenchmarkLines(
+        currentId: String?,
+        testedId: String?,
+        sample: WarmBenchmarkSample?,
+        fallbackFrom: BackendKind? = null,
+    ): List<String> {
         if (sample == null || currentId == null || currentId != testedId) return emptyList()
-        val backend = when (sample.backend) {
-            BackendKind.CPU -> "CPU"
-            BackendKind.OPENCL -> "OpenCL"
-            BackendKind.VULKAN -> "Vulkan"
+        val ran = backendLabel(sample.backend)
+        val engine = if (fallbackFrom == null) {
+            "Engine that ran: $ran"
+        } else {
+            "Engine that ran: $ran. ${backendLabel(fallbackFrom)} was requested, but this phone does not support it."
         }
         val first = String.format(Locale.ROOT, "%.1f ms", sample.firstDeltaMillis)
-        val elapsed = String.format(Locale.ROOT, "%.1f ms", sample.elapsedMillis)
         val tokens = sample.generatedTokens
-        val rate = String.format(Locale.ROOT, "%.1f/s", (tokens ?: sample.outputDeltas) * 1_000.0 / sample.elapsedMillis)
-        val output = if (tokens == null) {
-            "Output: ${sample.outputDeltas} text fragments ($rate)"
+        val perSecond = (tokens ?: sample.outputDeltas) * 1_000.0 / sample.elapsedMillis
+        val speed = if (tokens == null) {
+            String.format(Locale.ROOT, "%.1f text fragments/s", perSecond)
         } else {
-            "Output: $tokens generated tokens ($rate including prompt processing)"
+            String.format(Locale.ROOT, "%.1f tokens/s including prompt processing", perSecond)
         }
         val peak = sample.observedPeakRssBytes
-        return listOf(
-            "Backend used: $backend",
-            "First text: $first",
-            "Generation: $elapsed",
-            output,
-        ) + if (peak == null) {
-            "Sampled app memory peak: unavailable"
+        val peakLine = if (peak == null) {
+            "Peak app memory: not measured"
         } else {
             val rss = String.format(Locale.ROOT, "%.1f MiB", peak / 1_048_576.0)
-            "Sampled app memory peak: $rss (not GPU memory)"
+            "Peak app memory: $rss (measured; includes the loaded model and other app work; not GPU memory)"
         }
+        return listOf(
+            "Measured — not the estimate above",
+            engine,
+            "Time to first token: $first (measured)",
+            "Generation speed: $speed (measured)",
+            peakLine,
+        )
+    }
+
+    fun backendLabel(kind: BackendKind): String = when (kind) {
+        BackendKind.CPU -> "CPU"
+        BackendKind.OPENCL -> "OpenCL"
+        BackendKind.VULKAN -> "Vulkan"
     }
 
     /** What the search tab shows for a trimmed query; blank means nothing to search yet. */
