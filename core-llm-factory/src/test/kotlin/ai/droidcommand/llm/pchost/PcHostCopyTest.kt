@@ -32,4 +32,13 @@ class PcHostCopyTest {
         assertTrue(PcHostCopy.TWO_WORKFLOWS.contains("every message is sent to the PC"))
         assertTrue(PcHostCopy.TWO_WORKFLOWS.contains("import a .gguf model file onto this phone"))
     }
+
+    @Test
+    fun `Talk to PC check copy says a check never sends a chat or uses the cloud`() {
+        assertTrue(PcHostCopy.CHECK_INTRO.contains("three things separately"))
+        assertTrue(PcHostCopy.CHECK_INTRO.contains("Unchecked stays unknown"))
+        assertTrue(PcHostCopy.CHECK_INTRO.contains("never sends a chat"))
+        assertTrue(PcHostCopy.CHECK_INTRO.contains("never falls back to the cloud"))
+        assertTrue(PcHostCopy.SESSIONS_INTRO.contains("never starts a job"))
+    }
 }

@@ -179,6 +179,16 @@ DroidCommand AI
 │                            against a real llama.cpp llama-server on a host;
 │                            NOT run against a real Ollama, NOT run on a
 │                            device. See docs/PC_HOSTED_MODELS.md.
+│                            2026-12-20: Talk to PC (`talkToPcEnabled`,
+│                            default off; backup restore forces off).
+│                            Save and test connection reports reachability,
+│                            authorization and chosen model as three facts
+│                            (unchecked = unknown). Reuses PcHostClient.probe
+│                            — no chat, audio or inference, no cloud fallback.
+│                            Authorized sessions listed read-only (host,
+│                            model, status, last update); disconnected is
+│                            stale; inspect is local. JVM-tested with
+│                            FakePcServer; NOT run on a device.
 │
 ├── core-llm-google          GeminiLlmProvider (2026-10-07, Phase 1) — Gemini
 │                            generateContent / streamGenerateContent?alt=sse,

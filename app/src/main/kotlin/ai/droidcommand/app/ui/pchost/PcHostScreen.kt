@@ -9,6 +9,10 @@ import ai.droidcommand.app.ui.theme.DroidPrimaryButton
 import ai.droidcommand.app.ui.theme.DroidSecondaryButton
 import ai.droidcommand.app.ui.theme.DroidTextButton
 import ai.droidcommand.app.ux.ScreenHelpCatalog
+import ai.droidcommand.llm.pchost.AuthorizedPcSession
+import ai.droidcommand.llm.pchost.PcCheckFact
+import ai.droidcommand.llm.pchost.PcCheckState
+import ai.droidcommand.llm.pchost.PcHostCheckReport
 import ai.droidcommand.llm.pchost.PcHostCopy
 import ai.droidcommand.llm.pchost.PcHostKind
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -45,6 +52,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 @Composable
 fun PcHostScreen(viewModel: PcHostViewModel = hiltViewModel(), onOpenModels: () -> Unit = {}) {
     val cards by viewModel.cards.collectAsState()
+    val talk by viewModel.talkToPc.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refreshTalkToPc() }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -58,15 +67,23 @@ fun PcHostScreen(viewModel: PcHostViewModel = hiltViewModel(), onOpenModels: () 
                 DroidSecondaryButton(onClick = onOpenModels, modifier = Modifier.fillMaxWidth()) { Text("Import a model file onto this phone instead") }
             }
         }
+        if (talk.enabled) {
+            DroidCard {
+                Text(PcHostCopy.CHECK_INTRO, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         cards.forEach { card ->
             SectionLabel(card.kind.label)
-            ServerCard(card, viewModel)
+            ServerCard(card, viewModel, showCheck = talk.enabled)
+        }
+        if (talk.enabled) {
+            SessionsSection(talk, viewModel)
         }
     }
 }
 
 @Composable
-private fun ServerCard(card: PcHostCard, viewModel: PcHostViewModel) {
+private fun ServerCard(card: PcHostCard, viewModel: PcHostViewModel, showCheck: Boolean) {
     val kind = card.kind
     // Starts from the saved address once it has loaded; after that it is whatever the owner is typing.
     var draft by remember(card.address) { mutableStateOf(card.address.orEmpty()) }
@@ -107,6 +124,9 @@ private fun ServerCard(card: PcHostCard, viewModel: PcHostViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = if (card.testOk == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
+            }
+            if (showCheck) {
+                CheckFacts(card.check)
             }
 
             if (card.address != null) {
@@ -168,6 +188,92 @@ private fun ServerCard(card: PcHostCard, viewModel: PcHostViewModel) {
             }
 
             KeyRow(card.keyStatus, onSave = { viewModel.saveKey(kind, it) }, onClear = { viewModel.clearKey(kind) })
+        }
+    }
+}
+
+@Composable
+private fun CheckFacts(report: PcHostCheckReport) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = Modifier.testTag("pc_talk_check"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        FactLine("pc_talk_check_reachability", report.reachability)
+        FactLine("pc_talk_check_authorization", report.authorization)
+        FactLine("pc_talk_check_model", report.model)
+    }
+}
+
+@Composable
+private fun FactLine(tag: String, fact: PcCheckFact) {
+    Text(
+        fact.message,
+        modifier = Modifier.testTag(tag),
+        style = MaterialTheme.typography.bodyMedium,
+        color = factColor(fact.state),
+    )
+}
+
+@Composable
+private fun factColor(state: PcCheckState): Color {
+    val scheme = MaterialTheme.colorScheme
+    return when (state) {
+        PcCheckState.FAILED -> scheme.error
+        PcCheckState.OK -> scheme.onSurface
+        PcCheckState.UNKNOWN -> scheme.onSurfaceVariant
+    }
+}
+
+@Composable
+private fun SessionsSection(talk: TalkToPcUi, viewModel: PcHostViewModel) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    SectionLabel("Existing sessions")
+    DroidCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(PcHostCopy.SESSIONS_INTRO, style = MaterialTheme.typography.bodySmall, color = muted)
+            if (talk.sessions.isEmpty()) {
+                Text(PcHostCopy.SESSIONS_EMPTY, style = MaterialTheme.typography.bodySmall, color = muted)
+            } else {
+                talk.sessions.forEach { session ->
+                    SessionCard(
+                        session = session,
+                        selected = talk.inspected?.id == session.id,
+                        onLook = { viewModel.inspectSession(session.id) },
+                    )
+                }
+            }
+            talk.inspected?.let { inspected ->
+                Text("Looking at a saved snapshot. Nothing was sent.", style = MaterialTheme.typography.bodySmall, color = muted)
+                SessionCard(session = inspected, selected = true, onLook = null)
+                DroidSecondaryButton(onClick = { viewModel.closeInspection() }) { Text("Close") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionCard(session: AuthorizedPcSession, selected: Boolean, onLook: (() -> Unit)?) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    DroidCard(
+        modifier = Modifier.testTag("pc_talk_session_${session.id}"),
+        borderColor = if (selected || session.stale) {
+            if (session.stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outline
+        },
+        onClick = onLook,
+    ) {
+        Text(PcHostCopy.sessionHost(session), style = MaterialTheme.typography.bodyMedium)
+        Text(PcHostCopy.sessionModel(session), style = MaterialTheme.typography.bodySmall, color = muted)
+        Text(
+            PcHostCopy.sessionStatus(session),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (session.stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+        Text(PcHostCopy.sessionLastUpdate(session.lastUpdateMillis), style = MaterialTheme.typography.bodySmall, color = muted)
+        if (onLook != null) {
+            Text("Look", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
     }
 }

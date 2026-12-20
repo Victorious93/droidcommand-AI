@@ -1,18 +1,23 @@
 package ai.droidcommand.app.ui.pchost
 
 import ai.droidcommand.app.ui.settings.KeyStatus
+import ai.droidcommand.config.AssistantCapabilitySettingsStore
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.config.SecretState
 import ai.droidcommand.config.SecretStorageException
+import ai.droidcommand.llm.pchost.AuthorizedPcSession
 import ai.droidcommand.llm.pchost.PcHostAddress
 import ai.droidcommand.llm.pchost.PcHostAddressParse
+import ai.droidcommand.llm.pchost.PcHostCheckReport
 import ai.droidcommand.llm.pchost.PcHostClient
 import ai.droidcommand.llm.pchost.PcHostCopy
+import ai.droidcommand.llm.pchost.PcHostDiagnostics
 import ai.droidcommand.llm.pchost.PcHostEndpoint
 import ai.droidcommand.llm.pchost.PcHostKind
 import ai.droidcommand.llm.pchost.PcHostModel
 import ai.droidcommand.llm.pchost.PcHostModels
 import ai.droidcommand.llm.pchost.PcHostProbe
+import ai.droidcommand.llm.pchost.PcHostSessionDirectory
 import ai.droidcommand.llm.pchost.PcHostSettingsStore
 import ai.droidcommand.llm.pchost.PcHostToolCheck
 import ai.droidcommand.llm.pchost.PcHostToolNotices
@@ -59,6 +64,15 @@ data class PcHostCard(
     val toolDetail: String? = null,
     val toolsForced: Boolean = false,
     val checkingTools: Boolean = false,
+    /** Three Talk to PC facts. Unchecked stays unknown. Hidden while the switch is off. */
+    val check: PcHostCheckReport = PcHostCheckReport.unknown(),
+)
+
+/** Read-only Talk to PC sessions and the owner switch. Opening a session never sends a turn. */
+data class TalkToPcUi(
+    val enabled: Boolean = false,
+    val sessions: List<AuthorizedPcSession> = emptyList(),
+    val inspected: AuthorizedPcSession? = null,
 )
 
 /**
@@ -70,6 +84,8 @@ data class PcHostCard(
 class PcHostViewModel @Inject constructor(
     private val store: PcHostSettingsStore,
     private val vault: EncryptedSecretsVault,
+    private val capabilities: AssistantCapabilitySettingsStore,
+    private val sessions: PcHostSessionDirectory,
     transport: HttpTransport,
     @ApplicationContext context: Context,
 ) : ViewModel() {
@@ -79,10 +95,15 @@ class PcHostViewModel @Inject constructor(
 
     private val mutableCards = MutableStateFlow(PcHostKind.entries.map { PcHostCard(it, keyStatus = keyStatus(it)) })
     val cards: StateFlow<List<PcHostCard>> = mutableCards.asStateFlow()
+    private val mutableTalk = MutableStateFlow(TalkToPcUi())
+    val talkToPc: StateFlow<TalkToPcUi> = mutableTalk.asStateFlow()
 
     init {
         // The store is a file: read it off the main thread.
-        viewModelScope.launch(Dispatchers.IO) { PcHostKind.entries.forEach(::reload) }
+        viewModelScope.launch(Dispatchers.IO) {
+            PcHostKind.entries.forEach(::reload)
+            refreshTalkToPc()
+        }
     }
 
     /** Saves [input] as this kind's address and asks the server for its models. A rejected address changes nothing. */
@@ -92,7 +113,16 @@ class PcHostViewModel @Inject constructor(
             is PcHostAddressParse.Ok -> parsed.address
         }
         tests[kind]?.cancel()
-        update(kind) { it.copy(addressError = null, testing = true, testOk = null, testMessage = "Asking ${address.base}…") }
+        val hostChanged = cards.value.firstOrNull { it.kind == kind }?.address != address.base
+        update(kind) {
+            it.copy(
+                addressError = null,
+                testing = true,
+                testOk = null,
+                testMessage = "Asking ${address.base}…",
+                check = if (hostChanged) PcHostCheckReport.unknown(address.base) else it.check,
+            )
+        }
         tests[kind] = viewModelScope.launch(Dispatchers.IO) {
             val before = store.load(kind)
             // A different server does not keep the model picked on the old one.
@@ -102,6 +132,11 @@ class PcHostViewModel @Inject constructor(
             val key = runCatching { vault.getSecret(kind.secretId) }.getOrNull()
             val probe = runCatching { client.probe(kind, address, key) }
                 .getOrElse { PcHostProbe.Failed(ai.droidcommand.llm.pchost.PcHostProblem.SERVER_ERROR, "The test could not run: ${it.message ?: it.javaClass.simpleName}") }
+            val report = PcHostDiagnostics.fromProbe(address.base, saved.model, probe)
+            if (talkToPcOn()) {
+                sessions.recordFromCheck(report, System.currentTimeMillis())
+                refreshTalkToPc()
+            }
             update(kind) { card ->
                 when (probe) {
                     is PcHostProbe.Reachable -> card.copy(
@@ -109,8 +144,14 @@ class PcHostViewModel @Inject constructor(
                         testOk = true,
                         testMessage = PcHostCopy.reachable(kind, probe.serverVersion, probe.models, saved.model),
                         models = probe.models,
+                        check = report,
                     )
-                    is PcHostProbe.Failed -> card.copy(testing = false, testOk = false, testMessage = probe.message)
+                    is PcHostProbe.Failed -> card.copy(
+                        testing = false,
+                        testOk = false,
+                        testMessage = probe.message,
+                        check = report,
+                    )
                 }
             }
         }
@@ -145,7 +186,14 @@ class PcHostViewModel @Inject constructor(
                     toolsForced = if (changed) false else saved.toolsForced,
                 ),
             )
-            if (changed) update(kind) { it.copy(toolDetail = null) }
+            if (changed) {
+                val next = cards.value.first { it.kind == kind }.check.withChosenModel(model)
+                update(kind) { card -> card.copy(toolDetail = null, check = next) }
+                if (talkToPcOn()) {
+                    sessions.recordFromCheck(next, System.currentTimeMillis())
+                    refreshTalkToPc()
+                }
+            }
             reload(kind)
             if (changed) askToolSupport(kind)
         }
@@ -204,8 +252,11 @@ class PcHostViewModel @Inject constructor(
         tests.remove(kind)?.cancel()
         stopUsingInChat(kind)
         viewModelScope.launch(Dispatchers.IO) {
+            val host = store.load(kind)?.address
             store.save(kind, null)
-            update(kind) { PcHostCard(kind, keyStatus = keyStatus(kind)) }
+            if (host != null) sessions.revokeHost(host)
+            update(kind) { PcHostCard(kind, keyStatus = keyStatus(kind), check = PcHostCheckReport.unknown()) }
+            refreshTalkToPc()
         }
     }
 
@@ -227,7 +278,41 @@ class PcHostViewModel @Inject constructor(
             return update(kind) { it.copy(keyStatus = KeyStatus.STORAGE_ERROR) }
         }
         update(kind) { it.copy(keyStatus = keyStatus(kind)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val host = store.load(kind)?.address
+            if (host != null) sessions.revokeHost(host)
+            update(kind) { it.copy(check = PcHostCheckReport.unknown(host.orEmpty(), it.model)) }
+            refreshTalkToPc()
+        }
     }
+
+    /** Local snapshot only — never starts a job or sends a turn. */
+    fun inspectSession(id: String) {
+        val snapshot = sessions.inspect(id)
+        mutableTalk.update { it.copy(inspected = snapshot) }
+    }
+
+    fun closeInspection() {
+        mutableTalk.update { it.copy(inspected = null) }
+    }
+
+    fun refreshTalkToPc() {
+        val on = talkToPcOn()
+        val listed = if (on) sessions.list() else emptyList()
+        val inspectedId = mutableTalk.value.inspected?.id
+        mutableTalk.value = TalkToPcUi(
+            enabled = on,
+            sessions = listed,
+            inspected = inspectedId?.let { sessions.inspect(it) }.takeIf { on },
+        )
+        if (!on) {
+            PcHostKind.entries.forEach { kind ->
+                update(kind) { card -> card.copy(check = PcHostCheckReport.unknown(card.address.orEmpty(), card.model)) }
+            }
+        }
+    }
+
+    private fun talkToPcOn(): Boolean = runCatching { capabilities.load().talkToPcEnabled }.getOrDefault(false)
 
     private fun reload(kind: PcHostKind) {
         val saved = runCatching { store.load(kind) }.getOrNull()
