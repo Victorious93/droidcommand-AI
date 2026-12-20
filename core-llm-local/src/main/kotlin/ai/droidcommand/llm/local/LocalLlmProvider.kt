@@ -258,6 +258,10 @@ class LocalLlmProvider(
      */
     fun requestStop() = backend.requestStop()
 
+    /** True only after a successful load. Looking this up does not load, unload, or create a backend. */
+    @Synchronized
+    fun isLoaded(): Boolean = loaded
+
     /** Measures only a context already loaded through ordinary admission. Never loads or switches a model. */
     @Synchronized
     internal fun benchmarkWarm(cancelled: () -> Boolean, nanoTime: () -> Long): WarmBenchmarkSample? =
@@ -348,6 +352,13 @@ class LocalProviderPool(
         resident = modelId
         return providers.getOrPut(modelId) { LocalLlmProvider(modelId, repository, backendFactory(), memory = memory, admission = admission, peakProbe = peakProbe) }
     }
+
+    /**
+     * Whether [modelId] currently has a native context. Looks up an existing provider only — it does not create one,
+     * load, or unload.
+     */
+    @Synchronized
+    fun isLoaded(modelId: String): Boolean = providers[modelId]?.isLoaded() == true
 
     /** Call off the UI thread. Serialized with model switches and with chat on the resident provider. */
     @Synchronized
