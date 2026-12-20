@@ -110,7 +110,7 @@ VictorTasker supports per-workflow **hourly** or **daily** reminder scheduling t
 
 ## Planned: routine preview
 
-Organize the current editor as **When this happens → Only if → Do this**. Show unsupported triggers as unavailable and review-only triggers as review-only. An explicit **Preview** shows proposed steps, known conditions, unknown outcomes and required approvals without executing a step. A saved screen replay can link to [its separate first-step match check](RECORD_AND_REPLAY.md#planned-can-this-replay-start-here); do not read the screen simply because the routine editor is open.
+Organize the current editor as **When this happens → Only if → Do this**. Show unsupported triggers as unavailable and review-only triggers as review-only. An explicit **Preview** shows proposed steps, known conditions, unknown outcomes and required approvals without executing a step. A saved screen replay can link to [its separate first-step match check](RECORD_AND_REPLAY.md#check-current-screen); do not read the screen simply because the routine editor is open.
 
 Acceptance: inspect a synthetic routine with a condition and a step that may be skipped. Confirm preview produces no shell command, provider call, permission grant, schedule change or external action. Existing approval and audit rules are unchanged.
 
