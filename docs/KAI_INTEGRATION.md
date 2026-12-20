@@ -484,7 +484,9 @@ See `docs/SCREEN_CONTROL_RESEARCH.md`. Device UNVERIFIED.
 **Record and replay** (same module, second switch `recordAndReplayEnabled`,
 default **off**, restore forces off): save a finished supervised run and play
 the steps back with no model. The owner still sees the list and approves each
-step. File format: `docs/RECORD_AND_REPLAY.md`. Device UNVERIFIED.
+step. **Check current screen** is a one-time foreground look at the first
+step (advisory; replay still re-checks). File format: `docs/RECORD_AND_REPLAY.md`.
+Device UNVERIFIED.
 
 ---
 
