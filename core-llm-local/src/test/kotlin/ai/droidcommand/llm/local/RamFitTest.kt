@@ -13,6 +13,8 @@ class RamFitTest {
         val estimated = RamFit.estimateBytes(file, contextTokens = 2048)
         assertTrue(estimated >= file + RamFit.RUNTIME_FLOOR_BYTES)
         assertTrue(estimated >= file + 2048L * RamFit.KV_BYTES_PER_TOKEN)
+        assertEquals(RamFit.estimateModelBytes(file) + RamFit.estimateContextBytes(2048), estimated)
+        assertEquals(2048L * RamFit.KV_BYTES_PER_TOKEN, RamFit.estimateContextBytes(2048))
     }
 
     @Test

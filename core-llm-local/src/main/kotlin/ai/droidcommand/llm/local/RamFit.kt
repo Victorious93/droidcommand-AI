@@ -32,17 +32,24 @@ object RamFit {
     internal const val KV_BYTES_PER_TOKEN = 512L
     private const val MEGABYTE = 1024L * 1024L
 
+    /** Weights plus a runtime/scratch floor. Does not include the KV cache. */
+    fun estimateModelBytes(fileBytes: Long): Long {
+        val file = fileBytes.coerceAtLeast(0L)
+        val scratch = file / 20L // 5 %
+        return file + maxOf(RUNTIME_FLOOR_BYTES, scratch)
+    }
+
+    /** KV-cache guess for [contextTokens]. Uses [kvBytesPerToken] when the GGUF states it, else a low floor. */
+    fun estimateContextBytes(contextTokens: Int, kvBytesPerToken: Long? = null): Long =
+        contextTokens.coerceAtLeast(0).toLong() * maxOf(KV_BYTES_PER_TOKEN, kvBytesPerToken ?: 0L)
+
     /**
      * Bytes the process is likely to need once the model is loaded at [contextTokens]. [kvBytesPerToken] is the
      * model's real cache cost when its GGUF states its shape ([GgufMetadata.kvBytesPerToken]); without it only the
      * [KV_BYTES_PER_TOKEN] floor is counted, which is far too low for a large window on a large model.
      */
-    fun estimateBytes(fileBytes: Long, contextTokens: Int, kvBytesPerToken: Long? = null): Long {
-        val file = fileBytes.coerceAtLeast(0L)
-        val scratch = file / 20L // 5 %
-        val kv = contextTokens.coerceAtLeast(0).toLong() * maxOf(KV_BYTES_PER_TOKEN, kvBytesPerToken ?: 0L)
-        return file + maxOf(RUNTIME_FLOOR_BYTES, scratch) + kv
-    }
+    fun estimateBytes(fileBytes: Long, contextTokens: Int, kvBytesPerToken: Long? = null): Long =
+        estimateModelBytes(fileBytes) + estimateContextBytes(contextTokens, kvBytesPerToken)
 
     fun assess(
         fileBytes: Long,
