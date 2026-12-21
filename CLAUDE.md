@@ -14,6 +14,8 @@
 >   October): `docs/FLEET_REMAINING_WORK.md` (fleet worker, VictorTasker, VictorSuite broker, companion
 >   forks), `docs/COMMUNICATIONS_REMAINING_WORK.md` (communications, VictorSMS), and the bottom of
 >   `docs/AUDIT_2026-09-05.md`. Check them and open PRs before picking work.
+> - **Rival feature plans:** `docs/RIVAL_FEATURE_PLAN.md` (living; weekly rival checks add a dated section).
+>   2026-12-21: on-phone model that uses the phone, folded thinking, queued requests with a status line.
 > - Nothing in this repo has a recorded physical-device result yet. P0 in `FLEET_REMAINING_WORK.md`
 >   (owner phone test) is still open.
 > - Several agents push here (branches `auto/`, `cursor/`, `dot/`, `feat/`). Rebase on current `main`
