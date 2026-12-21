@@ -28,6 +28,7 @@ import ai.droidcommand.llm.LlmRequest
 import ai.droidcommand.llm.LlmResponse
 import ai.droidcommand.llm.MemoryExtractionService
 import ai.droidcommand.llm.ModelRouter
+import ai.droidcommand.llm.OnDeviceStage
 import ai.droidcommand.llm.ProviderType
 import ai.droidcommand.llm.StreamingLlmProvider
 import ai.droidcommand.llm.completeStreaming
@@ -278,6 +279,15 @@ class ChatSession(
 
     @Volatile
     private var generatingLiteRt: LiteRtLlmProvider? = null
+
+    /**
+     * Told what an on-device model is doing during a reply (loading, reading with time left, writing), on the
+     * model's thread. Chat's header shows it. Null reports nothing. A failing listener changes nothing.
+     */
+    @Volatile
+    var onDeviceStageListener: ((OnDeviceStage) -> Unit)? = null
+
+    private val reportStage: (OnDeviceStage) -> Unit = { stage -> onDeviceStageListener?.invoke(stage) }
     private val context: ConversationContext
         get() = loaded ?: (store.load(activeConversationId) ?: ConversationContext(systemPrompt)).also { loaded = it }
 
@@ -428,7 +438,7 @@ class ChatSession(
             return turn(
                 {
                     generatingLocal = provider
-                    Stoppable(provider, cancelled)
+                    Stoppable(provider, cancelled, reportStage)
                 },
                 key = null,
                 userText.trim(),
@@ -476,7 +486,7 @@ class ChatSession(
         return try {
             generatingLiteRt = provider
             val result = turn(
-                { StoppableLiteRt(provider, cancelled) },
+                { StoppableLiteRt(provider, cancelled, reportStage) },
                 key = null,
                 userText.trim(),
                 useWebSearch = false,
@@ -747,7 +757,7 @@ class ChatSession(
                             val provider = liteRt.providerOrNull(candidate.modelId)
                                 ?: throw IllegalStateException(OnDeviceEngineSelection.GATE_OFF_MESSAGE)
                             generatingLiteRt = provider
-                            StoppableLiteRt(provider, stopped)
+                            StoppableLiteRt(provider, stopped, reportStage)
                         },
                         key = null,
                         offerTools = false,
@@ -768,7 +778,7 @@ class ChatSession(
                         provider = {
                             val provider = localProvider(candidate.modelId)
                             generatingLocal = provider
-                            Stoppable(provider, stopped)
+                            Stoppable(provider, stopped, reportStage)
                         },
                         key = null,
                         offerTools = support?.supported == true,
@@ -843,20 +853,28 @@ class ChatSession(
     }
 
     /** Routes streaming through [LocalLlmProvider.stream]'s cancellable form. */
-    private class Stoppable(private val delegate: LocalLlmProvider, private val cancelled: () -> Boolean) : StreamingLlmProvider {
+    private class Stoppable(
+        private val delegate: LocalLlmProvider,
+        private val cancelled: () -> Boolean,
+        private val onStage: (OnDeviceStage) -> Unit,
+    ) : StreamingLlmProvider {
         override val config get() = delegate.config
 
         override fun complete(request: LlmRequest): LlmResponse = stream(request) {}
 
-        override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse = delegate.stream(request, cancelled, onTextDelta)
+        override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse = delegate.stream(request, cancelled, onStage, onTextDelta)
     }
 
-    private class StoppableLiteRt(private val delegate: LiteRtLlmProvider, private val cancelled: () -> Boolean) : StreamingLlmProvider {
+    private class StoppableLiteRt(
+        private val delegate: LiteRtLlmProvider,
+        private val cancelled: () -> Boolean,
+        private val onStage: (OnDeviceStage) -> Unit,
+    ) : StreamingLlmProvider {
         override val config get() = delegate.config
 
         override fun complete(request: LlmRequest): LlmResponse = stream(request) {}
 
-        override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse = delegate.stream(request, cancelled, onTextDelta)
+        override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse = delegate.stream(request, cancelled, onStage, onTextDelta)
     }
 
     /** Shared turn logic for one place. [key] is the secret to scrub from errors and to withhold from search (null for local). */

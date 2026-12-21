@@ -192,7 +192,7 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Header(
-            subtitle = ChatStatusLine.text(state.sending, state.streaming, state.toolStep, state.approvalOpen, assistantSubtitle(state)),
+            subtitle = ChatStatusLine.text(state.sending, state.streaming, state.toolStep, state.approvalOpen, assistantSubtitle(state), state.localStage),
             active = !state.sending,
             optionsOpen = optionsOpen,
             onToggleOptions = { optionsOpen = !optionsOpen },

@@ -42,7 +42,7 @@ model's stage while it works: loading, reading the request with time left, writi
 - No on-device inference has a recorded phone result. **[Certain]**
 
 **Build approach.**
-1. *Stage label (S).* Have the local engines report `LOADING`, `READING` (prefill, with tokens done of total so a
+1. *Stage label (S).* **Built 2026-12-21 (`feat/local-model-stage-labels`), JVM-tested, not device-tested.** Chat shows Loading the model… / Reading your message, about N s left / Writing…; the time left comes from this model's own measured reading speed on its previous reply in the app session (none on the first reply), not from native prefill progress, which would need a JNI change. Original plan: Have the local engines report `LOADING`, `READING` (prefill, with tokens done of total so a
    time-left estimate is `remaining / measured rate`) and `WRITING`. Add a `LocalStage` callback next to
    `onTextDelta` in the local and LiteRT providers; show it in place of "Thinking…" in the chat header.
 2. *Tools on LiteRT (M).* Use LiteRT-LM's function-calling support if the pinned version has it **[Guessing]**; if

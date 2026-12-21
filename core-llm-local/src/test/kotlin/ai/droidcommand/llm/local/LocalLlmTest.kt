@@ -12,6 +12,7 @@ import ai.droidcommand.llm.LlmProvider
 import ai.droidcommand.llm.LlmRequest
 import ai.droidcommand.llm.LlmResponse
 import ai.droidcommand.llm.ModelRouter
+import ai.droidcommand.llm.OnDeviceStage
 import ai.droidcommand.llm.ProviderPreferences
 import ai.droidcommand.llm.ProviderType
 import ai.droidcommand.llm.RegisteredProvider
@@ -86,6 +87,34 @@ class LocalLlmTest {
         assertEquals("sys", backend.lastRequest?.systemPrompt)
         p.close()
         assertEquals(1, backend.unloads)
+    }
+
+    @Test fun `reports loading only on a cold start, then reading and writing`() {
+        val backend = FakeBackend()
+        val p = LocalLlmProvider("m", repo(), backend)
+        val stages = mutableListOf<OnDeviceStage>()
+        p.stream(req, { false }, { stages += it }) {}
+        assertEquals(listOf(OnDeviceStage.Loading, OnDeviceStage.Reading(null), OnDeviceStage.Writing), stages)
+        stages.clear()
+        p.stream(req, { false }, { stages += it }) {}
+        assertEquals(2, stages.size) // warm: no Loading
+        assertIs<OnDeviceStage.Reading>(stages[0])
+        assertEquals(OnDeviceStage.Writing, stages[1])
+    }
+
+    @Test fun `a failing stage listener does not change the reply`() {
+        val p = LocalLlmProvider("m", repo(), FakeBackend())
+        val seen = StringBuilder()
+        val r = p.stream(req, { false }, { error("listener broke") }) { seen.append(it) }
+        assertEquals(LlmResponse.Text("Hello"), r)
+        assertEquals("Hello", seen.toString())
+    }
+
+    @Test fun `no Writing stage when the model produces nothing`() {
+        val p = LocalLlmProvider("m", repo(), FakeBackend(tokens = emptyList()))
+        val stages = mutableListOf<OnDeviceStage>()
+        p.stream(req, { false }, { stages += it }) {}
+        assertEquals(listOf(OnDeviceStage.Loading, OnDeviceStage.Reading(null)), stages)
     }
 
     @Test fun `a model larger than device RAM is refused before native load`() {
