@@ -85,9 +85,12 @@ class PolicyInference(
                     val key = vault.getSecret(candidate.target.kind.secretId)?.takeIf { it.isNotBlank() }
                     PcHostChatProvider(candidate.target, key, transport, pcHostTimeouts, cancellation)
                 }
-                is RouteCandidate.Cloud -> cloudProviderFor(
-                    candidate.spec,
-                    LlmConfig(provider = candidate.spec.id, model = candidate.model, authToken = { vault.getSecret(candidate.spec.secretId) }),
+                is RouteCandidate.Cloud -> resolver.guardBackup(
+                    candidate,
+                    cloudProviderFor(
+                        candidate.spec,
+                        LlmConfig(provider = candidate.spec.id, model = candidate.model, authToken = { vault.getSecret(candidate.spec.secretId) }),
+                    ),
                 )
             }
         }

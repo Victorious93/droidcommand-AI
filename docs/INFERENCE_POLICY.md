@@ -24,6 +24,13 @@ Cloud fallback keeps its existing explicit confirmation.
 The last one asks for confirmation before it is saved. A saved value of "cloud fallback" without that confirmation
 behaves as "Prefer PC, then this device". Choosing any other policy withdraws the confirmation.
 
+When the backup cloud capability is enabled, a second provider can be selected explicitly for transient failures.
+Chat shows the committed routing selection, disables sending while a selection is being saved, and retains the draft.
+A failed write leaves the previous saved settings visible and requires another explicit choice before Chat sends.
+The resolver also suppresses backup requests while a selection is unresolved and rechecks the current confirmed policy,
+capability, provider and model before each backup dispatch (including a fallback after a primary error).
+A stale route cannot substitute a different backup. This does not retract requests already dispatched.
+
 **Migration.** An install with no policy file keeps "Use the model I pick": nothing changes until the owner picks a
 policy. A policy file that cannot be read, or names a policy this version does not know, is read as "This device only"
 (the strictest), never as one that allows more. File: `files/inference-policy.properties`. Chat's existing picks

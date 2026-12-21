@@ -353,7 +353,7 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
             onMic = onMic,
             value = input,
             onValueChange = { input = it },
-            canSend = !state.sending && input.isNotBlank(),
+            canSend = !state.sending && state.routeSettingsReady && !state.routeSettingsSaving && !state.routeSettingsSaveFailed && input.isNotBlank(),
             sending = state.sending,
             onSend = {
                 viewModel.send(input)
@@ -483,12 +483,17 @@ private fun EmptyChat(
 private fun InferencePolicyPicker(state: ChatUiState, viewModel: ChatViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("inference_policy_picker")) {
         SectionLabel("Where replies come from")
+        if (state.routeSettingsSaving) {
+            Text("Saving routing settings…", style = MaterialTheme.typography.bodySmall)
+        } else if (state.routeSettingsSaveFailed) {
+            Text("Routing settings were not saved. Choose again before sending.", style = MaterialTheme.typography.bodySmall)
+        }
         InferencePolicy.entries.forEach { policy ->
             val selected = state.inferencePolicy == policy
             val preview = inferenceChoicePreview(policy)
             Surface(
                 onClick = { viewModel.setInferencePolicy(policy) },
-                enabled = !state.sending,
+                enabled = !state.sending && state.routeSettingsReady && !state.routeSettingsSaving,
                 shape = RoundedCornerShape(14.dp),
                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                 border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
@@ -556,7 +561,7 @@ private fun BackupCloudPicker(state: ChatUiState, viewModel: ChatViewModel) {
             FilterChip(
                 selected = state.backupCloud == null || state.backupCloud.id == state.provider.id,
                 onClick = { viewModel.setBackupCloud(null) },
-                enabled = !state.sending,
+                enabled = !state.sending && state.routeSettingsReady && !state.routeSettingsSaving,
                 label = { Text("None") },
                 modifier = Modifier.testTag("backup_cloud_none"),
             )
@@ -564,7 +569,7 @@ private fun BackupCloudPicker(state: ChatUiState, viewModel: ChatViewModel) {
                 FilterChip(
                     selected = state.backupCloud?.id == spec.id,
                     onClick = { viewModel.setBackupCloud(spec) },
-                    enabled = !state.sending,
+                    enabled = !state.sending && state.routeSettingsReady && !state.routeSettingsSaving,
                     label = { Text(spec.label) },
                     modifier = Modifier.testTag("backup_cloud_${spec.id}"),
                 )
