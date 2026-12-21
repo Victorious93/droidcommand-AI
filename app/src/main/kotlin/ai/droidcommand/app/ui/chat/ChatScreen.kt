@@ -333,6 +333,14 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
         }
         QuickCommandBar(quickCommands)
 
+        QueuedMessages(
+            queued = state.queued,
+            paused = state.queuePaused,
+            onRemove = viewModel::removeQueued,
+            onResume = viewModel::resumeQueue,
+            onClear = viewModel::clearQueue,
+        )
+
         InputBar(
             visibleToggles = state.toolbar,
             documents = state.documents,
@@ -358,7 +366,7 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
             onMic = onMic,
             value = input,
             onValueChange = { input = it },
-            canSend = !state.sending && state.routeSettingsReady && !state.routeSettingsSaving && !state.routeSettingsSaveFailed && input.isNotBlank(),
+            canSend = (!state.sending || ChatQueue.hasRoom(state.queued)) && state.routeSettingsReady && !state.routeSettingsSaving && !state.routeSettingsSaveFailed && input.isNotBlank(),
             sending = state.sending,
             onSend = {
                 viewModel.send(input)
@@ -1093,19 +1101,53 @@ private fun InputBar(
             ) {
                 Icon(Icons.Filled.Stop, contentDescription = "Stop")
             }
-        } else {
-            DroidIconButton(
-                onClick = onSend,
-                enabled = canSend,
-                colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                modifier = Modifier.padding(start = 2.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+        }
+        // While a reply is in progress, Send puts the message in the queue (ChatQueue).
+        DroidIconButton(
+            onClick = onSend,
+            enabled = canSend,
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+            modifier = Modifier.padding(start = 2.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = if (sending) "Queue message" else "Send")
+        }
+    }
+}
+
+/** Messages waiting behind the reply in progress: each with a remove button, and Send next / Clear when paused. */
+@Composable
+private fun QueuedMessages(
+    queued: List<QueuedMessage>,
+    paused: Boolean,
+    onRemove: (Long) -> Unit,
+    onResume: () -> Unit,
+    onClear: () -> Unit,
+) {
+    if (queued.isEmpty()) return
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("chat_queue")) {
+        queued.forEach { message ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Queued: ${message.text}",
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                DroidIconButton(onClick = { onRemove(message.id) }, enabled = true) {
+                    Icon(Icons.Filled.Close, contentDescription = "Remove queued message")
+                }
+            }
+        }
+        if (paused) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DroidTextButton(onClick = onResume, modifier = Modifier.testTag("chat_queue_resume")) { Text("Send next") }
+                DroidTextButton(onClick = onClear) { Text("Clear") }
             }
         }
     }
