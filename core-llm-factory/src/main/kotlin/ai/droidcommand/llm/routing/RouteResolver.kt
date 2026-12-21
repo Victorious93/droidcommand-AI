@@ -13,6 +13,8 @@ import ai.droidcommand.llm.ProviderCapability
 import ai.droidcommand.llm.ProviderPreferences
 import ai.droidcommand.llm.ProviderType
 import ai.droidcommand.llm.RegisteredProvider
+import ai.droidcommand.llm.StreamingLlmProvider
+import ai.droidcommand.llm.completeStreaming
 import ai.droidcommand.llm.factory.CloudProviderSpec
 import ai.droidcommand.llm.local.ModelRepository
 import ai.droidcommand.llm.pchost.PcHostKind
@@ -20,6 +22,7 @@ import ai.droidcommand.llm.pchost.PcHostSettingsStore
 import ai.droidcommand.llm.pchost.PcHostTarget
 import ai.droidcommand.llm.pchost.PcModelFacts
 import ai.droidcommand.llm.pchost.PcModelLocation
+import java.util.concurrent.atomic.AtomicReference
 
 /** Where a reply came from, or would have: shown to the owner next to every routed reply and refusal. */
 data class RouteEndpoint(val kind: Kind, val where: String, val model: String) {
@@ -38,7 +41,7 @@ data class RouteAttempt(val endpoint: RouteEndpoint, val outcome: Outcome, val r
         /** Nothing was sent here: not allowed by the policy, not set up, not reachable, not capable, or too small. */
         SKIPPED,
 
-        /** A request was sent here and failed. */
+        /** This attempt failed, including a refusal immediately before dispatch. */
         FAILED,
     }
 }
@@ -181,6 +184,25 @@ class RouteResolver(
      */
     private val backupCloud: () -> CloudChoice? = { null },
 ) {
+    private enum class SelectionState { READY, SAVING, FAILED }
+
+    private val routeSelection = AtomicReference(SelectionState.READY)
+
+    /** An unresolved owner selection cannot authorize a backup request, even from another screen. */
+    fun beginRouteSettingsChange(): Boolean {
+        while (true) {
+            val before = routeSelection.get()
+            if (before == SelectionState.SAVING) return false
+            if (routeSelection.compareAndSet(before, SelectionState.SAVING)) return true
+        }
+    }
+
+    fun endRouteSettingsChange(saved: Boolean) {
+        routeSelection.set(if (saved) SelectionState.READY else SelectionState.FAILED)
+    }
+
+    fun routeSettingsUnresolved(): Boolean = routeSelection.get() != SelectionState.READY
+
     fun settings(): InferenceSettings = runCatching { settings.load() }.getOrElse { InferenceSettings(policy = InferencePolicy.DEVICE_ONLY) }
 
     /** The policy in force (cloud fallback counts only once confirmed). */
@@ -213,7 +235,7 @@ class RouteResolver(
         if (ProviderType.CLOUD in policy.order) {
             val primary = cloud()
             candidates += primary
-            backup(primary)?.let { candidates += it }
+            backup(primary, saved)?.let { candidates += it }
         }
 
         val registered = candidates.map { candidate ->
@@ -329,9 +351,10 @@ class RouteResolver(
         return RouteCandidate.Cloud(choice.spec, choice.model.trim().ifEmpty { choice.spec.defaultModel }, if (key.isNullOrBlank()) "no API key is saved for ${choice.spec.label} (Settings)" else null)
     }
 
-    private fun backup(primary: RouteCandidate.Cloud): RouteCandidate.Cloud? {
+    private fun backup(primary: RouteCandidate.Cloud, saved: InferenceSettings): RouteCandidate.Cloud? {
+        if (routeSettingsUnresolved() || saved.backupCloudId == null) return null
         val choice = runCatching { backupCloud() }.getOrNull() ?: return null
-        if (choice.spec.id == primary.spec.id) return null
+        if (choice.spec.id != saved.backupCloudId || choice.spec.id == primary.spec.id) return null
         val key = runCatching { vault.getSecret(choice.spec.secretId) }.getOrNull()
         return RouteCandidate.Cloud(
             choice.spec,
@@ -339,6 +362,40 @@ class RouteResolver(
             if (key.isNullOrBlank()) "no API key is saved for ${choice.spec.label} (Settings)" else null,
             backup = true,
         )
+    }
+
+    /**
+     * A route is a snapshot, not continuing permission. Check the committed backup choice and current
+     * capability immediately before every request, including a later fallback or tool round.
+     * A changed provider/model is never substituted into the old route.
+     */
+    fun guardBackup(candidate: RouteCandidate.Cloud, provider: LlmProvider): LlmProvider {
+        if (!candidate.backup) return provider
+        fun permitted(): Boolean {
+            if (routeSettingsUnresolved()) return false
+            val saved = settings()
+            if (saved.effective != InferencePolicy.CLOUD_FALLBACK || saved.backupCloudId != candidate.spec.id) return false
+            val choice = runCatching { backupCloud() }.getOrNull() ?: return false
+            val latest = settings()
+            return choice.spec.id == candidate.spec.id &&
+                choice.model.trim().ifEmpty { choice.spec.defaultModel } == candidate.model &&
+                latest.effective == InferencePolicy.CLOUD_FALLBACK && latest.backupCloudId == candidate.spec.id &&
+                !routeSettingsUnresolved()
+        }
+
+        fun refused() = LlmResponse.Error(
+            LlmError.InvalidResponse("Backup cloud selection changed or is unavailable. This backup call was not sent. Review the route and send again."),
+        )
+
+        return object : StreamingLlmProvider {
+            override val config = provider.config
+
+            override fun complete(request: LlmRequest): LlmResponse =
+                if (permitted()) provider.complete(request) else refused()
+
+            override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse =
+                if (permitted()) provider.completeStreaming(request, onTextDelta) else refused()
+        }
     }
 
     /** Stands in for the provider in the selector's registry: the selector decides, the caller builds and dispatches. */
