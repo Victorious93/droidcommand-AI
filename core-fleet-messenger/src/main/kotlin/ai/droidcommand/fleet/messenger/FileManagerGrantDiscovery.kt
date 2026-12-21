@@ -3,13 +3,14 @@ package ai.droidcommand.fleet.messenger
 import ai.droidcommand.rootforge.FailureKind
 import ai.droidcommand.rootforge.RootForgeResult
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.SecureRandom
 
-/** VictorFiles #84 wire contract. No tree URIs, paths, file bytes or grant creation. */
+/** VictorFiles #84/#86 scoped metadata wire contract. No tree URIs, paths, file bytes or grant creation. */
 internal object FileManagerGrantDiscovery {
     const val CAPABILITIES = "filemanager.capabilities.get"
     val INSTANCE_READS = setOf(CAPABILITIES, "filemanager.status")
@@ -45,12 +46,29 @@ internal object FileManagerGrantDiscovery {
                     id.content.none { it.isWhitespace() || it.isISOControl() }
             }
 
-    fun envelope(instanceId: String, args: JsonObject): JsonObject {
-        require(isInstanceId(instanceId) && validScope(args))
+    private fun isHandle(value: JsonElement?): Boolean =
+        value is JsonPrimitive && value.isString && grantPattern.matches(value.content)
+
+    fun validArguments(operation: String, args: JsonObject): Boolean {
+        return when (operation) {
+            ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY -> validScope(args)
+            ExternalNodeCatalog.FILE_MANAGER_FOLDER_LIST -> {
+                val required = setOf("botId", "conversationId", "grantId")
+                (args.keys == required || args.keys == required + "folderHandle") &&
+                    validScope(JsonObject(args.filterKeys { it == "botId" || it == "conversationId" })) &&
+                    isHandle(args["grantId"]) &&
+                    ("folderHandle" !in args || isHandle(args["folderHandle"]))
+            }
+            else -> false
+        }
+    }
+
+    fun envelope(instanceId: String, operation: String, args: JsonObject): JsonObject {
+        require(isInstanceId(instanceId) && validArguments(operation, args))
         val nonce = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
         return buildJsonObject {
             put("targetNodeRef", instanceId)
-            put("actionRef", ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY)
+            put("actionRef", operation)
             put("args", args)
             put("nonce", nonce)
             put("timestampMs", System.currentTimeMillis())
@@ -69,4 +87,41 @@ internal object FileManagerGrantDiscovery {
         }
         return RootForgeResult.Success(payload)
     }
+
+    private fun validName(name: String): Boolean =
+        name.length in 1..160 && name.isNotBlank() && name != "." && name != ".." &&
+            name.none { it == '/' || it == '\\' || it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+
+    fun validateFolders(payload: JsonObject): BridgeResult<JsonObject> {
+        val entries = payload["entries"] as? JsonArray
+        val limited = payload["limited"] as? JsonPrimitive
+        if (payload.keys != setOf("entries", "limited") || entries == null || entries.size > 32 ||
+            limited == null || limited.isString || limited.content !in setOf("true", "false")
+        ) {
+            return malformedFolders()
+        }
+        val handles = mutableSetOf<String>()
+        for (entry in entries) {
+            val row = entry as? JsonObject ?: return malformedFolders()
+            val name = row["displayName"] as? JsonPrimitive ?: return malformedFolders()
+            val directory = row["directory"] as? JsonPrimitive ?: return malformedFolders()
+            if (!name.isString || !validName(name.content) || directory.isString) return malformedFolders()
+            when (directory.content) {
+                "true" -> {
+                    if (row.keys != setOf("displayName", "directory", "folderHandle") ||
+                        !isHandle(row["folderHandle"]) ||
+                        !handles.add((row.getValue("folderHandle") as JsonPrimitive).content)
+                    ) {
+                        return malformedFolders()
+                    }
+                }
+                "false" -> if (row.keys != setOf("displayName", "directory")) return malformedFolders()
+                else -> return malformedFolders()
+            }
+        }
+        return RootForgeResult.Success(payload)
+    }
+
+    private fun malformedFolders(): BridgeResult<JsonObject> =
+        RootForgeResult.Failure(FailureKind.MALFORMED_RESPONSE, "Invalid File Manager folder metadata result")
 }
