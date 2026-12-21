@@ -14,6 +14,9 @@ data class ToolCallRequest(val id: String, val name: String, val argumentsJson: 
  * came with the calls, often empty). [toolCallId] is set only on a [Role.TOOL] message and names the call that
  * message answers. Both default to "none", which is what every message written before they existed is: a
  * [Role.TOOL] message without an id is still accepted, and a provider adapter sends it the way it always did.
+ *
+ * [reasoning] is folded thinking for an assistant reply. It is stored so a reopened chat can show it, and
+ * it is never sent back to a model: every provider adapter reads [content] only.
  */
 data class Message
     @JvmOverloads
@@ -22,6 +25,7 @@ data class Message
         val content: String,
         val toolCalls: List<ToolCallRequest> = emptyList(),
         val toolCallId: String? = null,
+        val reasoning: String? = null,
     )
 
 /**

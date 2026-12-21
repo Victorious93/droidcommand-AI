@@ -143,10 +143,14 @@ class LocalLlmPreflightTest {
         backend.tokens = generateSequence { "x" } // would never end on its own
         val stop = AtomicBoolean(false)
         val seen = StringBuilder()
-        val r = provider(ggufModelBytes()).stream(request, stop::get) {
-            seen.append(it)
-            if (seen.length == 3) stop.set(true)
-        }
+        val r = provider(ggufModelBytes()).stream(
+            request,
+            cancelled = stop::get,
+            onTextDelta = {
+                seen.append(it)
+                if (seen.length == 3) stop.set(true)
+            },
+        )
         assertEquals("xxx", assertIs<LlmResponse.Text>(r).content)
         assertEquals("xxx", seen.toString())
         assertEquals(4, backend.emitted, "generation must end at the first token after the stop")
@@ -154,7 +158,7 @@ class LocalLlmPreflightTest {
 
     @Test
     fun `a stop that is already set skips the load entirely`() {
-        val r = provider(ggufModelBytes()).stream(request, { true }) { error("no text expected") }
+        val r = provider(ggufModelBytes()).stream(request, cancelled = { true }, onTextDelta = { error("no text expected") })
         assertEquals("", assertIs<LlmResponse.Text>(r).content)
         assertEquals(emptyList(), backend.loadedContexts)
     }

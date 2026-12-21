@@ -32,8 +32,9 @@ class ChatSessionLiteRtTest {
         path = "/tmp/gemma.litertlm",
     )
 
-    private class FakeEngine : LiteRtEngine {
+    private class FakeEngine(private val tokens: List<String> = listOf("faster")) : LiteRtEngine {
         override val backend = LiteRtBackendKind.CPU
+        val seen = mutableListOf<List<Message>>()
 
         override fun load() = Unit
 
@@ -45,7 +46,8 @@ class ChatSessionLiteRtTest {
             cancelled: () -> Boolean,
             onToken: (String) -> Boolean,
         ) {
-            onToken("faster")
+            seen += messages
+            for (token in tokens) if (!onToken(token)) return
         }
 
         override fun close() = Unit
@@ -87,6 +89,34 @@ class ChatSessionLiteRtTest {
         val (chat, cloud) = session(enabled = true)
         val reply = assertIs<ChatResult.Reply>(chat.sendLiteRt(record.id, "hello"))
         assertEquals("faster", reply.text)
+        assertTrue(cloud.requests.isEmpty())
+    }
+
+    @Test
+    fun `LiteRT think tags are stripped from the answer and not replayed as history`() {
+        val engine = FakeEngine(tokens = listOf("<think>plan</think>", "ok"))
+        val cloud = FakeCloud()
+        val vault = InMemorySecretsVault().also { it.putSecret(groq.secretId, "gsk-test-key-1234567890") }
+        val chat = ChatSession(
+            vault,
+            InMemoryConversationStore(),
+            transport = JdkHttpTransport(),
+            providerFor = { _, _ -> cloud },
+            liteRt = LiteRtProviderResources(
+                enabled = { true },
+                model = { if (it == record.id) record else null },
+                preferredBackend = { LiteRtBackendKind.CPU },
+                capabilities = { LiteRtDeviceCapabilities() },
+                engineFor = { _, _ -> engine },
+            ),
+        )
+        val first = assertIs<ChatResult.Reply>(chat.sendLiteRt(record.id, "hi"))
+        assertEquals("ok", first.text)
+        assertEquals("plan", first.reasoning)
+        assertIs<ChatResult.Reply>(chat.sendLiteRt(record.id, "again"))
+        val replayed = engine.seen.last()
+        assertTrue(replayed.any { it.content == "ok" && it.reasoning == null })
+        assertTrue(replayed.none { "plan" in it.content || it.reasoning != null })
         assertTrue(cloud.requests.isEmpty())
     }
 

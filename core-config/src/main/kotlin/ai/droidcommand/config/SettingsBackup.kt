@@ -263,6 +263,7 @@ object SettingsBackup {
         AssistantCapability.EVENT_TRIGGERS -> "event triggers"
         AssistantCapability.CLOUD_BACKUP_PROVIDER -> "backup cloud provider"
         AssistantCapability.TALK_TO_PC -> "Talk to PC"
+        AssistantCapability.FOLDED_THINKING -> "folded thinking in Chat"
     }
 
     private fun capabilityDiff(

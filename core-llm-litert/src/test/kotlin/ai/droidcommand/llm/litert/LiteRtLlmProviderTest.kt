@@ -108,6 +108,25 @@ class LiteRtLlmProviderTest {
     }
 
     @Test
+    fun `think tags are stripped from the stream and collected as reasoning`() {
+        val provider = LiteRtLlmProvider(
+            record,
+            LiteRtBackendKind.CPU,
+            LiteRtDeviceCapabilities(),
+            engineFor = { _, backend -> FakeEngine(backend, tokens = listOf("<think>hid", "den</think>", "ok")) },
+        )
+        val text = mutableListOf<String>()
+        val reason = mutableListOf<String>()
+        val reply = assertIs<LlmResponse.Text>(
+            provider.stream(request(), onTextDelta = { text += it }, onReasoningDelta = { reason += it }),
+        )
+        assertEquals("ok", reply.content)
+        assertEquals("hidden", reply.reasoning)
+        assertEquals("ok", text.joinToString(""))
+        assertEquals("hidden", reason.joinToString(""))
+    }
+
+    @Test
     fun `helper-bot tools are refused rather than silently ignored`() {
         val provider = LiteRtLlmProvider(
             record,

@@ -180,6 +180,34 @@ class ChatSessionTest {
     }
 
     @Test
+    fun `gemini thought parts are stored as redacted reasoning and never sent back as history`() {
+        val secret = "sk-abcdefghijklmnopqrstuv"
+        val seen = AtomicReference<String>()
+        var turns = 0
+        val base = startRouting(body = { req ->
+            turns += 1
+            seen.set(req)
+            """data: {"candidates":[{"content":{"parts":[{"text":"plan $secret","thought":true},{"text":"answer"}]}}]}""" + "\n\n"
+        })
+        val (chat, store, _) = session(base)
+        val reasoningDeltas = mutableListOf<String>()
+
+        val first = assertIs<ChatResult.Reply>(chat.send(google, "gemini-x", "one", onReasoningDelta = { reasoningDeltas += it }))
+        assertEquals("answer", first.text)
+        assertEquals("plan ${ai.droidcommand.activity.ActivityRedactor.MASK}", first.reasoning)
+        assertEquals(listOf("plan ${ai.droidcommand.activity.ActivityRedactor.MASK}"), reasoningDeltas)
+        assertEquals("plan ${ai.droidcommand.activity.ActivityRedactor.MASK}", store.load("default")!!.messages.last().reasoning)
+        assertEquals("answer", store.load("default")!!.messages.last().content)
+
+        chat.send(google, "gemini-x", "two")
+        val secondBody = seen.get()
+        assertTrue(secondBody.contains("answer"), secondBody)
+        assertFalse(secondBody.contains("plan"), secondBody)
+        assertFalse(secondBody.contains(secret), secondBody)
+        assertFalse(secondBody.contains("thought"), secondBody)
+    }
+
+    @Test
     fun `construction does not touch the store`() {
         val store = object : ai.droidcommand.agent.ConversationStore by InMemoryConversationStore() {
             override fun load(conversationId: String) = error("store must not be read at construction")

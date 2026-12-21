@@ -23,7 +23,7 @@ data class GeminiRequest(
 @Serializable
 data class GeminiContent(val role: String? = null, val parts: List<GeminiPart> = emptyList())
 
-/** A part holds exactly one of [text] / [functionCall]; [thought] marks reasoning text that must not be shown as the answer. */
+/** A part holds exactly one of [text] / [functionCall]; [thought] marks reasoning captured as [ai.droidcommand.llm.LlmResponse.Text.reasoning], never as the answer. */
 @Serializable
 data class GeminiPart(
     val text: String? = null,

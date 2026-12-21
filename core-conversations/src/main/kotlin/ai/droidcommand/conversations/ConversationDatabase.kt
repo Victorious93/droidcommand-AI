@@ -12,6 +12,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 // Compiles (KSP/Room ran 2026-10-07e); DAO SQL is tested only via ConversationStoreTest if present. Schema shape (a conversation
 // row plus ordered message rows keyed by a conversation id, cascade delete) follows the pattern
@@ -44,6 +46,7 @@ data class MessageEntity(
     val position: Int,
     val role: String,
     val content: String,
+    val reasoning: String? = null,
 )
 
 /** Non-suspend on purpose: [ai.droidcommand.agent.ConversationStore] is synchronous. Call off the main thread. */
@@ -78,7 +81,15 @@ interface ConversationDao {
     }
 }
 
-@Database(entities = [ConversationEntity::class, MessageEntity::class], version = 1, exportSchema = true)
+@Database(entities = [ConversationEntity::class, MessageEntity::class], version = 2, exportSchema = true)
 abstract class ConversationDatabase : RoomDatabase() {
     abstract fun conversationDao(): ConversationDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN reasoning TEXT")
+            }
+        }
+    }
 }

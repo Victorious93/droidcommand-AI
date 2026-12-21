@@ -38,7 +38,12 @@ sealed class ResponseFormat {
 }
 
 sealed class LlmResponse {
-    data class Text(val content: String) : LlmResponse()
+    /**
+     * [reasoning] is the model's hidden thinking (Gemini `thought` parts, local `<think>`
+     * blocks). It is never the answer: callers must not speak it, and must not send it
+     * back as chat history. Null when the model produced none.
+     */
+    data class Text(val content: String, val reasoning: String? = null) : LlmResponse()
 
     /**
      * The model asked for one or more tools. This object is the first call; any further calls made in the same

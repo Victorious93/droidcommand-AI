@@ -9,6 +9,7 @@ repositories {
 dependencies {
     implementation(project(":core-agent"))
     implementation(project(":core-llm"))
+    implementation(project(":core-activity"))
     implementation(project(":core-config"))
     implementation(project(":core-remote"))
     implementation(project(":core-llm-anthropic"))

@@ -7,6 +7,7 @@ import ai.droidcommand.llm.LlmResponse
 import ai.droidcommand.llm.OnDeviceStage
 import ai.droidcommand.llm.ReadingSpeed
 import ai.droidcommand.llm.StreamingLlmProvider
+import ai.droidcommand.llm.ThinkTagSplitter
 import java.io.IOException
 
 /**
@@ -57,13 +58,14 @@ class LocalLlmProvider(
     /** This model's prompt-reading speed, measured on each reply, for the "time left" estimate. */
     private val readingSpeed = ReadingSpeed()
 
-    override fun complete(request: LlmRequest): LlmResponse {
-        val sb = StringBuilder()
-        val r = stream(request) { sb.append(it) }
-        return if (r is LlmResponse.Text) LlmResponse.Text(sb.toString()) else r
-    }
+    override fun complete(request: LlmRequest): LlmResponse =
+        stream(request, onTextDelta = {}, onReasoningDelta = {})
 
-    override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse = stream(request, { false }, onTextDelta)
+    override fun stream(
+        request: LlmRequest,
+        onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
+    ): LlmResponse = stream(request, { false }, {}, onReasoningDelta, onTextDelta)
 
     /**
      * As [stream], but stops when [cancelled] turns true: before the model is loaded, and after any token. What was
@@ -71,7 +73,7 @@ class LocalLlmProvider(
      * decides what a stopped reply means. [requestStop] makes a stop take effect while the prompt is still being read.
      */
     fun stream(request: LlmRequest, cancelled: () -> Boolean, onTextDelta: (String) -> Unit): LlmResponse =
-        stream(request, cancelled, {}, onTextDelta)
+        stream(request, cancelled, onStage = {}, onTextDelta = onTextDelta)
 
     /**
      * As the cancellable [stream], and also reports [OnDeviceStage]s to [onStage]: Loading before a cold load, Reading
@@ -83,6 +85,7 @@ class LocalLlmProvider(
         request: LlmRequest,
         cancelled: () -> Boolean,
         onStage: (OnDeviceStage) -> Unit,
+        onReasoningDelta: (String) -> Unit = {},
         onTextDelta: (String) -> Unit,
     ): LlmResponse {
         val stage: (OnDeviceStage) -> Unit = { runCatching { onStage(it) } }
@@ -234,6 +237,18 @@ class LocalLlmProvider(
             val readingStarted = System.currentTimeMillis()
             var wrote = false
             stage(OnDeviceStage.Reading(readingSpeed.secondsLeft(promptTokens)))
+            val splitter = ThinkTagSplitter()
+            fun forward(chunk: String) {
+                val piece = splitter.feed(chunk)
+                if (piece.text.isNotEmpty()) onTextDelta(piece.text)
+                if (piece.reasoning.isNotEmpty()) onReasoningDelta(piece.reasoning)
+            }
+            fun finishText(): LlmResponse.Text {
+                val rest = splitter.finish()
+                if (rest.text.isNotEmpty()) onTextDelta(rest.text)
+                if (rest.reasoning.isNotEmpty()) onReasoningDelta(rest.reasoning)
+                return LlmResponse.Text(splitter.answer(), reasoning = splitter.reasoning())
+            }
             // With tools offered, text is held back until the reply can no longer be a tool call, so a call is never shown as text.
             var forwarded = if (tools.isEmpty()) 0 else -1
             backend.generate(
@@ -255,18 +270,21 @@ class LocalLlmProvider(
                     }
                     sb.append(delta)
                     if (forwarded >= 0) {
-                        onTextDelta(delta)
+                        forward(delta)
                     } else if (!LocalToolProtocol.mayBeCall(sb.toString())) {
                         forwarded = 0
-                        onTextDelta(sb.toString())
+                        forward(sb.toString())
                     }
                     true
                 }
             }
-            if (tools.isEmpty() || cancelled()) return LlmResponse.Text(sb.toString())
+            if (tools.isEmpty() || cancelled()) return finishText()
             val parsed = LocalToolProtocol.parse(sb.toString(), tools)
             // A reply so short it never stopped looking like the start of a call (e.g. "<") is still text.
-            if (parsed is LlmResponse.Text && forwarded < 0 && sb.isNotEmpty()) onTextDelta(sb.toString())
+            if (parsed is LlmResponse.Text) {
+                if (forwarded < 0 && sb.isNotEmpty()) forward(sb.toString())
+                return finishText()
+            }
             return parsed
         } catch (e: InferenceException) {
             return LlmResponse.Error(LlmError.ModelUnavailable(e.message ?: "inference failed"))
