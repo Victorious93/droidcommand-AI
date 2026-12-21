@@ -91,6 +91,27 @@ class PcHostSessionDirectoryTest {
     }
 
     @Test
+    fun `a failed certificate check removes the authorized session`() {
+        val dir = InMemoryPcHostSessionDirectory()
+        val host = "https://192.168.1.20:11434"
+        dir.recordFromCheck(okReport(host, "gemma4:latest"), now)
+        dir.recordFromCheck(
+            PcHostCheckReport(
+                host = host,
+                chosenModel = "gemma4:latest",
+                reachability = PcCheckFact(PcCheckState.OK, "This PC: reachable on your private network"),
+                authorization = PcCheckFact.UNKNOWN_AUTHORIZATION,
+                model = PcCheckFact.UNKNOWN_MODEL,
+                certificate = PcCheckFact(PcCheckState.FAILED, "Certificate: this PC's key does not match the approved pin"),
+            ),
+            now + 1,
+        )
+        assertTrue(dir.list().isEmpty())
+        assertEquals(0, dir.jobsStarted)
+        assertEquals(0, dir.turnsSent)
+    }
+
+    @Test
     fun `file store round-trips a stale session without starting a job`() {
         val file = Files.createTempDirectory("pc-sessions").resolve("sessions.properties")
         val first = FilePcHostSessionDirectory(file)
