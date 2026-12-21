@@ -38,4 +38,15 @@ class DiagnosticRequestTest {
         assertNull(diagnosticRequest(report + "x".repeat(2049)))
         assertNull(diagnosticRequest(report.substringBefore("SELinux")))
     }
+
+    @Test
+    fun privateHandoffDropsUntrustedProseAndPreservesTheReviewedFields() {
+        val normalized = assertNotNull(diagnosticHandoff(report.replace("Do not forward this advice", "payload")))
+        assertFalse("payload" in normalized)
+        assertFalse("2026" in normalized)
+        assertEquals(normalized, diagnosticHandoff(normalized))
+        assertEquals(diagnosticObservations(report), diagnosticObservations(normalized))
+        assertNull(diagnosticHandoff(report.replace("Above 20%", "unexpected")))
+        assertNull(diagnosticHandoff("ordinary share"))
+    }
 }

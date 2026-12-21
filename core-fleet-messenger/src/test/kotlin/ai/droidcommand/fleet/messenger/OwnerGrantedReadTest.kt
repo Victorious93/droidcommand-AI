@@ -40,7 +40,11 @@ class OwnerGrantedReadTest {
             setOf("comms.capabilities", "comms.conversations.list", "comms.conversation.read", "comms.messages.search", "comms.context.retrieve"),
             ExternalNodeCatalog.VICTOR_SMS.ownerGrantedReadOperations,
         )
-        assertTrue(ExternalNodeCatalog.all.filter { it.id != "victorsms" }.all { it.ownerGrantedReadOperations.isEmpty() })
+        assertTrue(
+            ExternalNodeCatalog.all.filter { it.id != "victorsms" && it.id != "browser" }.all { it.ownerGrantedReadOperations.isEmpty() },
+        )
+        assertEquals(BrowserBridgeOps.READ_AND_NAVIGATE, ExternalNodeCatalog.BROWSER.ownerGrantedReadOperations)
+        assertTrue(ExternalNodeCatalog.BROWSER.ownerGrantedReadOperations.none { it in ExternalNodeCatalog.BROWSER.approvalGatedOperations })
         assertFalse(ExternalNodeCatalog.VICTOR_SMS.isLiveAllowed("comms.conversation.read"), "never through the parameterless path")
     }
 

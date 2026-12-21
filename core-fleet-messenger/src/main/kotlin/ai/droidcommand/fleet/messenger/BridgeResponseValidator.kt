@@ -44,7 +44,12 @@ internal object BridgeResponseValidator {
         }
         if (!response.ok) {
             val err = response.error
-            return RootForgeResult.Failure(FailureKind.REMOTE_ERROR, err?.message ?: "node reported an error", err?.category)
+            return RootForgeResult.Failure(
+                FailureKind.REMOTE_ERROR,
+                err?.message ?: "node reported an error",
+                err?.category,
+                remotePayload = response.result,
+            )
         }
         val result = response.result
         return when {

@@ -267,6 +267,12 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <activity
+            android:name=".ui.chat.VictorRootActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+
         <!-- An explicit, display-only share target. Its process does not start the agent runtime. -->
         <activity
             android:name=".ui.share.SharedTextPreviewActivity"

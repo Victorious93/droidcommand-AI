@@ -13,7 +13,7 @@ private val categories = linkedMapOf(
     "SELinux" to listOf("Enforcing", "Permissive", "Disabled"),
 )
 
-internal fun diagnosticRequest(report: String): LlmRequest? {
+internal fun diagnosticObservations(report: String): String? {
     if (report.length !in 1..2048) return null
     val lines = report.trim().lines()
     if (lines.first() != "VictorRoot · System health" ||
@@ -27,11 +27,21 @@ internal fun diagnosticRequest(report: String): LlmRequest? {
             ?: return null
         "$label · $value"
     }
+    return clean.joinToString("\n")
+}
+
+internal fun diagnosticHandoff(report: String): String? {
+    val observations = diagnosticObservations(report) ?: return null
+    return "VictorRoot · System health\n$observations\nSnapshot only. Unavailable readings cannot be assessed."
+}
+
+internal fun diagnosticRequest(report: String): LlmRequest? {
+    val observations = diagnosticObservations(report) ?: return null
     return LlmRequest(
         systemPrompt = "Explain this user-provided Android snapshot in plain language. State uncertainties. " +
             "Do not assume unavailable readings are healthy. Suggest only non-destructive observations. " +
             "Do not give commands, propose system changes or claim to have inspected the phone.",
-        messages = listOf(Message(Role.USER, clean.joinToString("\n"))),
+        messages = listOf(Message(Role.USER, observations)),
         tools = emptyList(),
         temperature = 0.2,
         maxOutputTokens = 384,
