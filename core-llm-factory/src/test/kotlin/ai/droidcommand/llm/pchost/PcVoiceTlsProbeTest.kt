@@ -3,6 +3,7 @@ package ai.droidcommand.llm.pchost
 import java.net.Socket
 import java.net.URI
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLParameters
 import javax.net.ssl.SSLSession
 import javax.net.ssl.SSLSocket
@@ -66,6 +67,22 @@ class PcVoiceTlsProbeTest {
         selected = false
         assertFalse(probe().verify(address))
         assertEquals(0, openings)
+        selected = true
+        assertEquals(TalkToPcTlsOutcome.REFUSED_CLEARTEXT, probe().assess(URI("http://home.example.test:8443")))
+        assertEquals(0, openings)
+    }
+
+    @Test
+    fun assessReportsPinMismatchFromHandshake() {
+        tls.onHandshake = {
+            throw SSLHandshakeException("identity").also {
+                it.initCause(java.security.cert.CertificateException("PC public-key pin mismatch"))
+            }
+        }
+        assertEquals(TalkToPcTlsOutcome.PIN_MISMATCH, probe().assess(address))
+        assertEquals(1, openings)
+        assertTrue(tls.isClosed)
+        assertTrue(raw.isClosed)
     }
 
     private class ProbeSocket : SSLSocket() {

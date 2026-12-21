@@ -189,6 +189,12 @@ DroidCommand AI
 │                            model, status, last update); disconnected is
 │                            stale; inspect is local. JVM-tested with
 │                            FakePcServer; NOT run on a device.
+│                            2026-12-21: Talk to PC Save and test is fail-closed
+│                            HTTPS + owner pin + TLS (`TalkToPcSecureCheck`,
+│                            `TalkToPcTlsTrust` / `PcVoicePinnedTrustManager`)
+│                            before the same metadata probe. Certificate trust
+│                            and "model run: not run" are separate facts.
+│                            No Android VPN binder; NOT run on a device.
 │
 ├── core-llm-google          GeminiLlmProvider (2026-10-07, Phase 1) — Gemini
 │                            generateContent / streamGenerateContent?alt=sse,
