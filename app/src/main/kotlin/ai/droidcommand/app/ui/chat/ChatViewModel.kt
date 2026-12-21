@@ -230,6 +230,10 @@ data class ChatUiState(
     val approvalOpen: Boolean = false,
     /** What an on-device model is doing in this turn (loading, reading, writing); null for other models or when idle. */
     val localStage: OnDeviceStage? = null,
+    /** Messages typed while a reply was in progress, oldest first; sent one by one (see [ChatQueue]). */
+    val queued: List<QueuedMessage> = emptyList(),
+    /** A failed or stopped turn paused [queued]; the owner taps Send next or Clear. */
+    val queuePaused: Boolean = false,
     /**
      * While a helper bot runs on a PC-hosted or on-device model: whether its tools are offered to that model, and why
      * not when they are not. Null with no bot, and on a cloud provider (tools are always offered there).
@@ -924,7 +928,12 @@ class ChatViewModel @Inject constructor(
 
     fun send(text: String, fromCard: Boolean = false) {
         val current = mutableState.value
-        if (current.sending || text.isBlank()) return
+        if (text.isBlank()) return
+        if (current.sending) {
+            // Typed while a reply is in progress: it waits its turn. A card reply never queues (the card it answers may change).
+            if (!fromCard) enqueue(text)
+            return
+        }
         if (!current.routeSettingsReady || current.routeSettingsSaving || current.routeSettingsSaveFailed || routeResolver.routeSettingsUnresolved()) {
             val reason = if (current.routeSettingsSaveFailed) "Choose the routing settings again before sending." else "Wait for the routing settings to finish saving."
             mutableState.update { it.copy(error = reason, pendingInput = text) }
@@ -967,6 +976,7 @@ class ChatViewModel @Inject constructor(
                 if (stopRequested === stop) {
                     sendJob = null
                     inFlightText = null
+                    afterTurnQueue(replied = false)
                 }
                 return@launch
             }
@@ -1109,8 +1119,60 @@ class ChatViewModel @Inject constructor(
                 handsFreeRound = false
                 sendJob = null
                 inFlightText = null
+                // A reply lets the next queued message go; a failure or a stop pauses the queue.
+                afterTurnQueue(replied = !cancelled && result is ChatResult.Reply)
             }
         }
+    }
+
+    private val queueIds = java.util.concurrent.atomic.AtomicLong(0)
+
+    private fun enqueue(text: String) {
+        mutableState.update {
+            if (ChatQueue.hasRoom(it.queued)) {
+                it.copy(queued = ChatQueue.add(it.queued, queueIds.incrementAndGet(), text), error = null)
+            } else {
+                it.copy(error = ChatQueue.FULL_ERROR, pendingInput = text)
+            }
+        }
+        // The reply may have finished between the check in send and the update above.
+        sendNextQueued()
+    }
+
+    private fun afterTurnQueue(replied: Boolean) {
+        if (ChatQueue.pausesAfter(replied, mutableState.value.queued)) {
+            mutableState.update { it.copy(queuePaused = true, notice = listOfNotNull(it.notice, ChatQueue.PAUSED_NOTICE).joinToString(" ")) }
+        } else {
+            sendNextQueued()
+        }
+    }
+
+    /** Sends the oldest queued message if nothing is being answered and the queue is not paused. */
+    private fun sendNextQueued() {
+        var next: QueuedMessage? = null
+        mutableState.update { state ->
+            val (head, rest) = ChatQueue.next(state.queued, state.sending, state.queuePaused)
+            next = head
+            if (head == null) state else state.copy(queued = rest)
+        }
+        next?.let { send(it.text) }
+    }
+
+    /** Send next: un-pauses the queue and sends its oldest message. */
+    fun resumeQueue() {
+        mutableState.update { it.copy(queuePaused = false, notice = null) }
+        sendNextQueued()
+    }
+
+    fun removeQueued(id: Long) {
+        mutableState.update {
+            val rest = ChatQueue.remove(it.queued, id)
+            it.copy(queued = rest, queuePaused = it.queuePaused && rest.isNotEmpty())
+        }
+    }
+
+    fun clearQueue() {
+        mutableState.update { it.copy(queued = emptyList(), queuePaused = false, notice = null) }
     }
 
     /**
@@ -1129,7 +1191,17 @@ class ChatViewModel @Inject constructor(
         handsFreeRound = false
         val text = inFlightText
         inFlightText = null
-        mutableState.update { it.copy(sending = false, streaming = "", streamingReasoning = "", notice = "Stopped.", pendingInput = text ?: it.pendingInput) }
+        mutableState.update {
+            it.copy(
+                sending = false,
+                streaming = "",
+                streamingReasoning = "",
+                notice = if (it.queued.isEmpty()) "Stopped." else "Stopped. ${ChatQueue.PAUSED_NOTICE}",
+                pendingInput = text ?: it.pendingInput,
+                // Stop never sends the next queued message on its own.
+                queuePaused = it.queued.isNotEmpty(),
+            )
+        }
         voice.stopSpeaking()
     }
 
@@ -1378,6 +1450,9 @@ class ChatViewModel @Inject constructor(
         prefs.edit { putString(KEY_CONVERSATION, id) }
         mutableState.update {
             it.copy(
+                // Queued messages were typed for the chat being left.
+                queued = emptyList(),
+                queuePaused = false,
                 lines = lines,
                 streaming = "",
                 streamingReasoning = "",
