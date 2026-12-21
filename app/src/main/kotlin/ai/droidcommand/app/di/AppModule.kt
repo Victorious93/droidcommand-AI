@@ -59,6 +59,8 @@ import ai.droidcommand.fleet.messenger.PackageIdentityResolver
 import ai.droidcommand.fleet.messenger.PairedNodeGateway
 import ai.droidcommand.fleet.messenger.PairedNodeStore
 import ai.droidcommand.fleet.tools.BotSmsAccess
+import ai.droidcommand.fleet.tools.BrowserPageTools
+import ai.droidcommand.fleet.tools.ControllerBrowserBridge
 import ai.droidcommand.fleet.tools.ControllerSmsBridge
 import ai.droidcommand.fleet.tools.GatedSmsBridge
 import ai.droidcommand.fleet.tools.VictorSmsSendStatusTool
@@ -331,10 +333,14 @@ object AppModule {
         // new values at execution time. Remote initiators are excluded by the tool specs.
         // Bots texting through VictorSMS: refuses unless the owner switched it on (default off) and only for numbers on
         // their allow-list. The tools only queue a text; VictorSMS still needs the owner's Approve on the phone for each one.
-        val smsBridge = GatedSmsBridge(advanced::victorSmsBotsEnabled, ControllerSmsBridge(FleetMessengerController(pairedStore, identityResolver, pairedGateway)))
+        val messenger = FleetMessengerController(pairedStore, identityResolver, pairedGateway)
+        val smsBridge = GatedSmsBridge(advanced::victorSmsBotsEnabled, ControllerSmsBridge(messenger))
         val smsAccess = BotSmsAccess(advanced::victorSmsBotRecipients)
         register(VictorSmsSendTool(smsBridge, smsAccess))
         register(VictorSmsSendStatusTool(smsBridge, smsAccess))
+        // Victorious Browser page-read / page-control. Scoped to Initiator.REMOTE (COMPANION_EXEC).
+        // Click/type/submit never auto-confirm: the node returns requires_confirm until the owner Approves in the browser.
+        BrowserPageTools.all(ControllerBrowserBridge(messenger)).forEach { register(it) }
         val settingsAiEnabled = { systemSettings.prefs.config().assistantEnabled }
         register(SystemSettingsReadTool(systemSettings.engine, systemSettings::profiles, systemSettings.profileService, systemSettings::device, settingsAiEnabled))
         register(SystemSettingsChangeTool(systemSettings.engine, systemSettings::profiles, systemSettings.profileService, systemSettings::device, settingsAiEnabled))

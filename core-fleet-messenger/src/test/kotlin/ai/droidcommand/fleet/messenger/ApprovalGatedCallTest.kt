@@ -37,7 +37,10 @@ class ApprovalGatedCallTest {
             ExternalNodeCatalog.VICTOR_SMS.approvalGatedOperations,
         )
         assertFalse(ExternalNodeCatalog.VICTOR_SMS.isLiveAllowed("sms.send"))
-        assertTrue(ExternalNodeCatalog.all.filter { it.id != "victorsms" }.all { it.approvalGatedOperations.isEmpty() })
+        assertTrue(
+            ExternalNodeCatalog.all.filter { it.id != "victorsms" && it.id != "browser" }.all { it.approvalGatedOperations.isEmpty() },
+        )
+        assertEquals(BrowserBridgeOps.CONFIRM_GATED, ExternalNodeCatalog.BROWSER.approvalGatedOperations)
     }
 
     @Test

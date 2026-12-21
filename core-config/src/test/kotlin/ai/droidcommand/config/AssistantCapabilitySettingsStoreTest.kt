@@ -148,6 +148,19 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `browser page control is pairing gated so restore cannot invent a feature switch for it`() {
+        assertTrue(AssistantCapability.entries.none { "browser" in it.wireName.lowercase() })
+        assertTrue(AssistantCapability.entries.none { "BROWSER" in it.name })
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            "version=1\nexternalControlEnabled=true\nallowUiActions=true\nbrowserPageControlEnabled=true\n",
+        )
+        assertEquals(AssistantCapabilitySettings.DISABLED, restored)
+        for (capability in AssistantCapability.entries) {
+            assertFalse(restored.isEnabled(capability), capability.wireName)
+        }
+    }
+
+    @Test
     fun `restoring a settings backup cannot silently turn event triggers on`() {
         val encoded = FileAssistantCapabilitySettingsStore.encode(AssistantCapabilitySettings(eventTriggersEnabled = true))
         assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).eventTriggersEnabled)
