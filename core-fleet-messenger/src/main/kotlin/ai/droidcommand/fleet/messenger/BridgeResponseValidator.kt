@@ -5,6 +5,7 @@ import ai.droidcommand.rootforge.BridgeResponse
 import ai.droidcommand.rootforge.FailureKind
 import ai.droidcommand.rootforge.RootForgeResult
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Checks a response against what was sent and what was paired, in the same order as
@@ -21,6 +22,7 @@ internal object BridgeResponseValidator {
         node: PairedNode,
         requestId: String,
         expect: ReplyExpectation = ReplyExpectation.RESULT,
+        fileManagerInstanceRead: String? = null,
     ): RootForgeResult<JsonObject> {
         if (responseJson.length > MessengerWire.MAX_RESPONSE_CHARS) {
             return RootForgeResult.Failure(FailureKind.MALFORMED_RESPONSE, "response exceeds ${MessengerWire.MAX_RESPONSE_CHARS} characters")
@@ -33,7 +35,17 @@ internal object BridgeResponseValidator {
                 "node speaks protocol ${response.protocolMajor}, client speaks $BRIDGE_PROTOCOL_MAJOR",
             )
         }
-        if (response.nodeId != node.nodeId) {
+        // Only signed, package-targeted File Manager capability/status probes may
+        // resolve a per-installation id from the catalog alias. Every addressed
+        // command and every other node still requires an exact paired id.
+        val instanceRead = FileManagerGrantDiscovery.isAlias(node) &&
+            fileManagerInstanceRead != null && fileManagerInstanceRead in FileManagerGrantDiscovery.INSTANCE_READS
+        val identityMatches = if (instanceRead) {
+            response.nodeId?.let(FileManagerGrantDiscovery::isInstanceId) == true
+        } else {
+            response.nodeId == node.nodeId
+        }
+        if (!identityMatches) {
             return RootForgeResult.Failure(
                 FailureKind.NODE_IDENTITY_MISMATCH,
                 "response came from ${response.nodeId ?: "an unidentified node"}, expected ${node.nodeId}",
@@ -52,6 +64,15 @@ internal object BridgeResponseValidator {
             )
         }
         val result = response.result
+        if (instanceRead && fileManagerInstanceRead == FileManagerGrantDiscovery.CAPABILITIES) {
+            val reported = result?.get("node_id") as? JsonPrimitive
+            if (reported == null || !reported.isString || reported.content != response.nodeId) {
+                return RootForgeResult.Failure(
+                    FailureKind.NODE_IDENTITY_MISMATCH,
+                    "File Manager capability identity does not match its reply",
+                )
+            }
+        }
         return when {
             result != null -> RootForgeResult.Success(result)
             expect == ReplyExpectation.ACK -> RootForgeResult.Success(NodeOperations.EMPTY_PARAMETERS)
