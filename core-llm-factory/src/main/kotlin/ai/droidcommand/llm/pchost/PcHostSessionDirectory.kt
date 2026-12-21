@@ -95,7 +95,8 @@ class InMemoryPcHostSessionDirectory : PcHostSessionDirectory {
         val id = idFor(host)
         val existing = sessions[id]
         when {
-            report.authorization.state == PcCheckState.FAILED -> sessions.remove(id)
+            report.authorization.state == PcCheckState.FAILED ||
+                report.certificate.state == PcCheckState.FAILED -> sessions.remove(id)
             report.reachability.state == PcCheckState.FAILED -> {
                 if (existing != null) {
                     sessions[id] = existing.copy(status = PcSessionStatus.DISCONNECTED, lastUpdateMillis = nowMillis)

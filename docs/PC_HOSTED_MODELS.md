@@ -180,7 +180,7 @@ The call-style flow is not yet available. Unlike the existing turn-by-turn setup
 
 Before obtaining the bearer token, perform a credential-free, TLS-only connection check (no HTTP request or client key): the normal platform certificate-chain and [hostname verification](https://developer.android.com/reference/javax/net/ssl/HttpsURLConnection) must both pass, and the leaf's public-key hash must match the value the owner independently approved. Repeat this trust requirement on each new HTTPS connection. No custom permissive trust manager, redirects, automatic retries, or default-network fallback. After authenticated inspection of the selected server-local model, send one reviewed text request using that pinned endpoint and the same network epoch. A route change or End discards an obsolete reply; no microphone audio, tools, web lookups, or chat history travel on this turn.
 
-The draft includes offline key-pin, TLS-preflight, and request-preparation tests only. A successful probe does not authorize a later request. Do not use the connection-preparation adapter for a credentialed POST until a dedicated path independently enforces the expected peer and prevents automatic replay. The draft raw socket adapter resolves and connects on the same owner-selected Android VPN. It attempts only one address and rechecks selection before and after connect. The credential-free entry point combines this bound socket with the TLS check for one approved URI, pinned key, and foreground selection. Run it off the UI thread; the selection check must stay false once that turn ends or its route changes. This rejects an obsolete result but does not interrupt a blocked DNS lookup. The Talk to PC screen does not call the entry point yet. No real VPN traffic, authentication, audio, or phone-on-mobile-data test is claimed.
+The draft includes offline key-pin, TLS-preflight, and request-preparation tests only. A successful probe does not authorize a later request. Do not use the connection-preparation adapter for a credentialed POST until a dedicated path independently enforces the expected peer and prevents automatic replay. The draft raw socket adapter resolves and connects on the same owner-selected Android VPN. It attempts only one address and rechecks selection before and after connect. The credential-free entry point combines this bound socket with the TLS check for one approved URI, pinned key, and foreground selection. Run it off the UI thread; the selection check must stay false once that turn ends or its route changes. This rejects an obsolete result but does not interrupt a blocked DNS lookup. The Talk to PC screen now runs the same pin + platform-trust TLS check (`TalkToPcSecureCheck` / `TalkToPcTlsTrust`) before any model listing; it still does not call the Android VPN-bound socket entry point (`verifyPcVoiceOnSelectedVpn`). No real VPN traffic, audio, or phone-on-mobile-data test is claimed.
 
 A separate one-shot request boundary now exercises the intended chat transport
 with fakes. It requires a fresh PC-only route and a matching peer on the actual
@@ -244,15 +244,17 @@ the gate and codec; the experimental adapter is not enabled on a live path.
 
 Added 2026-12-20. Behind **Advanced → Built-in features → Talk to PC**, default **off**. Restoring a settings backup forces it off. JVM-tested against a synthetic host (`FakePcServer`); not run on a phone.
 
-Reuse **Save and test connection** on **Settings → PC-hosted models**. When the switch is on, that same button reports three facts separately:
+Reuse **Save and test connection** on **Settings → PC-hosted models**. When the switch is on, that button is fail-closed: it needs `https://` and an owner-approved public-key pin, runs the existing TLS pin check, and only then reuses the metadata probe. It reports these facts separately:
 
 | Fact | Unknown until checked | Example after a check |
 |---|---|---|
-| Private-host reachability | "This PC: not checked yet" | reachable, or cannot be reached |
+| Private-host reachability | "This PC: not checked yet" | reachable, cannot be reached, or HTTPS required |
+| Certificate trust | "Certificate: not checked yet" | pin matched, pin missing/wrong, or certificate not trusted |
 | Metadata access | "Access: not checked yet" | model listing allowed, or refused |
-| Chosen model location | "Model: not checked yet" | reported on this PC, not listed, location unknown, or forwarded to the internet |
+| Chosen model location | "Model: not checked yet" | reported on this PC (not run), not listed, location unknown, or forwarded to the internet |
+| Model run | "Model run: not run. A connection check never runs a model." | never claimed from this check |
 
-The check is the existing probe (`GET /api/tags` then `GET /api/version`, or `GET /v1/models`). It sends no chat, audio, or inference request and never falls back to a cloud provider. Changing the selected host, or removing the saved key, clears the three facts back to unknown. Picking another model from a list already fetched re-evaluates only the model fact; no new request.
+Plain HTTP and an unverified certificate are refused; there is no fallback to either. The listing is still the existing probe (`GET /api/tags` then `GET /api/version`, or `GET /v1/models`). It sends no chat, audio, or inference request and never falls back to a cloud provider. Changing the selected host, or removing the saved key, clears the facts back to unknown. Picking another model from a list already fetched re-evaluates only the model fact; no new request.
 
 **Last PC checks** lists local snapshots, not actual VictorLinux job sessions. The model is the saved selection, not a model reported by an inference run, and the timestamp is the last check attempt. A disconnected result is marked **stale**. A successful model listing does not prove pairing, execution or current connectivity. Looking at a check never starts a job or sends a turn. A refused access check removes the local snapshot.
 

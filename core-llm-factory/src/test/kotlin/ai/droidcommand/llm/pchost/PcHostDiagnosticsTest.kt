@@ -109,6 +109,9 @@ class PcHostDiagnosticsTest {
             assertEquals(PcCheckState.OK, report.authorization.state)
             assertEquals(PcCheckState.OK, report.model.state)
             assertTrue(report.model.message.contains("on this PC"))
+            assertTrue(report.model.message.contains("not run"))
+            assertFalse(report.modelExecuted)
+            assertEquals(PcCheckState.UNKNOWN, report.execution.state)
             assertEquals(listOf("/api/tags", "/api/version"), server.requests.map { it.path })
             assertTrue(server.requests.none { inferencePath(it.path) })
         }
