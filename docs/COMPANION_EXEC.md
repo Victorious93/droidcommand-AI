@@ -22,16 +22,32 @@ wrong cert).
 | `receipt` | `request_id` | none | the stored receipt, or `{ok:true,known:false}` |
 
 Receipt: `{v:1, ok:true, known:true, request_id, capability, outcome, detail, output, finished_at, audit_note}`,
-`outcome` ∈ `executed | denied | failed | expired | refused`. `executed` is produced only from a
-`ToolResult.Success` of the real tool; `output` is capped at 8,000 characters.
+`outcome` ∈ `executed | denied | failed | expired | refused | requires_confirm`. `executed` is produced only from a
+`ToolResult.Success` of the real tool; `output` is capped at 20,000 characters (raised so a `browser.page.read`
+payload at `maxChars` 16384 still fits with untrusted-content framing). A `requires_confirm` receipt also carries
+`requires_confirm: true` and `confirm: {confirmId, op, tabId, url, summary, expiresAtMs}` copied from the node's
+result. This layer never invents a `confirmId` and never retries the mutation as if the owner had approved it.
 
 ## Security properties (each has a unit test)
 
 * **Caller identity**: `CompanionAssist.verifyCaller` (same catalogue, same password-pairing trust). The
   caller must already be `Allowed` (paired); this contract never starts pairing. No second cert list.
-* **Capability discovery**: only `ExecCatalog.DEFAULT`; v1 offers **one read-only capability**,
-  `device.apps.list` → tool `list_installed_apps`. The caller cannot name a tool, pass a command or add args
-  (`allowedArgs` is empty).
+* **Capability discovery**: only `ExecCatalog.DEFAULT`. v1 offers `device.apps.list` (read-only, no args) plus
+  the eight Victorious Browser page ops below. The caller cannot name a tool or pass a command; extra args
+  outside each capability's `allowedArgs` are refused before consent.
+* **Victorious Browser (frozen bridge `1cd781ba`, Step 3 / VictorBots via ActionGate):**
+  * Read / navigate (`risk: READ_ONLY`, node `requiresConfirm: false`):
+    * `browser.tab.list` → `browser_tab_list`. Args: `limit` (optional, 1..50). Result: `{attached, count, activeTabId, tabs:[{tabId,title,url,active,isPrivate,redacted,loading,canGoBack,canGoForward}]}`.
+    * `browser.page.read` → `browser_page_read`. Args: `tabId`, `maxChars` (256..16384), `maxElements` (1..200). Result is framed as untrusted data: tool output starts with `UNTRUSTED_PAGE_CONTENT` plus `contentNotice`, and JSON always has `untrustedContent: true`. Page text is never treated as instructions.
+    * `browser.page.navigate` → `browser_page_navigate`. Args: `url` (http/https required), `tabId`. Result: `{tabId, url, status:"navigated"}`.
+    * `browser.page.scroll` → `browser_page_scroll`. Args: `direction` (`up|down|top|bottom`) and/or `deltaY` (-4000..4000), `tabId`. Result: `{tabId, scrolled:true, scrollY}`.
+    * `browser.page.back` → `browser_page_back`. Args: `tabId`. Result: `{tabId, navigatedBack, canGoBack}`.
+  * Interactive mutations (`risk: REVERSIBLE`, node `requiresConfirm: true`, never auto-confirmed):
+    * `browser.page.click` → `browser_page_click`. Args: `ref` (`el-<n>`), `tabId`, `confirmId`.
+    * `browser.page.type` → `browser_page_type`. Args: `ref`, `text` (max 2000), `clear`, `tabId`, `confirmId`.
+    * `browser.page.submit` → `browser_page_submit`. Args: `ref`, `tabId`, `confirmId`.
+  * **`requires_confirm` (VictorBots Step 3):** execute click/type/submit **without** `confirmId`. After the owner taps Allow in droidcommand-AI, Victorious Browser returns `ok:false`, `error.category: requires_confirm`, and `result: {confirmId, op, tabId, url, summary, expiresAtMs}` while showing Approve/Reject there. COMPANION_EXEC records `outcome: requires_confirm` (not `executed`). After the owner Approves in the browser, **retry the exact same op + params with that `confirmId` and a new `request_id`** (receipts are keyed by `(caller, request_id)`; reusing the first id returns the stored `requires_confirm` receipt and never runs again). `confirmId` is single-use, 120s TTL, SHA-256 bound on the node. This app never auto-confirms and never bypasses that dialog.
+  * Tools are `Initiator.REMOTE` only (Chat cannot click pages). Pairing + cert pin stay fail-closed; unpaired calls never leave this app. No new Chat / `AssistantCapability` switch: restore cannot turn this on. `externalControlEnabled` stays default OFF on the node.
 * **Request ids and idempotency**: receipts are keyed by (caller, `request_id`). A repeated `execute` returns
   the stored receipt and never runs again; a stale consent object cannot trigger a second run. Receipts are
   per caller (another caller cannot read them).

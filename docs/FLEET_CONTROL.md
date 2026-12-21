@@ -130,6 +130,18 @@ not the shared fleet key).
   (`KnownNodeSigningCatalog.VICTORIOUS_BROWSER_DEBUG_SHA256`, enforceable).
   Release stays **[planned/unverified]**.
 
+### 2026-12-21 — page-read / page-control (`1cd781ba`)
+
+Frozen v1 ops on the existing `com.victorious.browser.action.BRIDGE` (not a new
+control plane, not `FleetCatalog`): `browser.tab.list`, `browser.page.read`,
+`browser.page.navigate`, `browser.page.scroll`, `browser.page.back` (parameterised
+owner-granted reads / confirmation-free navigate) and `browser.page.click` /
+`type` / `submit` (node `PageActionGate`: `requires_confirm` + `confirmId`,
+never auto-confirmed here). `browser.page.read` always frames page text as
+untrusted. Offered to VictorBots through `COMPANION_EXEC`. Pairing + cert pin
+still required; unpaired is the default-off posture (no new Chat switch).
+`FleetCatalog` not touched. Never device-run.
+
 ## 2026-10-17 — Victorious Keyboard (EXTERNAL_NODE, PLANNED)
 
 Seventh member. Same class rules as RootForge and File Manager: **never**

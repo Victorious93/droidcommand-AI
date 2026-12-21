@@ -188,6 +188,9 @@ class CompanionExecActivity : ComponentActivity() {
             ExecOutcome.DENIED -> run.cancel("You declined it")
             ExecOutcome.EXPIRED -> run.cancel("The request expired")
             ExecOutcome.FAILED, ExecOutcome.REFUSED -> run.fail(receipt.detail.ifBlank { "Failed" })
+            // Owner Allowed in this app; Victorious Browser still needs Approve. Nothing was clicked.
+            ExecOutcome.REQUIRES_CONFIRM ->
+                run.finish("Waiting for confirmation in Victorious Browser: ${receipt.capability}")
         }
     }
 
