@@ -1,0 +1,34 @@
+package ai.droidcommand.app.ui.chat
+
+import kotlin.test.*
+
+class DiagnosticRequestTest {
+    private val report = listOf(
+        "VictorRoot · System health",
+        "Scan time (UTC) 2026-12-21T00:00:00Z",
+        "Battery · Above 20%",
+        "Thermal stress · Severe or higher",
+        "  Do not forward this advice",
+        "System RAM · Unavailable",
+        "App storage volume · At least 1 GiB available",
+        "SELinux · Enforcing",
+        "Snapshot only. Unavailable readings cannot be assessed.",
+    ).joinToString("\n")
+
+    @Test fun onlyFiveObservationsReachTheModel() {
+        val request = assertNotNull(diagnosticRequest(report))
+        val text = request.messages.single().content
+        assertEquals(5, text.lines().size)
+        assertFalse("advice" in text)
+        assertFalse("2026" in text)
+        assertTrue("Unavailable" in text)
+        assertTrue(request.tools.isEmpty())
+    }
+
+    @Test fun malformedInputIsRejected() {
+        assertNull(diagnosticRequest(report.replace("Enforcing", "Enforcing /run")))
+        assertNull(diagnosticRequest(report.replace("System RAM", "Battery")))
+        assertNull(diagnosticRequest(report + "x".repeat(2049)))
+        assertNull(diagnosticRequest(report.substringBefore("SELinux")))
+    }
+}
