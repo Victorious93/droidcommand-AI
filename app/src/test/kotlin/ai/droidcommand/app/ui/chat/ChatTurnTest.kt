@@ -38,11 +38,28 @@ class ChatTurnTest {
 
         assertEquals(inFlight.lines + ChatLine(true, "the question") + ChatLine(false, "the answer"), next.lines)
         assertEquals("", next.streaming)
+        assertEquals("", next.streamingReasoning)
         assertFalse(next.sending)
         assertEquals("web search failed", next.notice)
         assertEquals(chats, next.savedChats)
         assertNull(next.error)
         assertNull(next.pendingInput)
+    }
+
+    @Test
+    fun `a reply keeps reasoning on the line and speak mode uses the answer only`() {
+        val next = inFlight.afterTurn(ChatResult.Reply("the answer", reasoning = "hidden plan"), "q", null, null)
+        val reply = next.lines.last()
+        assertEquals("hidden plan", reply.reasoning)
+        assertEquals("the answer", reply.text)
+        assertEquals("the answer", reply.speechText())
+        assertEquals("", next.streamingReasoning)
+    }
+
+    @Test
+    fun `thinking row label uses words or characters`() {
+        assertEquals("Thinking · 3 words", thinkingRowLabel("one two three"))
+        assertEquals("Thinking · 4 characters", thinkingRowLabel("plan"))
     }
 
     @Test
@@ -65,6 +82,7 @@ class ChatTurnTest {
         assertEquals(inFlight.lines, next.lines)
         assertEquals(inFlight.savedChats, next.savedChats)
         assertEquals("", next.streaming)
+        assertEquals("", next.streamingReasoning)
         assertFalse(next.sending)
         assertEquals("Request failed: timeout", next.error)
         // Exactly what was typed, so a slash command or deliberate spacing comes back unchanged.

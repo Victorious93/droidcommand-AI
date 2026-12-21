@@ -136,7 +136,11 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
     var optionsOpen by rememberSaveable { mutableStateOf(false) }
     var libraryOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val rows = state.lines + if (state.streaming.isNotEmpty()) listOf(ChatLine(false, state.streaming)) else emptyList()
+    val rows = state.lines + if (state.streaming.isNotEmpty() || state.streamingReasoning.isNotEmpty()) {
+        listOf(ChatLine(false, state.streaming, reasoning = state.streamingReasoning.ifBlank { null }))
+    } else {
+        emptyList()
+    }
 
     val context = LocalContext.current
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -179,7 +183,7 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
     // reply taller than the screen grew out of view below. Checked against the previous layout, which is why "last item
     // is on screen" is used rather than canScrollForward (a token that has already grown the item would read as "not at
     // the end"). Not run on a device: needs a long streamed reply to confirm.
-    LaunchedEffect(rows.size, state.streaming) {
+    LaunchedEffect(rows.size, state.streaming, state.streamingReasoning) {
         if (rows.isEmpty()) return@LaunchedEffect
         val info = listState.layoutInfo
         val lastShown = info.visibleItemsInfo.lastOrNull()?.index
@@ -247,10 +251,11 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {
                 itemsIndexed(rows) { index, line ->
-                    val lastCompleted = state.streaming.isEmpty() && index == rows.lastIndex
+                    val lastCompleted = state.streaming.isEmpty() && state.streamingReasoning.isEmpty() && index == rows.lastIndex
                     MessageBubble(
                         line = line,
                         cardsEnabled = state.generatedUiEnabled,
+                        showFoldedThinking = state.showFoldedThinking,
                         interactive = state.generatedUiEnabled && !line.fromUser && lastCompleted && !state.sending,
                         onCardReply = viewModel::sendFromCard,
                         documentNames = state.documents.associate { it.docId to it.name },
@@ -839,6 +844,7 @@ private fun OptionsPanel(
 private fun MessageBubble(
     line: ChatLine,
     cardsEnabled: Boolean = false,
+    showFoldedThinking: Boolean = false,
     interactive: Boolean = false,
     onCardReply: (String) -> Unit = {},
     documentNames: Map<String, String> = emptyMap(),
@@ -867,6 +873,10 @@ private fun MessageBubble(
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("ASSISTANT", color = scheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    val reasoning = line.reasoning
+                    if (showFoldedThinking && !reasoning.isNullOrBlank()) {
+                        ThinkingRow(reasoning)
+                    }
                     when (presentation) {
                         is AnswerCardPresentation.Card -> AnswerCardBlock(presentation, interactive, onCardReply)
                         is AnswerCardPresentation.Plain -> {
@@ -878,6 +888,39 @@ private fun MessageBubble(
                         DocumentSources(line.documentPassages, documentNames)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThinkingRow(reasoning: String) {
+    var expanded by remember(reasoning) { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .testTag("chat_thinking_toggle"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                thinkingRowLabel(reasoning),
+                color = scheme.primary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Icon(
+                imageVector = Icons.Filled.ArrowDropDown,
+                contentDescription = if (expanded) "Hide thinking" else "Show thinking",
+                tint = scheme.primary,
+            )
+        }
+        if (expanded) {
+            SelectionContainer {
+                Text(reasoning, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

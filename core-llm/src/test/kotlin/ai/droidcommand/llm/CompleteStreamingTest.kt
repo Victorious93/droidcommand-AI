@@ -21,7 +21,11 @@ class CompleteStreamingTest {
 
         override fun complete(request: LlmRequest): LlmResponse = error("stream should be preferred")
 
-        override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse {
+        override fun stream(
+            request: LlmRequest,
+            onTextDelta: (String) -> Unit,
+            onReasoningDelta: (String) -> Unit,
+        ): LlmResponse {
             streamed = true
             listOf("a", "b").forEach(onTextDelta)
             return LlmResponse.Text("ab")
@@ -57,5 +61,21 @@ class CompleteStreamingTest {
         PlainProvider(LlmResponse.ToolCall("shell", emptyMap())).completeStreaming(request) { deltas += it }
 
         assertTrue(deltas.isEmpty())
+    }
+
+    @Test
+    fun `non-streaming reasoning is forwarded once and not as text`() {
+        val text = mutableListOf<String>()
+        val reason = mutableListOf<String>()
+
+        val response = PlainProvider(LlmResponse.Text("answer", reasoning = "plan")).completeStreaming(
+            request,
+            onTextDelta = { text += it },
+            onReasoningDelta = { reason += it },
+        )
+
+        assertEquals(listOf("answer"), text)
+        assertEquals(listOf("plan"), reason)
+        assertEquals(LlmResponse.Text("answer", reasoning = "plan"), response)
     }
 }

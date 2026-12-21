@@ -90,6 +90,7 @@ class AssistantCapabilitySettingsTest {
         assertFalse(loaded.modelShelfEnabled)
         assertFalse(loaded.customAssistantsEnabled)
         assertFalse(loaded.talkToPcEnabled)
+        assertFalse(loaded.showFoldedThinkingEnabled)
         assertEquals(
             listOf(AssistantCapability.MCP_CLIENT, AssistantCapability.LINUX_ENVIRONMENT),
             loaded.enabledCapabilities(),

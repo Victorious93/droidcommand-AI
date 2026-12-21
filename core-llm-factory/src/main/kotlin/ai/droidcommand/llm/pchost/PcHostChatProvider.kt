@@ -45,14 +45,19 @@ internal class PcHostChatProvider(
 
     override val config: LlmConfig get() = delegate.config
 
-    override fun complete(request: LlmRequest): LlmResponse = stream(request) {}
+    override fun complete(request: LlmRequest): LlmResponse =
+        stream(request, onTextDelta = {}, onReasoningDelta = {})
 
-    override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse {
+    override fun stream(
+        request: LlmRequest,
+        onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
+    ): LlmResponse {
         var sawText = false
-        val response = delegate.stream(request) { delta ->
+        val response = delegate.stream(request, onTextDelta = { delta ->
             sawText = true
             onTextDelta(delta)
-        }
+        }, onReasoningDelta = onReasoningDelta)
         if (response !is LlmResponse.Error) return response
         val (_, message) = PcHostErrors.forChat(target, response.error, sawText, keySaved = key != null, readTimeoutSeconds = timeouts.readMillis / 1_000, toolsOffered = request.tools.isNotEmpty())
         return LlmResponse.Error(response.error.withMessage(message))

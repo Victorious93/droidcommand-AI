@@ -65,6 +65,8 @@ the Models screen.
 
 ### R2. Folded thinking in chat (Buddy)
 
+**Status (2026-12-21):** first slice **BUILT** (Gemini `thought` parts, local/LiteRT `<think>` split, folded Chat row, off-by-default switch, restore forces off). Anthropic extended thinking and OpenAI reasoning summaries are **not** in this slice. Never run on a phone.
+
 **What the rival does.** Shows the agent's reasoning in the chat, collapsed by default.
 
 **What DroidCommand has today.**

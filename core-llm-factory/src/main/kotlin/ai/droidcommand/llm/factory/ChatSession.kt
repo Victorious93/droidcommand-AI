@@ -1,5 +1,6 @@
 package ai.droidcommand.llm.factory
 
+import ai.droidcommand.activity.ActivityRedactor
 import ai.droidcommand.agent.ConversationContext
 import ai.droidcommand.agent.ConversationStore
 import ai.droidcommand.agent.GraphRetriever
@@ -75,6 +76,8 @@ sealed class ChatResult {
         val notice: String? = null,
         val route: RouteReport? = null,
         val documentPassages: List<Chunk> = emptyList(),
+        /** Folded thinking for the reply. Already secret-redacted. Never spoken; never sent back as history. */
+        val reasoning: String? = null,
     ) : ChatResult()
 
     /** [route] lists the places a routed turn considered and why none answered (null when the turn was not routed). */
@@ -349,6 +352,7 @@ class ChatSession(
         model: String,
         userText: String,
         useWebSearch: Boolean = false,
+        onReasoningDelta: (String) -> Unit = {},
         onDelta: (String) -> Unit = {},
     ): ChatResult {
         if (userText.isBlank()) return ChatResult.Failure("Message is empty.")
@@ -358,7 +362,7 @@ class ChatSession(
         if (key.isNullOrBlank()) return ChatResult.Failure("No API key for ${spec.label}. Add one in Settings.")
 
         val config = LlmConfig(provider = spec.id, model = model.trim().ifEmpty { spec.defaultModel }, authToken = { vault.getSecret(spec.secretId) })
-        val result = turn({ providerFor(spec, config) }, key, userText.trim(), useWebSearch, onDelta) {
+        val result = turn({ providerFor(spec, config) }, key, userText.trim(), useWebSearch, onDelta, onReasoningDelta) {
             lastSpec = spec
             lastModel = config.model
             usedLocal = false
@@ -411,6 +415,7 @@ class ChatSession(
         userText: String,
         useWebSearch: Boolean = false,
         cancelled: () -> Boolean = { false },
+        onReasoningDelta: (String) -> Unit = {},
         onDelta: (String) -> Unit = {},
     ): ChatResult {
         if (userText.isBlank()) return ChatResult.Failure("Message is empty.")
@@ -444,6 +449,7 @@ class ChatSession(
                 userText.trim(),
                 useWebSearch = false,
                 onDelta = { delta -> if (!cancelled()) onDelta(delta) },
+                onReasoningDelta = { delta -> if (!cancelled()) onReasoningDelta(delta) },
                 offerTools = support?.supported == true,
                 cancelled = cancelled,
                 presetNotice = notices.joinToString(" ").ifBlank { null },
@@ -470,6 +476,7 @@ class ChatSession(
         userText: String,
         useWebSearch: Boolean = false,
         cancelled: () -> Boolean = { false },
+        onReasoningDelta: (String) -> Unit = {},
         onDelta: (String) -> Unit = {},
     ): ChatResult {
         if (userText.isBlank()) return ChatResult.Failure("Message is empty.")
@@ -491,6 +498,7 @@ class ChatSession(
                 userText.trim(),
                 useWebSearch = false,
                 onDelta = { delta -> if (!cancelled()) onDelta(delta) },
+                onReasoningDelta = { delta -> if (!cancelled()) onReasoningDelta(delta) },
                 offerTools = false,
                 cancelled = cancelled,
                 presetNotice = notices.joinToString(" ").ifBlank { null },
@@ -519,12 +527,13 @@ class ChatSession(
         userText: String,
         useWebSearch: Boolean = false,
         cancelled: () -> Boolean = { false },
+        onReasoningDelta: (String) -> Unit = {},
         onDelta: (String) -> Unit = {},
     ): ChatResult =
         if (liteRt?.known(modelId) == true) {
-            sendLiteRt(modelId, userText, useWebSearch, cancelled, onDelta)
+            sendLiteRt(modelId, userText, useWebSearch, cancelled, onReasoningDelta, onDelta)
         } else {
-            sendLocal(modelId, userText, useWebSearch, cancelled, onDelta)
+            sendLocal(modelId, userText, useWebSearch, cancelled, onReasoningDelta, onDelta)
         }
 
     /**
@@ -587,6 +596,7 @@ class ChatSession(
         userText: String,
         useWebSearch: Boolean = false,
         cancelled: () -> Boolean = { false },
+        onReasoningDelta: (String) -> Unit = {},
         onDelta: (String) -> Unit = {},
     ): ChatResult {
         if (userText.isBlank()) return ChatResult.Failure("Message is empty.")
@@ -650,7 +660,13 @@ class ChatSession(
                     usedRouted = false
                 },
             )
-            val result = converse(prepared, listOf(attempt), onDelta = { delta -> if (!stopped()) onDelta(delta) }, cancelled = stopped)
+            val result = converse(
+                prepared,
+                listOf(attempt),
+                onDelta = { delta -> if (!stopped()) onDelta(delta) },
+                cancelled = stopped,
+                onReasoningDelta = { delta -> if (!stopped()) onReasoningDelta(delta) },
+            )
             // A request aborted by the stop surfaces as a transport failure; report it as what it was.
             return if (result is ChatResult.Failure && stopped()) {
                 ChatResult.Failure(listOfNotNull(STOPPED_MESSAGE, TOOLS_RAN_NOTE.find(result.message)?.value).joinToString(" "), result.route)
@@ -698,6 +714,7 @@ class ChatSession(
         useWebSearch: Boolean = false,
         cancelled: () -> Boolean = { false },
         onRestart: () -> Unit = {},
+        onReasoningDelta: (String) -> Unit = {},
         onDelta: (String) -> Unit = {},
     ): ChatResult {
         if (userText.isBlank()) return ChatResult.Failure("Message is empty.")
@@ -725,6 +742,7 @@ class ChatSession(
                 onDelta = { delta -> if (!stopped()) onDelta(delta) },
                 cancelled = stopped,
                 onRestart = onRestart,
+                onReasoningDelta = { delta -> if (!stopped()) onReasoningDelta(delta) },
                 policy = plan.policy,
                 skipped = plan.skipped,
             )
@@ -860,9 +878,14 @@ class ChatSession(
     ) : StreamingLlmProvider {
         override val config get() = delegate.config
 
-        override fun complete(request: LlmRequest): LlmResponse = stream(request) {}
+        override fun complete(request: LlmRequest): LlmResponse =
+            stream(request, onTextDelta = {}, onReasoningDelta = {})
 
-        override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse = delegate.stream(request, cancelled, onStage, onTextDelta)
+        override fun stream(
+            request: LlmRequest,
+            onTextDelta: (String) -> Unit,
+            onReasoningDelta: (String) -> Unit,
+        ): LlmResponse = delegate.stream(request, cancelled, onStage, onReasoningDelta, onTextDelta)
     }
 
     private class StoppableLiteRt(
@@ -872,9 +895,14 @@ class ChatSession(
     ) : StreamingLlmProvider {
         override val config get() = delegate.config
 
-        override fun complete(request: LlmRequest): LlmResponse = stream(request) {}
+        override fun complete(request: LlmRequest): LlmResponse =
+            stream(request, onTextDelta = {}, onReasoningDelta = {})
 
-        override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse = delegate.stream(request, cancelled, onStage, onTextDelta)
+        override fun stream(
+            request: LlmRequest,
+            onTextDelta: (String) -> Unit,
+            onReasoningDelta: (String) -> Unit,
+        ): LlmResponse = delegate.stream(request, cancelled, onStage, onReasoningDelta, onTextDelta)
     }
 
     /** Shared turn logic for one place. [key] is the secret to scrub from errors and to withhold from search (null for local). */
@@ -884,6 +912,7 @@ class ChatSession(
         text: String,
         useWebSearch: Boolean,
         onDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit = {},
         offerTools: Boolean = true,
         cancelled: () -> Boolean = { false },
         presetNotice: String? = null,
@@ -899,6 +928,7 @@ class ChatSession(
         ),
         onDelta,
         cancelled,
+        onReasoningDelta = onReasoningDelta,
     )
 
     /** What a turn sends besides history. Gathered once, whichever place ends up answering. */
@@ -968,6 +998,7 @@ class ChatSession(
         onDelta: (String) -> Unit,
         cancelled: () -> Boolean,
         onRestart: () -> Unit = {},
+        onReasoningDelta: (String) -> Unit = {},
         policy: InferencePolicy? = null,
         skipped: List<RouteAttempt> = emptyList(),
     ): ChatResult {
@@ -1003,6 +1034,7 @@ class ChatSession(
             val tools = if (attempt.offerTools) offeredTools else emptyList()
             val runner = if (attempt.offerTools) toolRunner else null
             var sawText = false
+            var sawReasoning = false
             var provider: LlmProvider? = null
             while (true) {
                 val exchange = render(rounds, attempt.structuredTools)
@@ -1017,7 +1049,7 @@ class ChatSession(
                     return fail("This message is too large for ${attempt.endpoint?.describe() ?: "the model"}: $reason. Shorten it, attach less, or start a new chat.", attempt.key, window)
                 }
                 val dropped = context.messages.size - history.size
-                val messages = history + Message(Role.USER, prepared.outgoing) + exchange
+                val messages = history.map { it.copy(reasoning = null) } + Message(Role.USER, prepared.outgoing) + exchange
                 val response = try {
                     val active = provider ?: attempt.provider().also { provider = it }
                     active.completeStreaming(
@@ -1028,10 +1060,16 @@ class ChatSession(
                             temperature = requestTemperature,
                             maxOutputTokens = requestMaxOutputTokens,
                         ),
-                    ) { delta ->
-                        sawText = true
-                        onDelta(delta)
-                    }
+                        onTextDelta = { delta ->
+                            sawText = true
+                            onDelta(delta)
+                        },
+                        onReasoningDelta = { delta ->
+                            sawReasoning = true
+                            val cleaned = ActivityRedactor.secrets(delta)
+                            if (cleaned.isNotEmpty()) onReasoningDelta(cleaned)
+                        },
+                    )
                 } catch (e: Exception) {
                     return fail("Request failed: ${e.message ?: e.javaClass.simpleName}", attempt.key, window)
                 }
@@ -1041,7 +1079,7 @@ class ChatSession(
                         attempt.endpoint?.let { tried += RouteAttempt(it, RouteAttempt.Outcome.FAILED, scrub(response.error.message, attempt.key)) }
                         if (hasNext && ModelRouter.fallsBackOn(response.error)) {
                             // Text from the place that failed is not part of the reply the next place writes.
-                            if (sawText) onRestart()
+                            if (sawText || sawReasoning) onRestart()
                             continue@places
                         }
                         return fail(response.error.message, attempt.key, window)
@@ -1094,7 +1132,8 @@ class ChatSession(
                         // A stopped reply is partial (or empty): it is not saved, so the transcript never holds half an answer.
                         if (cancelled()) return fail(STOPPED_MESSAGE, null)
                         if (response.content.isBlank()) return fail("The model returned an empty reply.", attempt.key, window)
-                        context.append(Role.USER, text).append(Role.ASSISTANT, response.content)
+                        val reasoning = redactReasoning(response.reasoning)
+                        context.append(Role.USER, text).append(Message(Role.ASSISTANT, response.content, reasoning = reasoning))
                         store.save(activeConversationId, context)
                         attempt.onSuccess()
                         attempt.endpoint?.let { tried += RouteAttempt(it, RouteAttempt.Outcome.ANSWERED, null) }
@@ -1106,6 +1145,7 @@ class ChatSession(
                             // Local context fitting preserves the newest whole user message or refuses the turn.
                             // After a tool exchange, that message is older and can be dropped, so do not attribute it.
                             documentPassages = if (attempt.onDevice && rounds.isEmpty()) prepared.documentPassages else emptyList(),
+                            reasoning = reasoning,
                         )
                     }
                 }
@@ -1281,6 +1321,12 @@ class ChatSession(
 
     private fun scrub(message: String, key: String?): String =
         if (key != null && key.length >= MIN_REDACTABLE_KEY_LENGTH) message.replace(key, "[redacted]") else message
+
+    /** Same secret-shape masking as the activity feed, without truncating the thinking text. */
+    private fun redactReasoning(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        return ActivityRedactor.secrets(raw).ifBlank { null }
+    }
 
     companion object {
         const val DEFAULT_CONVERSATION_ID = "default"

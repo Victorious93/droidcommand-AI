@@ -393,8 +393,12 @@ class RouteResolver(
             override fun complete(request: LlmRequest): LlmResponse =
                 if (permitted()) provider.complete(request) else refused()
 
-            override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse =
-                if (permitted()) provider.completeStreaming(request, onTextDelta) else refused()
+            override fun stream(
+                request: LlmRequest,
+                onTextDelta: (String) -> Unit,
+                onReasoningDelta: (String) -> Unit,
+            ): LlmResponse =
+                if (permitted()) provider.completeStreaming(request, onTextDelta, onReasoningDelta) else refused()
         }
     }
 

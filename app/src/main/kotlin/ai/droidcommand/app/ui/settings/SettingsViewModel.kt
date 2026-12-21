@@ -176,6 +176,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setShowFoldedThinkingEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(showFoldedThinkingEnabled = enabled))
+        refreshCapabilities()
+    }
+
     fun setCustomAssistantsEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(customAssistantsEnabled = enabled))
         refreshCapabilities()
