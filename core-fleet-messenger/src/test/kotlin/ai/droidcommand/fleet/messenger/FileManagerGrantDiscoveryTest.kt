@@ -4,6 +4,7 @@ import ai.droidcommand.rootforge.BridgeErrorBody
 import ai.droidcommand.rootforge.BridgeRequest
 import ai.droidcommand.rootforge.FailureKind
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -251,5 +252,122 @@ class FileManagerGrantDiscoveryTest {
         )
         assertEquals(FailureKind.NODE_IDENTITY_MISMATCH, failure.kind)
         assertEquals(spec.nodeId, decodeRequest(fake.sent.single()).targetNodeId)
+    }
+
+    private val folderOp = ExternalNodeCatalog.FILE_MANAGER_FOLDER_LIST
+    private val folderHandle = "fedcba98-7654-4321-8765-abcdef012345"
+    private val rootArgs = JsonObject(scope + ("grantId" to JsonPrimitive(grant)))
+
+    private fun Harness.list(args: JsonObject = rootArgs) =
+        controller.callOwnerGrantedRead(spec.id, folderOp, args)
+
+    private fun row(name: String = "Pictures", directory: Boolean = true): JsonObject = buildJsonObject {
+        put("displayName", name)
+        put("directory", directory)
+        if (directory) put("folderHandle", folderHandle)
+    }
+
+    private fun folders(vararg rows: JsonObject, limited: Boolean = false) = buildJsonObject {
+        put("entries", JsonArray(rows.toList()))
+        put("limited", limited)
+    }
+
+    private fun folderSetup(payload: JsonObject = folders(row(), row("image.jpg", false))): Harness = setup {
+        if (it.operation == spec.capabilitiesOperation) {
+            normalReply(it)
+        } else {
+            response(it, nodeId = instance, result = payload)
+        }
+    }
+
+    @Test
+    fun `root and nested metadata read use a fresh signed probe and exact command`() {
+        val expected = folders(row(), row("image.jpg", false))
+        val h = folderSetup(expected)
+        val nested = JsonObject(rootArgs + ("folderHandle" to JsonPrimitive(folderHandle)))
+        for (args in listOf(rootArgs, nested)) {
+            assertEquals(expected, assertIs<LiveCallResult.Success>(h.list(args)).payload)
+            val (probe, command) = h.channel.sent.takeLast(2).map(::decodeRequest)
+            assertEquals(spec.capabilitiesOperation, probe.operation)
+            assertEquals("", probe.targetNodeId)
+            assertEquals("remote.command", command.operation)
+            assertEquals(instance, command.targetNodeId)
+            assertEquals(JsonPrimitive(folderOp), command.parameters["actionRef"])
+            assertEquals(args, command.parameters["args"])
+            assertEquals(JsonPrimitive(false), command.parameters["destructive"])
+        }
+        assertEquals(4, h.channel.sent.size)
+        assertEquals(spec.nodeId, h.store.all().single().nodeId)
+    }
+
+    @Test
+    fun `only exact scoped opaque handles can request folder metadata`() {
+        val h = folderSetup()
+        for (args in listOf(
+            scope,
+            JsonObject(rootArgs + ("grantId" to JsonPrimitive("/sdcard"))),
+            JsonObject(rootArgs + ("folderHandle" to JsonPrimitive("../secret"))),
+            JsonObject(rootArgs + ("folderHandle" to JsonPrimitive(3))),
+            JsonObject(rootArgs + ("folderHandle" to JsonNull)),
+            JsonObject(rootArgs + ("path" to JsonPrimitive("/sdcard"))),
+            JsonObject(rootArgs + ("conversationId" to JsonPrimitive(" "))),
+        )) {
+            assertIs<LiveCallResult.Gated>(h.list(args))
+        }
+        assertIs<LiveCallResult.Gated>(h.controller.runReadOnly(spec.id, folderOp))
+        assertIs<LiveCallResult.Gated>(h.controller.callApprovalGated(spec.id, folderOp, rootArgs))
+        assertTrue(h.channel.sent.isEmpty())
+    }
+
+    @Test
+    fun `metadata schema refuses leaked paths bytes file handles and ambiguous entries`() {
+        val malformed = listOf(
+            JsonObject(folders() + ("path" to JsonPrimitive("/private"))),
+            JsonObject(folders() + ("limited" to JsonPrimitive("false"))),
+            folders(row("../secret")),
+            folders(row("bad\\name")),
+            folders(row("bad\u202ename")),
+            folders(row("x".repeat(161))),
+            folders(JsonObject(row() - "folderHandle")),
+            folders(JsonObject(row() + ("folderHandle" to JsonPrimitive("not-a-handle")))),
+            folders(JsonObject(row("file.jpg", false) + ("folderHandle" to JsonPrimitive(folderHandle)))),
+            folders(JsonObject(row("file.jpg", false) + ("bytes" to JsonPrimitive("private")))),
+            folders(JsonObject(row() + ("directory" to JsonPrimitive("true")))),
+            folders(row(), row("Other")),
+            folders(*Array(33) { row("file.jpg", false) }),
+        )
+        for (payload in malformed) {
+            assertEquals(FailureKind.MALFORMED_RESPONSE, assertIs<LiveCallResult.Failed>(folderSetup(payload).list()).kind)
+        }
+        val duplicateNames = folders(row("file.jpg", false), row("file.jpg", false), limited = true)
+        assertEquals(duplicateNames, assertIs<LiveCallResult.Success>(folderSetup(duplicateNames).list()).payload)
+        assertEquals(folders(), assertIs<LiveCallResult.Success>(folderSetup(folders()).list()).payload)
+    }
+
+    @Test
+    fun `folder reply is discarded when pairing is revoked and remote denial has no payload`() {
+        lateinit var h: Harness
+        h = setup {
+            if (it.operation == spec.capabilitiesOperation) {
+                normalReply(it)
+            } else {
+                h.store.unpair(spec.nodeId)
+                response(it, nodeId = instance, result = folders(row()))
+            }
+        }
+        assertIs<LiveCallResult.Untrusted>(h.list())
+        val denied = setup {
+            if (it.operation == spec.capabilitiesOperation) {
+                normalReply(it)
+            } else {
+                response(
+                    it, nodeId = instance, ok = false, result = folders(row()),
+                    error = BridgeErrorBody("unauthorized", "grant revoked"),
+                )
+            }
+        }
+        val result = assertIs<LiveCallResult.RemoteError>(denied.list())
+        assertEquals("unauthorized", result.category)
+        assertEquals(null, result.payload)
     }
 }
