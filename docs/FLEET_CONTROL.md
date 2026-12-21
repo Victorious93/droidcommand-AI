@@ -703,3 +703,7 @@ DroidCommand owns the conversation and approval flow. VictorRoot owns local obse
 For overheating, battery drain, module failures or changes since a known-good boot, show dated evidence, possible causes and missing measurements. Ask for a baseline when none exists. A proposed fix must identify the device, operation, expected effect and recovery steps. Require fresh approval for the exact change and recheck state before execution. Never pass model text to a privileged shell.
 
 Test denied access, stale reports, a wrong-device response and a lost connection. Only a matching receipt and successful readback establish a verified change. Leave ambiguous results unresolved and do not retry automatically.
+
+## VictorRoot local explanation
+
+In VictorRoot, preview the report and copy it. In Chat options, select an imported GGUF model and open **Explain a VictorRoot report**. Paste, inspect the five normalized fields and tap **Explain locally**. This separate request uses only the local provider. It has no tools, fallback, conversation storage or execution path. A pasted report cannot authenticate a device. Closing the dialog discards the result but native generation may finish in the background. The Android shared-text receiver stays display-only. Cross-app and real-model testing pending.
