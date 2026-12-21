@@ -696,3 +696,10 @@ unlinked.
 
 Nothing here is LIVE. Not tested on a device.
 
+## Planned — VictorRoot diagnostic assistant
+
+DroidCommand owns the conversation and approval flow. VictorRoot owns local observations and any supported repair operation. Start with a user-selected, redacted report and local inference. Show exactly what would leave the phone before any optional cloud analysis. Keep the current model selection and fleet permission checks.
+
+For overheating, battery drain, module failures or changes since a known-good boot, show dated evidence, possible causes and missing measurements. Ask for a baseline when none exists. A proposed fix must identify the device, operation, expected effect and recovery steps. Require fresh approval for the exact change and recheck state before execution. Never pass model text to a privileged shell.
+
+Test denied access, stale reports, a wrong-device response and a lost connection. Only a matching receipt and successful readback establish a verified change. Leave ambiguous results unresolved and do not retry automatically.
