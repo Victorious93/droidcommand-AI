@@ -715,3 +715,15 @@ DroidCommand owns the conversation and approval flow. VictorRoot owns local obse
 For overheating, battery drain, module failures or changes since a known-good boot, show dated evidence, possible causes and missing measurements. Ask for a baseline when none exists. A proposed fix must identify the device, operation, expected effect and recovery steps. Require fresh approval for the exact change and recheck state before execution. Never pass model text to a privileged shell.
 
 Test denied access, stale reports, a wrong-device response and a lost connection. Only a matching receipt and successful readback establish a verified change. Leave ambiguous results unresolved and do not retry automatically.
+
+## VictorRoot local explanation
+
+In VictorRoot preview a health report, choose DroidCommand-AI from Android sharing and reveal the text. For a recognized report, tap **Continue to local review**. The isolated preview forwards only the five normalized categories to a private activity. Timestamps, advice and arbitrary prose are discarded. Treat readings as unverified regardless of the sender. Choose an imported GGUF model and tap **Explain locally**. Closing or reopening never authorizes another request.
+
+The Chat options paste dialog remains available. Both paths use a tool-free local request without cloud fallback, conversation storage or repair execution. Native generation can finish after closing. Cross-app and real-model testing pending.
+
+### Manual recovery review
+
+The private review screen matches the five normalized readings to fixed manual checks. Verify the device and reading again in VictorRoot before following a step. No scan timestamp or device identity is authenticated. Each step describes the evidence, impact, recovery and verification. Accepting a plan records a temporary UI choice only. Changing steps or models or closing the screen clears it. It never authorizes execution or marks a repair successful.
+
+When multiple steps match, **Switch to model prioritization** and **Prioritize locally** ask the chosen GGUF model to pick one eligible ID. Unknown IDs and prose are discarded. Severe thermal stress takes priority and low memory disables ranking. The separate explanation mode remains available. Review does not need a model. No cloud fallback, tools or command dispatch. Device and real model validation remain pending.
