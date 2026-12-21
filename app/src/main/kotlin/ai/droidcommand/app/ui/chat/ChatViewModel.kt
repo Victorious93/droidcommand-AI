@@ -10,6 +10,7 @@ import ai.droidcommand.agent.KnowledgeGraph
 import ai.droidcommand.agent.Role
 import ai.droidcommand.agent.ToolRegistry
 import ai.droidcommand.agent.ToolRunner
+import ai.droidcommand.app.approval.ComposeApprovalPrompt
 import ai.droidcommand.app.bots.BotRuntime
 import ai.droidcommand.app.bots.HelperBot
 import ai.droidcommand.app.bots.HelperBotHandoff
@@ -203,6 +204,10 @@ data class ChatUiState(
     val backupCloud: CloudProviderSpec? = null,
     /** Where the last routed reply came from (endpoint, model, fallback reason, request size), or why nothing answered. */
     val routeSummary: String? = null,
+    /** The tool running for this chat's current turn, for the header's "Working" line; null when none. */
+    val toolStep: String? = null,
+    /** The approval dialog is open; with [toolStep] set, the header says "Waiting for you". */
+    val approvalOpen: Boolean = false,
     /**
      * While a helper bot runs on a PC-hosted or on-device model: whether its tools are offered to that model, and why
      * not when they are not. Null with no bot, and on a cloud provider (tools are always offered there).
@@ -266,6 +271,7 @@ class ChatViewModel @Inject constructor(
     private val routeResolver: RouteResolver,
     private val botRuntime: BotRuntime,
     private val activityLog: ActivityLog,
+    private val approvals: ComposeApprovalPrompt,
     private val quickCommands: ai.droidcommand.app.quickcommands.QuickCommandRuntime,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -437,6 +443,11 @@ class ChatViewModel @Inject constructor(
     }
 
     init {
+        // The approval dialog is shared by the whole app; the header only says "Waiting for you" while one of this
+        // chat's tools is running (see ChatStatusLine).
+        viewModelScope.launch {
+            approvals.pending.collect { pending -> mutableState.update { it.copy(approvalOpen = pending != null) } }
+        }
         viewModelScope.launch {
             while (true) {
                 delay(1_000)
@@ -563,7 +574,7 @@ class ChatViewModel @Inject constructor(
         }
         val specs = toolRegistry.list()
         val allowed = AssistantToolPolicy.narrow(assistant.allowedTools, specs.map { it.name }.toSet())
-        session.setToolAccess(NarrowingToolRunner(toolRunner, allowed), AssistantToolPolicy.offered(specs, allowed))
+        session.setToolAccess(ChatStepToolRunner(NarrowingToolRunner(toolRunner, allowed), ::onToolStep), AssistantToolPolicy.offered(specs, allowed))
     }
 
     /**
@@ -871,7 +882,7 @@ class ChatViewModel @Inject constructor(
         }
         val slash = command as? AiSlashCommands.Parsed.Command
         val slashProvider = slash?.let { CloudProviderCatalog.byId(it.providerId) }
-        mutableState.update { it.copy(sending = true, streaming = "", error = null, notice = null, routeSummary = null) }
+        mutableState.update { it.copy(sending = true, streaming = "", error = null, notice = null, routeSummary = null, toolStep = null) }
         sendJob?.cancel()
         val stop = AtomicBoolean(false)
         stopRequested = stop
@@ -1487,9 +1498,18 @@ class ChatViewModel @Inject constructor(
         val kit = botKit
         session.setToolAccess(
             // Records each tool call under the bot's current message on the Activity screen; the call itself is unchanged.
-            ActivityRecordingToolRunner(HelperBotTools.scopedRunner(botRunner ?: toolRunner, allowed), { botRun }, activityLog),
+            // The outer wrapper only tells the header which tool is running.
+            ChatStepToolRunner(
+                ActivityRecordingToolRunner(HelperBotTools.scopedRunner(botRunner ?: toolRunner, allowed), { botRun }, activityLog),
+                ::onToolStep,
+            ),
             HelperBotTools.offeredTools(toolRegistry, allowed) + kit?.specs.orEmpty(),
         )
+    }
+
+    /** Called on the model's thread when one of this chat's tools starts (its name) or ends (null). */
+    private fun onToolStep(step: String?) {
+        mutableState.update { it.copy(toolStep = step) }
     }
 
     private fun botPrompt(bot: HelperBot, allowed: Set<String>): String {
