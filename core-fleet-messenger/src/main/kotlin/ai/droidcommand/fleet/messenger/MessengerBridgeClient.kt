@@ -109,11 +109,12 @@ class PairedNodeGateway(
      * Resolve a signed local File Manager instance before an exact-scope read.
      * No discovered identity or grant ID is persisted; every read starts afresh.
      */
-    internal fun discoverFileManagerGrants(
+    internal fun scopedFileManagerRead(
+        operation: String,
         parameters: JsonObject,
         timeoutMs: Int,
     ): BridgeResult<JsonObject> {
-        require(FileManagerGrantDiscovery.validScope(parameters))
+        require(FileManagerGrantDiscovery.validArguments(operation, parameters))
         val alias = ExternalNodeCatalog.FILE_MANAGER.nodeId
         val node = store.find(alias)?.takeIf(FileManagerGrantDiscovery::isAlias)
             ?: return RootForgeResult.Failure(FailureKind.UNTRUSTED_NODE, "File Manager is not paired")
@@ -141,14 +142,18 @@ class PairedNodeGateway(
         }
         val addressedNode = node.copy(nodeId = instanceId)
         val reply = transport.call(
-            addressedNode, "remote.command", FileManagerGrantDiscovery.envelope(instanceId, parameters),
+            addressedNode, "remote.command", FileManagerGrantDiscovery.envelope(instanceId, operation, parameters),
             timeoutMs, ReplyExpectation.RESULT,
         )
         if (store.find(alias) != node) {
             return RootForgeResult.Failure(FailureKind.UNTRUSTED_NODE, "File Manager pairing changed")
         }
         return when (reply) {
-            is RootForgeResult.Success -> FileManagerGrantDiscovery.validateGrants(reply.value)
+            is RootForgeResult.Success -> if (operation == ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY) {
+                FileManagerGrantDiscovery.validateGrants(reply.value)
+            } else {
+                FileManagerGrantDiscovery.validateFolders(reply.value)
+            }
             is RootForgeResult.Failure -> reply.copy(remotePayload = null)
         }
     }
