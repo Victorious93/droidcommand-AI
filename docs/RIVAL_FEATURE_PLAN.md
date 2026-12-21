@@ -112,7 +112,7 @@ working or waiting for you; Activity lists current, past and scheduled tasks.
 - Approval is a modal; a risky chat send is held as `pendingRiskySend`. **[Certain]**
 
 **Build approach.**
-1. *Queue (M).* A per-conversation FIFO of up to 5 pending messages in `ChatViewModel`. Typing and Send stay enabled
+1. *Queue (M).* **Built 2026-12-21 (`feat/chat-request-queue`), JVM-tested, not device-tested.** Stop pauses the queue (Send next / Clear) instead of asking. Original plan: A per-conversation FIFO of up to 5 pending messages in `ChatViewModel`. Typing and Send stay enabled
    while a turn runs; a queued message shows as a dimmed bubble with "Queued" and an × to remove or a tap to edit.
    When a turn ends, the next starts with the history including the reply before it. Stop ends the running turn and
    asks whether to keep or clear the queue. A failed turn pauses the queue rather than skipping ahead, because later
