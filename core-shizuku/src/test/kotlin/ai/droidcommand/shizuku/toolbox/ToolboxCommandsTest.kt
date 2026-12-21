@@ -66,8 +66,8 @@ class ToolboxCommandsTest {
 
     @Test
     fun `display is shell-quoted and root wraps in su -c`() {
-        val cmd = ToolboxCommands.putSetting(SettingsNamespace.GLOBAL, "device_name", "Don's phone").ok()
-        assertEquals("settings put global device_name 'Don'\\''s phone'", cmd.display)
+        val cmd = ToolboxCommands.putSetting(SettingsNamespace.GLOBAL, "device_name", "Victorious's phone").ok()
+        assertEquals("settings put global device_name 'Victorious'\\''s phone'", cmd.display)
         val root = RootToolboxBackend({ true }) { _, _ -> PrivilegedResult.Success(0, "", "", false) }
         assertEquals(listOf("su", "-c", cmd.display), root.suArgv(cmd))
     }

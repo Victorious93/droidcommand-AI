@@ -166,7 +166,7 @@ object EmbeddedStartPolicy {
 
 /**
  * Built-in Shizuku copy. Pairing codes and ADB keys never appear here.
- * [WRITE_SECURE_SETTINGS_COMMAND] is the exact one-time grant Don has to
+ * [WRITE_SECURE_SETTINGS_COMMAND] is the exact one-time grant Victorious has to
  * run from a computer if he wants reboot auto-start without root.
  */
 object EmbeddedShizukuCopy {

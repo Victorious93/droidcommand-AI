@@ -1,7 +1,7 @@
 package ai.droidcommand.generatedui
 
 /**
- * How a card becomes Don's next chat message. The return value is always ordinary
+ * How a card becomes Victorious's next chat message. The return value is always ordinary
  * text (or null to do nothing). Callers must send it through the normal chat path
  * and must not treat it as a tool call, approval, URL, or UI action.
  */

@@ -286,7 +286,7 @@ apart on purpose:
   (`core-skills`: parse, discover, registry, prompt assembly). They are
   not Chat prompts. `Persona` stays style identity.
 
-**Local import (2026-12-14):** Don can pick a `SKILL.md` (frontmatter
+**Local import (2026-12-14):** Victorious can pick a `SKILL.md` (frontmatter
 `name`/`description`) or a zip of one plus plain-text reference files
 from this phone via the system file picker (Storage Access Framework).
 A preview (name, description, full text, included files, warnings) is
@@ -335,7 +335,7 @@ until `backgroundAutomationEnabled` is on.
 
 **Implementation status:** JVM macros IMPLEMENTED. Notify-only scheduled
 check-ins (2026-12-13 first slice, `core-checkins` + `:app` WorkManager):
-Don writes a short prompt and a schedule; when it fires the model answers
+Victorious writes a short prompt and a schedule; when it fires the model answers
 in text only (no tools), a notification and a history note are saved.
 Master switch `scheduledCheckInsEnabled` default **off**. Inspired by
 Kai heartbeat/scheduled tasks (Apache-2.0): ideas only; no Kai source
@@ -388,7 +388,7 @@ form). Inspired by Kai's interactive UI
 (https://github.com/SimonSchubert/Kai, Apache-2.0): ideas only; no Kai
 source was copied. Disabling `generatedUiEnabled` must disable
 interactive behavior, not only omit prompt text. A card can only send
-Don's next chat message — never a tool, approval, URL, intent, or
+Victorious's next chat message — never a tool, approval, URL, intent, or
 settings change.
 
 **Implementation status:** FIRST SLICE ON DISK (2026-12-13) — JVM

@@ -1,6 +1,6 @@
 # On-device GGUF chat — device checklist (proof pending)
 
-Copy-paste checklist for Don to run on a **real phone**. **No device run is
+Copy-paste checklist for Victorious to run on a **real phone**. **No device run is
 claimed here.** Every box is **pending hardware** until the result is
 reported. What has been run, and where, is in
 `docs/AUDIT_2026-09-05.md` (2026-11-11 addendum): the same Kotlin and native

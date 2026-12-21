@@ -9,7 +9,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * My PC tile settings: whether Don turned the tile on (off by default) and his saved commands. No key,
+ * My PC tile settings: whether Victorious turned the tile on (off by default) and his saved commands. No key,
  * password, token or host-key material is stored here; PC profiles are re-read from VictorSuite every time.
  */
 @Singleton

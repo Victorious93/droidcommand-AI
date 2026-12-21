@@ -21,7 +21,7 @@ sealed class PcProfileSource {
     data class Failed(val detail: String) : PcProfileSource()
 }
 
-/** What the tile shows. Every message is plain words for Don, never an exception text. */
+/** What the tile shows. Every message is plain words for Victorious, never an exception text. */
 sealed class PcListState {
     data object Loading : PcListState()
     data class Unavailable(val message: String, val action: PcFixAction = PcFixAction.NONE) : PcListState()

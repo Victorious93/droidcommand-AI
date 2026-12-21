@@ -8,7 +8,7 @@ import android.content.Intent
 import android.net.Uri
 
 /**
- * Where Don can get a newer debug APK.
+ * Where Victorious can get a newer debug APK.
  *
  * `https://github.com/Victorious93/droidcommand-AI/releases/latest` exists, but
  * GitHub's "Latest" badge is the older non-prerelease (`v0.1.0-phase0`). CI
