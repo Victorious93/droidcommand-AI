@@ -2,6 +2,7 @@ package ai.droidcommand.conversations
 
 import ai.droidcommand.agent.ConversationContext
 import ai.droidcommand.agent.ConversationStore
+import ai.droidcommand.agent.Message
 import ai.droidcommand.agent.Role
 import android.content.Context
 import androidx.room.Room
@@ -25,7 +26,9 @@ class RoomConversationStore(
     override fun save(conversationId: String, context: ConversationContext) {
         requireValid(conversationId)
         val header = ConversationEntity(conversationId, context.systemPrompt, context.maxTokens, clock())
-        val rows = context.messages.mapIndexed { index, m -> MessageEntity(conversationId = conversationId, position = index, role = m.role.name, content = m.content) }
+        val rows = context.messages.mapIndexed { index, m ->
+            MessageEntity(conversationId = conversationId, position = index, role = m.role.name, content = m.content, reasoning = m.reasoning)
+        }
         dao.replace(header, rows)
     }
 
@@ -39,7 +42,7 @@ class RoomConversationStore(
             } catch (e: IllegalArgumentException) {
                 throw IOException("Conversation '$conversationId' has an unknown role '${row.role}'", e)
             }
-            context.append(role, row.content)
+            context.append(Message(role, row.content, reasoning = row.reasoning))
         }
         return context
     }
@@ -60,7 +63,9 @@ class RoomConversationStore(
 
         /** Opens (creating if needed) the app's conversation database. Keeps Room out of callers' dependencies. */
         fun create(context: Context): RoomConversationStore {
-            val database = Room.databaseBuilder(context.applicationContext, ConversationDatabase::class.java, "conversations.db").build()
+            val database = Room.databaseBuilder(context.applicationContext, ConversationDatabase::class.java, "conversations.db")
+                .addMigrations(ConversationDatabase.MIGRATION_1_2)
+                .build()
             return RoomConversationStore(database.conversationDao())
         }
     }

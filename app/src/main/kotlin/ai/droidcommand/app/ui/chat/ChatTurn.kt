@@ -26,13 +26,23 @@ internal fun ChatUiState.afterTurn(
             false,
             result.text,
             if (sourceEpoch == documentSourceEpoch && documentRemovalsInProgress == 0) result.documentPassages else emptyList(),
+            reasoning = result.reasoning,
         ),
         streaming = "",
+        streamingReasoning = "",
         sending = false,
+        localStage = null,
         notice = result.notice ?: localNotice,
         savedChats = refreshedChats ?: savedChats,
     )
-    is ChatResult.Failure -> copy(streaming = "", sending = false, error = result.message, pendingInput = sentText)
+    is ChatResult.Failure -> copy(streaming = "", streamingReasoning = "", sending = false, localStage = null, error = result.message, pendingInput = sentText)
+}
+
+/** Folded Thinking row label: word count when there is more than one word, otherwise characters. */
+internal fun thinkingRowLabel(reasoning: String): String {
+    val words = reasoning.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val amount = if (words.size <= 1) "${reasoning.length} characters" else "${words.size} words"
+    return "Thinking · $amount"
 }
 
 /** Clear the visible snapshots immediately and block replies overlapping this removal from restoring them. */

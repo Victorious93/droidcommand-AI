@@ -424,6 +424,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.EVENT_TRIGGERS to "Event triggers",
         AssistantCapability.CLOUD_BACKUP_PROVIDER to "Backup cloud provider",
         AssistantCapability.TALK_TO_PC to "Talk to PC",
+        AssistantCapability.FOLDED_THINKING to "Folded thinking",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -474,6 +475,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.EVENT_TRIGGERS -> viewModel.setEventTriggersEnabled(on)
                                 AssistantCapability.CLOUD_BACKUP_PROVIDER -> viewModel.setCloudBackupProviderEnabled(on)
                                 AssistantCapability.TALK_TO_PC -> viewModel.setTalkToPcEnabled(on)
+                                AssistantCapability.FOLDED_THINKING -> viewModel.setShowFoldedThinkingEnabled(on)
                                 else -> Unit
                             }
                         },

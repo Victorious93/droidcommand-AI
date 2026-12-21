@@ -18,7 +18,7 @@ class InvalidConversationId(id: String) : IllegalArgumentException(
 @Serializable
 private data class ToolCallDto(val id: String, val name: String, val arguments: String)
 
-/** The two tool fields are written only when set, so a conversation without tool calls is the same file as before. */
+/** Tool fields and [reasoning] are written only when set, so a conversation without them is the same file as before. */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 private data class MessageDto(
@@ -26,6 +26,7 @@ private data class MessageDto(
     val content: String,
     @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("tool_calls") val toolCalls: List<ToolCallDto> = emptyList(),
     @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("tool_call_id") val toolCallId: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val reasoning: String? = null,
 )
 
 @Serializable
@@ -63,7 +64,13 @@ class JsonFileConversationStore(private val directory: Path) : ConversationStore
             systemPrompt = context.systemPrompt,
             maxTokens = context.maxTokens,
             messages = context.messages.map { m ->
-                MessageDto(m.role.name, m.content, m.toolCalls.map { ToolCallDto(it.id, it.name, it.argumentsJson) }, m.toolCallId)
+                MessageDto(
+                    m.role.name,
+                    m.content,
+                    m.toolCalls.map { ToolCallDto(it.id, it.name, it.argumentsJson) },
+                    m.toolCallId,
+                    m.reasoning,
+                )
             },
         )
         val bytes = json.encodeToString(ConversationDto.serializer(), dto).toByteArray()
@@ -85,7 +92,15 @@ class JsonFileConversationStore(private val directory: Path) : ConversationStore
             } catch (e: IllegalArgumentException) {
                 throw IOException("Conversation file for '$conversationId' has an unknown role '${message.role}'", e)
             }
-            context.append(Message(role, message.content, message.toolCalls.map { ToolCallRequest(it.id, it.name, it.arguments) }, message.toolCallId))
+            context.append(
+                Message(
+                    role,
+                    message.content,
+                    message.toolCalls.map { ToolCallRequest(it.id, it.name, it.arguments) },
+                    message.toolCallId,
+                    message.reasoning,
+                ),
+            )
         }
         return context
     }

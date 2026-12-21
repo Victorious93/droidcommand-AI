@@ -75,8 +75,13 @@ class LocalShareEngineTest {
         val repository = repo()
         val provider = object : ai.droidcommand.llm.StreamingLlmProvider {
             override val config = ai.droidcommand.llm.LlmConfig(provider = "local", model = "m")
-            override fun complete(request: LlmRequest): LlmResponse = stream(request) {}
-            override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse {
+            override fun complete(request: LlmRequest): LlmResponse =
+                stream(request, onTextDelta = {}, onReasoningDelta = {})
+            override fun stream(
+                request: LlmRequest,
+                onTextDelta: (String) -> Unit,
+                onReasoningDelta: (String) -> Unit,
+            ): LlmResponse {
                 assertTrue(request.tools.isEmpty())
                 return LlmResponse.ToolCall("shell", emptyMap(), "1")
             }
