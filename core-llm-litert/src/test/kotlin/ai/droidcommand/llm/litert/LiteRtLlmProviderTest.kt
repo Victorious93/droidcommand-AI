@@ -5,6 +5,7 @@ import ai.droidcommand.agent.Role
 import ai.droidcommand.agent.ToolSpec
 import ai.droidcommand.llm.LlmRequest
 import ai.droidcommand.llm.LlmResponse
+import ai.droidcommand.llm.OnDeviceStage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -56,6 +57,19 @@ class LiteRtLlmProviderTest {
 
     private fun request(tools: List<ToolSpec> = emptyList()) =
         LlmRequest(systemPrompt = null, messages = listOf(Message(Role.USER, "hi")), tools = tools)
+
+    @Test
+    fun `reports loading only on a cold start, then reading and writing`() {
+        val provider = LiteRtLlmProvider(record, LiteRtBackendKind.CPU, LiteRtDeviceCapabilities(), engineFor = { _, b -> FakeEngine(b) })
+        val stages = mutableListOf<OnDeviceStage>()
+        provider.stream(request(), { false }, { stages += it }) {}
+        assertEquals(listOf(OnDeviceStage.Loading, OnDeviceStage.Reading(null), OnDeviceStage.Writing), stages)
+        stages.clear()
+        provider.stream(request(), { false }, { stages += it }) {}
+        assertEquals(2, stages.size)
+        assertIs<OnDeviceStage.Reading>(stages[0])
+        assertEquals(OnDeviceStage.Writing, stages[1])
+    }
 
     @Test
     fun `GPU request on a phone without GPU uses CPU and records a fallback message`() {
