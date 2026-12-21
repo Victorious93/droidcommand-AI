@@ -246,6 +246,13 @@ class FleetMessengerController(
         if (operation !in spec.ownerGrantedReadOperations) {
             return LiveCallResult.Gated(operation, "$operation is not an owner-granted read of ${spec.displayName}")
         }
+        if (operation == ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY) {
+            if (spec != ExternalNodeCatalog.FILE_MANAGER || !FileManagerGrantDiscovery.validScope(parameters)) {
+                return LiveCallResult.Gated(operation, "Exact File Manager botId and conversationId strings are required")
+            }
+            prepareLive(spec, operation, ownerGrantedRead = true)?.let { return it }
+            return mapResult(operation, gateway.discoverFileManagerGrants(parameters, timeoutMs))
+        }
         prepareLive(spec, operation, ownerGrantedRead = true)?.let { return it }
         return mapResult(operation, gateway.call(spec.nodeId, operation, parameters, timeoutMs, ReplyExpectation.RESULT))
     }
