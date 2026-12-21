@@ -12,7 +12,7 @@ Cross-repo status: `docs/COMMUNICATIONS_INTEGRATION_REPORT.md`.
 | Contract | Transport | Human tap per request | Capabilities | Can serve an unattended bot? |
 |---|---|---|---|---|
 | `COMPANION_ASSIST` | exported Activity | yes | text only | no |
-| `COMPANION_EXEC` v1 | exported Activity | yes | one read-only (`device.apps.list`) | no |
+| `COMPANION_EXEC` v1 | exported Activity | yes | `device.apps.list` plus Victorious Browser page-read / page-control (`browser.tab.list`, `browser.page.read` / `navigate` / `scroll` / `back`; click/type/submit behind node `requires_confirm`) | no |
 | **`COMPANION_COMMS` v1** | **transport-neutral broker** (Android: bound service, planned) | **only where the owner's policy requires it** | 27 `communications.*` | **yes, but only with owner-created grants** |
 
 `COMPANION_ASSIST` and `COMPANION_EXEC` are unchanged. This module (`core-communications`) is pure JVM; the transport
