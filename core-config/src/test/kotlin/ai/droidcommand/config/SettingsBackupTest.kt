@@ -213,6 +213,7 @@ class SettingsBackupTest {
             fasterEngineEnabled = true,
             talkToPcEnabled = true,
             brainEnabled = true,
+            showFoldedThinkingEnabled = true,
         )
         val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
             FileAssistantCapabilitySettingsStore.encode(previous),
@@ -224,6 +225,7 @@ class SettingsBackupTest {
         assertTrue(summary.contains("supervised phone control"), summary)
         assertTrue(summary.contains("Faster engine"), summary)
         assertTrue(summary.contains("Talk to PC"), summary)
+        assertTrue(summary.contains("folded thinking in Chat"), summary)
         assertTrue(summary.contains("Share on-phone model was on and is now off"), summary)
         assertTrue(summary.contains("Brain notes"), summary)
         assertFalse(summary.contains("Still on from the file"), summary)

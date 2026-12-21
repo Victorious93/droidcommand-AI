@@ -403,6 +403,30 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn folded thinking on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(AssistantCapabilitySettings(showFoldedThinkingEnabled = true))
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).showFoldedThinkingEnabled)
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).isEnabled(AssistantCapability.FOLDED_THINKING))
+        assertFalse(FileAssistantCapabilitySettingsStore.decodeForRestore(encoded).showFoldedThinkingEnabled)
+        assertFalse(AssistantCapabilitySettings().showFoldedThinkingEnabled)
+        assertFalse(AssistantCapabilitySettings.DISABLED.showFoldedThinkingEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("allowUiActions"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+    }
+
+    @Test
+    fun `folded thinking stays off unless the owner enables it`() {
+        val store = InMemoryAssistantCapabilitySettingsStore()
+        assertFalse(store.load().showFoldedThinkingEnabled)
+        assertFalse(AssistantCapabilitySettings().showFoldedThinkingEnabled)
+        store.save(AssistantCapabilitySettings(showFoldedThinkingEnabled = true))
+        assertTrue(store.load().showFoldedThinkingEnabled)
+        assertEquals(listOf(AssistantCapability.FOLDED_THINKING), store.load().enabledCapabilities())
+    }
+
+    @Test
     fun `quick offline commands stay off unless the owner enables them`() {
         val store = InMemoryAssistantCapabilitySettingsStore()
         assertFalse(store.load().quickOfflineCommandsEnabled)

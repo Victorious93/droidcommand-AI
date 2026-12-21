@@ -34,27 +34,51 @@ interface LlmProvider {
  * (ROADMAP-058). [stream] passes each piece of generated *text* to
  * [onTextDelta] as it arrives and returns the same final [LlmResponse]
  * [complete] would have: [LlmResponse.Text] holding the concatenation of
- * every delta, [LlmResponse.ToolCall] once a tool call has fully arrived
+ * every text delta (and [LlmResponse.Text.reasoning] when the model produced
+ * thinking), [LlmResponse.ToolCall] once a tool call has fully arrived
  * (tool-call arguments are never streamed to [onTextDelta]), or
  * [LlmResponse.Error].
+ *
+ * [onReasoningDelta] receives thinking tokens (Gemini `thought` parts, local
+ * `<think>` blocks). They are not included in [onTextDelta] and must not be
+ * spoken or replayed as chat history.
  *
  * An error that arrives after some deltas were already delivered is still
  * returned as [LlmResponse.Error]; the caller has seen partial text and
  * should treat it as incomplete.
  */
 interface StreamingLlmProvider : LlmProvider {
-    fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse
+    fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse =
+        stream(request, onTextDelta, {})
+
+    fun stream(
+        request: LlmRequest,
+        onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
+    ): LlmResponse
 }
 
 /**
  * Streams through [StreamingLlmProvider.stream] when this provider
  * supports it; otherwise falls back to [LlmProvider.complete] and passes a
  * [LlmResponse.Text] result to [onTextDelta] as a single delta, so a caller
- * can use one code path for either kind of provider.
+ * can use one code path for either kind of provider. Reasoning on a
+ * non-streaming [LlmResponse.Text] is forwarded once to [onReasoningDelta].
  */
-fun LlmProvider.completeStreaming(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse {
-    if (this is StreamingLlmProvider) return stream(request, onTextDelta)
+fun LlmProvider.completeStreaming(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse =
+    completeStreaming(request, onTextDelta, {})
+
+fun LlmProvider.completeStreaming(
+    request: LlmRequest,
+    onTextDelta: (String) -> Unit,
+    onReasoningDelta: (String) -> Unit,
+): LlmResponse {
+    if (this is StreamingLlmProvider) return stream(request, onTextDelta, onReasoningDelta)
     val response = complete(request)
-    if (response is LlmResponse.Text && response.content.isNotEmpty()) onTextDelta(response.content)
+    if (response is LlmResponse.Text) {
+        if (response.content.isNotEmpty()) onTextDelta(response.content)
+        val reasoning = response.reasoning
+        if (!reasoning.isNullOrEmpty()) onReasoningDelta(reasoning)
+    }
     return response
 }
