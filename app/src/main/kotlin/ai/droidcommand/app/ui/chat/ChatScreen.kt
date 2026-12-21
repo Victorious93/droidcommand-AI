@@ -587,6 +587,7 @@ private fun OptionsPanel(
     Column {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionLabel("Model")
+            VictorRootReview(state, viewModel)
             ChatEngineDisplay.engineLine(state)?.let { line ->
                 Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

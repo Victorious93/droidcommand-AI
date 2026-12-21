@@ -269,6 +269,22 @@ class ChatViewModel @Inject constructor(
     private val quickCommands: ai.droidcommand.app.quickcommands.QuickCommandRuntime,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+    internal suspend fun explainVictorRoot(modelId: String, report: String): String =
+        withContext(Dispatchers.IO) {
+            val request = diagnosticRequest(report) ?: return@withContext "Unsupported report."
+            val current = mutableState.value
+            if (current.sending || current.activeLocalModelId != modelId || current.activePcHost != null ||
+                onDeviceModels.list().none { it.id == modelId }) {
+                return@withContext "Select an installed GGUF model and wait for chat to finish."
+            }
+            val provider = onDeviceModels.resources.pool?.provider(modelId)
+                ?: return@withContext "On-device model unavailable."
+            when (val reply = provider.complete(request)) {
+                is ai.droidcommand.llm.LlmResponse.Text -> reply.content.take(6000).ifBlank { "No explanation returned." }
+                else -> "No explanation returned. No other provider was contacted."
+            }
+        }
+
     private val prefs = context.getSharedPreferences("chat_prefs", Context.MODE_PRIVATE)
     private val memoryEnabled = prefs.getBoolean(KEY_MEMORY, false)
     private val autoRemember = memoryEnabled && prefs.getBoolean(KEY_AUTO_REMEMBER, false)

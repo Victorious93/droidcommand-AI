@@ -1,5 +1,7 @@
 package ai.droidcommand.app.ui.share
 
+import ai.droidcommand.app.ui.chat.VictorRootActivity
+import ai.droidcommand.app.ui.chat.diagnosticHandoff
 import ai.droidcommand.app.ui.theme.DroidCommandTheme
 import android.content.Intent
 import android.graphics.Bitmap
@@ -78,6 +80,20 @@ class SharedTextPreviewActivity : ComponentActivity() {
                         } else {
                             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                                 Text(offered, style = MaterialTheme.typography.bodyLarge)
+                                val normalized = diagnosticHandoff(offered)
+                                if (normalized != null) {
+                                    Text("Unverified report. Continue to review five readings on this phone. No model runs until you choose one and confirm.")
+                                    Button(onClick = {
+                                        if (review.value === current && hasWindowFocus()) {
+                                            startActivity(
+                                                Intent(this@SharedTextPreviewActivity, VictorRootActivity::class.java)
+                                                    .putExtra(Intent.EXTRA_TEXT, normalized),
+                                            )
+                                            clearOffer()
+                                            finish()
+                                        }
+                                    }) { Text("Continue to local review") }
+                                }
                                 val actions = SharedTextAction.entries.joinToString { it.label }
                                 Text("Not available in this preview: $actions. No model is connected.")
                             }
