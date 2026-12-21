@@ -157,3 +157,9 @@ save, and it never contains the reapply switch.
   reboot reapply; the document picker; TalkBack.
 
 See the 2026-11-15 addendum in `docs/AUDIT_2026-09-05.md` for exact commands, results and the full list.
+
+## Planned — foreground app triggers for Profiles
+
+Let the owner associate an installed package and Android user with an existing profile. Start with a preview of changes on app entry and exit. Make automatic switching opt-in per rule, limited to values already eligible for unattended use. Keep the current import, scope and access checks. Warn when a setting affects the whole phone. Show the active profile, a change notification and a pause control.
+
+Capture the baseline once, debounce rapid switches and restore only values still matching the last verified write. If another app or the owner changed a value, show the conflict. Test A → B → home, split screen, process death, permission loss and a manual edit during a session. Keep kernel tuning outside the settings editor.
