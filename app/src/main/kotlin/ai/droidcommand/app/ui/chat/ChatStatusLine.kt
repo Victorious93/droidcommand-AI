@@ -5,12 +5,15 @@ import ai.droidcommand.agent.Initiator
 import ai.droidcommand.agent.RetryPolicy
 import ai.droidcommand.agent.ToolResult
 import ai.droidcommand.agent.ToolRunner
+import ai.droidcommand.llm.OnDeviceStage
 
 /**
  * What Chat's header says while a message is being answered (Victorious Framework, 2026-12-21; plan in
  * `docs/RIVAL_FEATURE_PLAN.md` R3 step 2). It replaces the single "Thinking…" with the stage the turn is in:
  *
  * - **Thinking…** — sent, nothing back yet.
+ * - **Loading the model…** / **Reading your message, about 12 s left** — an on-device model's cold start and prompt
+ *   reading ([OnDeviceStage]; plan R1 step 1). The time left appears once this model has answered once in this session.
  * - **Writing…** — reply text is arriving.
  * - **Working: <tool>** — the model asked for a tool and it is running.
  * - **Waiting for you** — that tool is held on the approval dialog.
@@ -22,13 +25,32 @@ internal object ChatStatusLine {
     const val THINKING = "Thinking…"
     const val WRITING = "Writing…"
     const val WAITING = "Waiting for you"
+    const val LOADING = "Loading the model…"
+    const val READING = "Reading your message…"
 
-    fun text(sending: Boolean, streaming: String, toolStep: String?, approvalOpen: Boolean, idle: String): String = when {
+    fun text(
+        sending: Boolean,
+        streaming: String,
+        toolStep: String?,
+        approvalOpen: Boolean,
+        idle: String,
+        localStage: OnDeviceStage? = null,
+    ): String = when {
         !sending -> idle
         toolStep != null && approvalOpen -> WAITING
         toolStep != null -> "Working: ${toolLabel(toolStep)}"
         streaming.isNotEmpty() -> WRITING
+        localStage == OnDeviceStage.Loading -> LOADING
+        localStage is OnDeviceStage.Reading -> reading(localStage.secondsLeft)
+        localStage == OnDeviceStage.Writing -> WRITING
         else -> THINKING
+    }
+
+    /** "Reading your message…", with the time left when there is an estimate. */
+    fun reading(secondsLeft: Int?): String = when {
+        secondsLeft == null || secondsLeft <= 0 -> READING
+        secondsLeft < 60 -> "Reading your message, about $secondsLeft s left"
+        else -> "Reading your message, about ${(secondsLeft + 59) / 60} min left"
     }
 
     /** A tool's registry name in plain words, for example `screen.tap_text` → "screen tap text". */

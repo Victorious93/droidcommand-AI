@@ -4,6 +4,8 @@ import ai.droidcommand.llm.LlmConfig
 import ai.droidcommand.llm.LlmError
 import ai.droidcommand.llm.LlmRequest
 import ai.droidcommand.llm.LlmResponse
+import ai.droidcommand.llm.OnDeviceStage
+import ai.droidcommand.llm.ReadingSpeed
 import ai.droidcommand.llm.StreamingLlmProvider
 
 /**
@@ -23,6 +25,9 @@ class LiteRtLlmProvider(
 
     private var engine: LiteRtEngine? = null
 
+    /** This model's prompt-reading speed, measured on each reply, for the "time left" estimate. */
+    private val readingSpeed = ReadingSpeed()
+
     override fun complete(request: LlmRequest): LlmResponse {
         val sb = StringBuilder()
         val r = stream(request) { sb.append(it) }
@@ -32,8 +37,18 @@ class LiteRtLlmProvider(
     override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse =
         stream(request, { false }, onTextDelta)
 
+    fun stream(request: LlmRequest, cancelled: () -> Boolean, onTextDelta: (String) -> Unit): LlmResponse =
+        stream(request, cancelled, {}, onTextDelta)
+
+    /** As the cancellable [stream], and also reports Loading (cold start only), Reading and Writing to [onStage]. */
     @Synchronized
-    fun stream(request: LlmRequest, cancelled: () -> Boolean, onTextDelta: (String) -> Unit): LlmResponse {
+    fun stream(
+        request: LlmRequest,
+        cancelled: () -> Boolean,
+        onStage: (OnDeviceStage) -> Unit,
+        onTextDelta: (String) -> Unit,
+    ): LlmResponse {
+        val stage: (OnDeviceStage) -> Unit = { runCatching { onStage(it) } }
         if (request.responseFormat != null) {
             return LlmResponse.Error(LlmError.ModelUnavailable("The faster engine does not support structured output."))
         }
@@ -41,6 +56,7 @@ class LiteRtLlmProvider(
             return LlmResponse.Error(LlmError.ModelUnavailable(TOOLS_NOTICE))
         }
         if (cancelled()) return LlmResponse.Text("")
+        if (engine == null) stage(OnDeviceStage.Loading)
         val loaded = try {
             ensureLoaded()
         } catch (e: LiteRtException) {
@@ -51,6 +67,11 @@ class LiteRtLlmProvider(
             return LlmResponse.Error(LlmError.ModelUnavailable(e.message ?: e.javaClass.simpleName))
         }
         val sb = StringBuilder()
+        // A rough size (about four characters a token); it only has to be consistent from one reply to the next.
+        val promptTokens = ((request.systemPrompt?.length ?: 0) + request.messages.sumOf { it.content.length }) / CHARS_PER_TOKEN
+        val readingStarted = System.currentTimeMillis()
+        var wrote = false
+        stage(OnDeviceStage.Reading(readingSpeed.secondsLeft(promptTokens)))
         return try {
             loaded.generate(
                 systemPrompt = request.systemPrompt,
@@ -62,6 +83,11 @@ class LiteRtLlmProvider(
                 if (cancelled()) {
                     false
                 } else {
+                    if (!wrote) {
+                        wrote = true
+                        readingSpeed.record(promptTokens, System.currentTimeMillis() - readingStarted)
+                        stage(OnDeviceStage.Writing)
+                    }
                     sb.append(delta)
                     onTextDelta(delta)
                     true
@@ -112,5 +138,6 @@ class LiteRtLlmProvider(
     companion object {
         const val TOOLS_NOTICE = "The faster engine does not offer helper-bot tools yet, so this reply was written without them."
         const val DEFAULT_MAX_TOKENS = 512
+        private const val CHARS_PER_TOKEN = 4
     }
 }
