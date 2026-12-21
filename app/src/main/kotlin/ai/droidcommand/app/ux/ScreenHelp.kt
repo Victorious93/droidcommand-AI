@@ -42,8 +42,8 @@ object ScreenHelpCatalog {
             "Nothing is imported onto the phone. A local PC model works whenever the phone can reach the PC, " +
             "on the same Wi-Fi or over your VPN, even when the internet is down. A model marked cloud-backed is different: " +
             "the PC forwards it to an internet service. With Talk to PC on (Advanced, off until you turn it on), Save and test connection " +
-            "shows three facts separately: can this PC be reached, did the model listing succeed, and what model location did the server report. Unchecked stays unknown. " +
-            "A check never sends a chat. Last PC checks are local snapshots; looking never starts a job. " +
+            "needs https:// and an approved public-key pin, then shows reachability, certificate trust, model listing, and model location separately. Unchecked stays unknown. " +
+            "A check never sends a chat and never runs a model. Last PC checks are local snapshots; looking never starts a job. " +
             "To run a model on the phone itself, import a .gguf file on the Models tab instead.",
     )
 

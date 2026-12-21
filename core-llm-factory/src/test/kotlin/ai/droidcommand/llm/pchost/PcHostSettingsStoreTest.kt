@@ -4,7 +4,9 @@ import java.nio.file.Files
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PcHostSettingsStoreTest {
     @Test
@@ -34,5 +36,24 @@ class PcHostSettingsStoreTest {
         assertNull(PcHostEndpoint("http://8.8.8.8:11434", "m").target(PcHostKind.OLLAMA))
         file.writeText("ollama.address=\n")
         assertNull(FilePcHostSettingsStore(file).load(PcHostKind.OLLAMA))
+    }
+
+    @Test
+    fun `a public-key pin round-trips and an invalid pin is not stored`() {
+        val file = Files.createTempDirectory("pchost").resolve("pc-hosts.properties")
+        val pin = "ab".repeat(32)
+        val saved = PcHostEndpoint("https://192.168.1.20:11434", "gemma4:latest", peerSpkiSha256 = pin)
+        FilePcHostSettingsStore(file).save(PcHostKind.OLLAMA, saved)
+        assertEquals(pin, FilePcHostSettingsStore(file).load(PcHostKind.OLLAMA)?.peerSpkiSha256)
+        val blob = Files.readString(file)
+        assertTrue(blob.contains("peer_spki=$pin"))
+        assertFalse(blob.contains("BEGIN CERTIFICATE"))
+        assertFalse(blob.contains("password", ignoreCase = true))
+        FilePcHostSettingsStore(file).save(
+            PcHostKind.OLLAMA,
+            saved.copy(peerSpkiSha256 = "not-a-pin"),
+        )
+        assertEquals("", FilePcHostSettingsStore(file).load(PcHostKind.OLLAMA)?.peerSpkiSha256)
+        assertFalse(Files.readString(file).contains("not-a-pin"))
     }
 }

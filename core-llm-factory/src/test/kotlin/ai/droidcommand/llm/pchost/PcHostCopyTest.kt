@@ -42,10 +42,13 @@ class PcHostCopyTest {
 
     @Test
     fun `Talk to PC check copy says a check never sends a chat or uses the cloud`() {
-        assertTrue(PcHostCopy.CHECK_INTRO.contains("three things separately"))
+        assertTrue(PcHostCopy.CHECK_INTRO.contains("certificate trust"))
         assertTrue(PcHostCopy.CHECK_INTRO.contains("Unchecked stays unknown"))
         assertTrue(PcHostCopy.CHECK_INTRO.contains("never sends a chat"))
+        assertTrue(PcHostCopy.CHECK_INTRO.contains("never runs a model"))
         assertTrue(PcHostCopy.CHECK_INTRO.contains("never falls back to the cloud"))
+        assertTrue(PcHostCopy.CHECK_INTRO.contains("never uses plain HTTP"))
+        assertTrue(PcHostCopy.PIN_INTRO.contains("https://"))
         assertTrue(PcHostCopy.SESSIONS_INTRO.contains("never starts a job"))
     }
 }

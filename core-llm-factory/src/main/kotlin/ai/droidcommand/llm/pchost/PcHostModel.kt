@@ -113,8 +113,13 @@ object PcHostCopy {
         "Used by AI Chat only. Plans, one-step commands, the assist pop-ups and memory extraction still use the cloud provider or the on-device model."
 
     const val CHECK_INTRO =
-        "Save and test connection reports three things separately. Unchecked stays unknown. " +
-            "A check never sends a chat and never falls back to the cloud."
+        "Save and test connection reports reachability, certificate trust, model listing, and model location separately. " +
+            "Unchecked stays unknown. A check never sends a chat, never runs a model, never falls back to the cloud, " +
+            "and never uses plain HTTP or an unverified certificate."
+
+    const val PIN_INTRO =
+        "Talk to PC needs https:// and an approved PC public-key pin (SHA-256 of the certificate's public key). " +
+            "The pin is not a password. A missing or wrong pin refuses the connection."
 
     const val SESSIONS_INTRO =
         "Saved connection checks on this phone, not running VictorLinux jobs. Looking at one never starts a job or sends a message."

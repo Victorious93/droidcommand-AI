@@ -114,8 +114,8 @@ Pair confirmation opens; installing never makes an app trusted. **Auto-update** 
   Settings is stored encrypted and is only sent to huggingface.co.
 - **On your PC.** Settings → PC-hosted models lets Chat talk to Ollama or an OpenAI-compatible server on your PC over your LAN or VPN. This is
   different from importing a `.gguf` onto the phone. With **Talk to PC** on (Advanced → Built-in features, off until you turn it on),
-  **Save and test connection** reports three facts separately: can this PC be reached, did model listing succeed, and what model location
-  did the server report. Unchecked stays unknown. A check never sends a chat. Saved PC checks are local snapshots, not jobs.
+  **Save and test connection** needs https:// and an approved public-key pin, then reports reachability, certificate trust, model listing,
+  and model location separately. Unchecked stays unknown. A check never sends a chat and never runs a model. Saved PC checks are local snapshots, not jobs.
   Restoring a settings backup turns Talk to PC **off**. See `docs/PC_HOSTED_MODELS.md`.
 - **Cloud keys.** Settings holds API keys for Anthropic, OpenAI, Google (Gemini) and Groq. Keys are stored encrypted
   on this phone and never shown again after saving.

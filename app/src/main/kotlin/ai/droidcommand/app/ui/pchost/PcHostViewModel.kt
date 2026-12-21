@@ -6,6 +6,8 @@ import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.config.SecretState
 import ai.droidcommand.config.SecretStorageException
 import ai.droidcommand.llm.pchost.AuthorizedPcSession
+import ai.droidcommand.llm.pchost.PcCheckFact
+import ai.droidcommand.llm.pchost.PcCheckState
 import ai.droidcommand.llm.pchost.PcHostAddress
 import ai.droidcommand.llm.pchost.PcHostAddressParse
 import ai.droidcommand.llm.pchost.PcHostCheckReport
@@ -23,6 +25,9 @@ import ai.droidcommand.llm.pchost.PcHostToolCheck
 import ai.droidcommand.llm.pchost.PcHostToolNotices
 import ai.droidcommand.llm.pchost.PcModelLocation
 import ai.droidcommand.llm.pchost.PcToolSupport
+import ai.droidcommand.llm.pchost.TalkToPcPin
+import ai.droidcommand.llm.pchost.TalkToPcSecureCheck
+import ai.droidcommand.llm.pchost.TalkToPcTlsTrust
 import ai.droidcommand.remote.HttpTransport
 import android.content.Context
 import androidx.core.content.edit
@@ -64,8 +69,11 @@ data class PcHostCard(
     val toolDetail: String? = null,
     val toolsForced: Boolean = false,
     val checkingTools: Boolean = false,
-    /** Three Talk to PC facts. Unchecked stays unknown. Hidden while the switch is off. */
+    /** Talk to PC facts. Unchecked stays unknown. Hidden while the switch is off. */
     val check: PcHostCheckReport = PcHostCheckReport.unknown(),
+    /** Owner-approved PC public-key pin (hex). Not a password. */
+    val pin: String = "",
+    val pinError: String? = null,
 )
 
 /** Read-only Talk to PC sessions and the owner switch. Opening a session never sends a turn. */
@@ -91,6 +99,7 @@ class PcHostViewModel @Inject constructor(
 ) : ViewModel() {
     private val prefs = context.getSharedPreferences(PcHostChoice.CHAT_PREFS, Context.MODE_PRIVATE)
     private val client = PcHostClient(transport)
+    private val secureCheck = TalkToPcSecureCheck(client, TalkToPcTlsTrust.platformVerifier())
     private val tests = HashMap<PcHostKind, Job>()
 
     private val mutableCards = MutableStateFlow(PcHostKind.entries.map { PcHostCard(it, keyStatus = keyStatus(it)) })
@@ -125,18 +134,49 @@ class PcHostViewModel @Inject constructor(
         }
         tests[kind] = viewModelScope.launch(Dispatchers.IO) {
             val before = store.load(kind)
+            val cardPin = TalkToPcPin.normalize(cards.value.firstOrNull { it.kind == kind }?.pin.orEmpty()).orEmpty()
             // A different server does not keep the model picked on the old one.
-            val saved = if (before?.address == address.base) before else PcHostEndpoint(address.base)
+            val saved = (if (before?.address == address.base) before else PcHostEndpoint(address.base))
+                .copy(peerSpkiSha256 = cardPin.ifBlank { before?.takeIf { it.address == address.base }?.peerSpkiSha256.orEmpty() })
             store.save(kind, saved)
             reload(kind)
             val key = runCatching { vault.getSecret(kind.secretId) }.getOrNull()
+            val pin = store.load(kind)?.peerSpkiSha256
+            if (talkToPcOn()) {
+                val report = runCatching {
+                    secureCheck.check(
+                        talkToPcEnabled = true,
+                        kind = kind,
+                        address = address,
+                        chosenModel = saved.model,
+                        key = key,
+                        expectedSpkiSha256 = pin,
+                    )
+                }.getOrElse {
+                    PcHostCheckReport.unknown(address.base, saved.model).copy(
+                        reachability = PcCheckFact(
+                            PcCheckState.FAILED,
+                            "This PC: the test could not run: ${it.message ?: it.javaClass.simpleName}",
+                        ),
+                    )
+                }
+                sessions.recordFromCheck(report, System.currentTimeMillis())
+                refreshTalkToPc()
+                val listedOk = report.authorization.state == PcCheckState.OK
+                update(kind) { card ->
+                    card.copy(
+                        testing = false,
+                        testOk = listedOk && report.certificate.state == PcCheckState.OK,
+                        testMessage = talkTestMessage(kind, report),
+                        models = report.listed,
+                        check = report,
+                    )
+                }
+                return@launch
+            }
             val probe = runCatching { client.probe(kind, address, key) }
                 .getOrElse { PcHostProbe.Failed(ai.droidcommand.llm.pchost.PcHostProblem.SERVER_ERROR, "The test could not run: ${it.message ?: it.javaClass.simpleName}") }
             val report = PcHostDiagnostics.fromProbe(address.base, saved.model, probe)
-            if (talkToPcOn()) {
-                sessions.recordFromCheck(report, System.currentTimeMillis())
-                refreshTalkToPc()
-            }
             update(kind) { card ->
                 when (probe) {
                     is PcHostProbe.Reachable -> card.copy(
@@ -271,6 +311,38 @@ class PcHostViewModel @Inject constructor(
         update(kind) { it.copy(keyStatus = keyStatus(kind)) }
     }
 
+    /** Saves an owner-approved public-key pin. Not a password. Invalid input is refused, not stored. */
+    fun savePin(kind: PcHostKind, raw: String) {
+        val pin = TalkToPcPin.normalize(raw)
+        if (raw.isNotBlank() && pin == null) {
+            update(kind) {
+                it.copy(pinError = "Enter the 64-character SHA-256 public-key pin, or leave this blank.")
+            }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = store.load(kind)
+            if (saved != null) store.save(kind, saved.copy(peerSpkiSha256 = pin.orEmpty()))
+            update(kind) {
+                it.copy(
+                    pin = pin.orEmpty(),
+                    pinError = null,
+                    check = PcHostCheckReport.unknown(it.address.orEmpty(), it.model),
+                )
+            }
+        }
+    }
+
+    fun clearPin(kind: PcHostKind) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = store.load(kind) ?: return@launch
+            store.save(kind, saved.copy(peerSpkiSha256 = ""))
+            update(kind) {
+                it.copy(pin = "", pinError = null, check = PcHostCheckReport.unknown(saved.address, saved.model))
+            }
+        }
+    }
+
     fun clearKey(kind: PcHostKind) {
         try {
             vault.revokeSecret(kind.secretId)
@@ -327,8 +399,20 @@ class PcHostViewModel @Inject constructor(
                 usedByChat = active,
                 toolStatus = saved?.takeIf { s -> s.model.isNotBlank() }?.let { s -> PcHostToolNotices.status(s.toolSupport, s.toolsForced) },
                 toolsForced = saved?.toolsForced == true,
+                pin = saved?.peerSpkiSha256.orEmpty(),
             )
         }
+    }
+
+    private fun talkTestMessage(kind: PcHostKind, report: PcHostCheckReport): String {
+        if (report.certificate.state == PcCheckState.FAILED) return report.certificate.message
+        if (report.reachability.state == PcCheckState.FAILED) return report.reachability.message
+        if (report.authorization.state == PcCheckState.FAILED) return report.authorization.message
+        if (report.authorization.state == PcCheckState.OK) {
+            return PcHostCopy.reachable(kind, null, report.listed, report.chosenModel)
+        }
+        return listOf(report.reachability.message, report.certificate.message, report.authorization.message)
+            .joinToString(" ")
     }
 
     private fun update(kind: PcHostKind, change: (PcHostCard) -> PcHostCard) =

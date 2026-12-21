@@ -3,6 +3,7 @@ package ai.droidcommand.llm.pchost
 import java.io.IOException
 import java.net.Socket
 import java.net.URI
+import java.security.cert.CertificateException
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509ExtendedTrustManager
@@ -17,34 +18,39 @@ internal class PcVoiceTlsProbe(
     private val openBoundSocket: (String, Int) -> Socket,
     private val wrapTls: (Socket, String, Int) -> SSLSocket,
 ) {
-    fun verify(address: URI): Boolean {
+    fun verify(address: URI): Boolean = assess(address) == TalkToPcTlsOutcome.TRUSTED
+
+    fun assess(address: URI): TalkToPcTlsOutcome {
         if (address.scheme != "https" || address.rawUserInfo != null ||
-            address.rawQuery != null || address.rawFragment != null || !isSelected()
+            address.rawQuery != null || address.rawFragment != null
         ) {
-            return false
+            return TalkToPcTlsOutcome.REFUSED_CLEARTEXT
         }
-        val host = address.host?.trim('[', ']') ?: return false
+        if (!isSelected()) return TalkToPcTlsOutcome.SELECTION_LOST
+        val host = address.host?.trim('[', ']') ?: return TalkToPcTlsOutcome.UNREACHABLE
         val port = if (address.port == -1) 443 else address.port
-        if (port !in 1..65535) return false
+        if (port !in 1..65535) return TalkToPcTlsOutcome.UNREACHABLE
 
         return try {
             openBoundSocket(host, port).use { raw ->
-                if (!isSelected()) return false
+                if (!isSelected()) return TalkToPcTlsOutcome.SELECTION_LOST
                 wrapTls(raw, host, port).use { tls ->
                     tls.useClientMode = true
                     tls.soTimeout = 5_000
                     val parameters = tls.sslParameters
                     parameters.endpointIdentificationAlgorithm = "HTTPS"
                     tls.sslParameters = parameters
-                    if (!isSelected()) return false
+                    if (!isSelected()) return TalkToPcTlsOutcome.SELECTION_LOST
                     tls.startHandshake()
-                    isSelected()
+                    if (isSelected()) TalkToPcTlsOutcome.TRUSTED else TalkToPcTlsOutcome.SELECTION_LOST
                 }
             }
-        } catch (_: IOException) {
-            false
+        } catch (error: CertificateException) {
+            TalkToPcTlsTrust.classify(error)
+        } catch (error: IOException) {
+            TalkToPcTlsTrust.classify(error)
         } catch (_: SecurityException) {
-            false
+            TalkToPcTlsOutcome.UNREACHABLE
         }
     }
 
