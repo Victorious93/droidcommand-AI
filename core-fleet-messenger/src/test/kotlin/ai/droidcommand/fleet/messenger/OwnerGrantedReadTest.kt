@@ -35,13 +35,18 @@ class OwnerGrantedReadTest {
     }
 
     @Test
-    fun `the victorsms entry lists exactly the five archive reads and no other member has any`() {
+    fun `only the documented nodes have owner-granted reads`() {
         assertEquals(
             setOf("comms.capabilities", "comms.conversations.list", "comms.conversation.read", "comms.messages.search", "comms.context.retrieve"),
             ExternalNodeCatalog.VICTOR_SMS.ownerGrantedReadOperations,
         )
         assertTrue(
-            ExternalNodeCatalog.all.filter { it.id != "victorsms" && it.id != "browser" }.all { it.ownerGrantedReadOperations.isEmpty() },
+            ExternalNodeCatalog.all.filter { it.id !in setOf("victorsms", "browser", "file-manager") }
+                .all { it.ownerGrantedReadOperations.isEmpty() },
+        )
+        assertEquals(
+            setOf(ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY),
+            ExternalNodeCatalog.FILE_MANAGER.ownerGrantedReadOperations,
         )
         assertEquals(BrowserBridgeOps.READ_AND_NAVIGATE, ExternalNodeCatalog.BROWSER.ownerGrantedReadOperations)
         assertTrue(ExternalNodeCatalog.BROWSER.ownerGrantedReadOperations.none { it in ExternalNodeCatalog.BROWSER.approvalGatedOperations })
