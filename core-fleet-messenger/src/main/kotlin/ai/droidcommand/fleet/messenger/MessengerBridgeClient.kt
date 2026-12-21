@@ -65,16 +65,21 @@ class MessengerBridgeClient(
             is TrustDecision.Trusted -> decision.identity
         }
 
+        val instanceRead = FileManagerGrantDiscovery.isAlias(node) &&
+            operation in FileManagerGrantDiscovery.INSTANCE_READS && parameters.isEmpty()
         val requestId = newRequestId()
         val requestJson = messengerJson.encodeToString(
-            BridgeRequest(requestId = requestId, targetNodeId = node.nodeId, operation = operation, timeoutMs = timeoutMs, parameters = parameters),
+            BridgeRequest(requestId = requestId, targetNodeId = if (instanceRead) "" else node.nodeId, operation = operation, timeoutMs = timeoutMs, parameters = parameters),
         )
         val replyJson = runCatching {
             channel.open(node, identity, timeoutMs.toLong()).getOrThrow().use { session ->
                 session.exchange(requestJson, timeoutMs + MessengerWire.REPLY_GRACE_MS).getOrThrow()
             }
         }.getOrElse { return RootForgeResult.Failure(FailureKind.TRANSPORT, it.message ?: "transport failure") }
-        return BridgeResponseValidator.validate(replyJson, node, requestId, NodeOperations.resolve(operation, expect))
+        return BridgeResponseValidator.validate(
+            replyJson, node, requestId, NodeOperations.resolve(operation, expect),
+            fileManagerInstanceRead = operation.takeIf { instanceRead },
+        )
     }
 }
 
@@ -98,6 +103,54 @@ class PairedNodeGateway(
         val node = store.find(nodeId)
             ?: return RootForgeResult.Failure(FailureKind.UNTRUSTED_NODE, "node $nodeId is not paired")
         return transport.call(node, operation, parameters, timeoutMs, expect)
+    }
+
+    /**
+     * Resolve a signed local File Manager instance before an exact-scope read.
+     * No discovered identity or grant ID is persisted; every read starts afresh.
+     */
+    internal fun discoverFileManagerGrants(
+        parameters: JsonObject,
+        timeoutMs: Int,
+    ): BridgeResult<JsonObject> {
+        require(FileManagerGrantDiscovery.validScope(parameters))
+        val alias = ExternalNodeCatalog.FILE_MANAGER.nodeId
+        val node = store.find(alias)?.takeIf(FileManagerGrantDiscovery::isAlias)
+            ?: return RootForgeResult.Failure(FailureKind.UNTRUSTED_NODE, "File Manager is not paired")
+        val capabilities = transport.call(
+            node, FileManagerGrantDiscovery.CAPABILITIES, NodeOperations.EMPTY_PARAMETERS,
+            timeoutMs, ReplyExpectation.RESULT,
+        )
+        val data = when (capabilities) {
+            is RootForgeResult.Success -> capabilities.value
+            is RootForgeResult.Failure -> return capabilities.copy(remotePayload = null)
+        }
+        val instanceId = FileManagerGrantDiscovery.instanceId(data)
+            ?: return RootForgeResult.Failure(FailureKind.NODE_IDENTITY_MISMATCH, "Invalid File Manager instance identity")
+        when (FileManagerGrantDiscovery.enabled(data)) {
+            false -> return RootForgeResult.Failure(
+                FailureKind.REMOTE_ERROR, "File Manager external control is off", "external_control_disabled",
+            )
+            null -> return RootForgeResult.Failure(FailureKind.MALFORMED_RESPONSE, "Missing File Manager enable state")
+            true -> Unit
+        }
+        // A concurrent unpair / replacement while the probe was in flight must
+        // not authorize a subsequent read. The second call also rechecks the signer.
+        if (store.find(alias) != node) {
+            return RootForgeResult.Failure(FailureKind.UNTRUSTED_NODE, "File Manager pairing changed")
+        }
+        val addressedNode = node.copy(nodeId = instanceId)
+        val reply = transport.call(
+            addressedNode, "remote.command", FileManagerGrantDiscovery.envelope(instanceId, parameters),
+            timeoutMs, ReplyExpectation.RESULT,
+        )
+        if (store.find(alias) != node) {
+            return RootForgeResult.Failure(FailureKind.UNTRUSTED_NODE, "File Manager pairing changed")
+        }
+        return when (reply) {
+            is RootForgeResult.Success -> FileManagerGrantDiscovery.validateGrants(reply.value)
+            is RootForgeResult.Failure -> reply.copy(remotePayload = null)
+        }
     }
 
     /**
