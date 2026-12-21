@@ -70,6 +70,7 @@ import ai.droidcommand.llm.pchost.PcHostKind
 import ai.droidcommand.llm.pchost.PcHostSettingsStore
 import ai.droidcommand.llm.pchost.PcHostToolNotices
 import ai.droidcommand.llm.routing.InferencePolicy
+import ai.droidcommand.llm.routing.InferenceSettings
 import ai.droidcommand.llm.routing.InferenceSettingsStore
 import ai.droidcommand.llm.routing.RouteResolver
 import ai.droidcommand.notes.NoteDraft
@@ -201,6 +202,10 @@ data class ChatUiState(
     val backupCloudAvailable: Boolean = false,
     /** The cloud provider tried after [provider] fails with a transient error, or null for none. */
     val backupCloud: CloudProviderSpec? = null,
+    /** The displayed selection is committed; no send while loading or saving the routing settings. */
+    val routeSettingsReady: Boolean = false,
+    val routeSettingsSaving: Boolean = false,
+    val routeSettingsSaveFailed: Boolean = false,
     /** Where the last routed reply came from (endpoint, model, fallback reason, request size), or why nothing answered. */
     val routeSummary: String? = null,
     /**
@@ -375,7 +380,7 @@ class ChatViewModel @Inject constructor(
     }
 
     /** Reads the saved policy. Runs off the main thread (it is a file). */
-    private fun refreshInferencePolicy() {
+    private fun refreshInferencePolicy() = synchronized(inferenceSettings) {
         val saved = routeResolver.settings()
         val backupOn = runCatching { capabilities.load().cloudBackupProviderEnabled }.getOrDefault(false)
         mutableState.update {
@@ -384,6 +389,8 @@ class ChatViewModel @Inject constructor(
                 cloudFallbackConfirmed = saved.cloudFallbackConfirmed,
                 backupCloudAvailable = backupOn,
                 backupCloud = saved.backupCloudId?.let(CloudProviderCatalog::byId),
+                routeSettingsReady = true,
+                routeSettingsSaveFailed = routeResolver.routeSettingsUnresolved() && !it.routeSettingsSaving,
             )
         }
     }
@@ -393,6 +400,7 @@ class ChatViewModel @Inject constructor(
      * ([confirmCloudFallback]), because it lets the conversation leave the owner's own devices.
      */
     fun setInferencePolicy(policy: InferencePolicy) {
+        if (mutableState.value.sending || mutableState.value.routeSettingsSaving || !mutableState.value.routeSettingsReady) return
         if (policy == InferencePolicy.CLOUD_FALLBACK && !mutableState.value.cloudFallbackConfirmed) {
             mutableState.update { it.copy(confirmCloudFallback = true) }
             return
@@ -406,48 +414,52 @@ class ChatViewModel @Inject constructor(
      * Sets the backup cloud provider ([spec], or null for none). It is only ever used under confirmed cloud fallback
      * and while its capability is on; the same provider as the one picked in Chat is not offered.
      */
-    fun setBackupCloud(spec: CloudProviderSpec?) {
-        mutableState.update { it.copy(backupCloud = spec) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val saved = runCatching { inferenceSettings.save(routeResolver.settings().copy(backupCloudId = spec?.id)) }
-            if (saved.isFailure) {
-                refreshInferencePolicy()
-                mutableState.update { it.copy(error = "The backup provider could not be saved, so it was not changed.") }
-            }
+    fun setBackupCloud(spec: CloudProviderSpec?) =
+        saveRouteSettings("The backup provider could not be saved, so it was not changed.") {
+            it.copy(backupCloudId = spec?.id)
         }
-    }
 
     fun dismissCloudFallback() = mutableState.update { it.copy(confirmCloudFallback = false) }
 
-    private fun saveInferencePolicy(policy: InferencePolicy, confirmed: Boolean) {
-        // Choosing any other policy withdraws the cloud confirmation, so it has to be given again next time.
-        mutableState.update { it.copy(inferencePolicy = policy, cloudFallbackConfirmed = confirmed, confirmCloudFallback = false, routeSummary = null, error = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val current = routeResolver.settings()
-            val saved = runCatching {
-                inferenceSettings.save(
-                    current.copy(
-                        policy = policy,
-                        cloudFallbackConfirmed = confirmed,
-                        deviceModelId = current.deviceModelId ?: prefs.getString(KEY_LOCAL_MODEL, null)?.takeIf { it.isNotBlank() },
-                        pcKind = current.pcKind ?: PcHostKind.byId(prefs.getString(PcHostChoice.KEY_PC_HOST, null)),
-                    ),
-                )
-            }
-            if (saved.isFailure) {
-                // What is in force is what is on disk, so show that again rather than a choice that was not saved.
+    private fun saveInferencePolicy(policy: InferencePolicy, confirmed: Boolean) =
+        saveRouteSettings("The policy could not be saved, so it was not changed.") { current ->
+            current.copy(
+                policy = policy,
+                cloudFallbackConfirmed = confirmed,
+                deviceModelId = current.deviceModelId ?: prefs.getString(KEY_LOCAL_MODEL, null)?.takeIf { it.isNotBlank() },
+                pcKind = current.pcKind ?: PcHostKind.byId(prefs.getString(PcHostChoice.KEY_PC_HOST, null)),
+            )
+        }
+
+    /** A selection is displayed only after the write completes. Serialize read-copy-write with route model picks. */
+    private fun saveRouteSettings(failureMessage: String, change: (InferenceSettings) -> InferenceSettings) {
+        val current = mutableState.value
+        if (current.sending || current.routeSettingsSaving || !current.routeSettingsReady) return
+        if (!routeResolver.beginRouteSettingsChange()) return
+        mutableState.update { it.copy(routeSettingsSaving = true, confirmCloudFallback = false, routeSummary = null, error = null) }
+        val committed = AtomicBoolean(false)
+        val job = viewModelScope.launch(Dispatchers.IO) {
+            synchronized(inferenceSettings) {
+                val saved = runCatching { inferenceSettings.save(change(inferenceSettings.load())) }
                 refreshInferencePolicy()
-                mutableState.update { it.copy(error = "The policy could not be saved, so it was not changed.") }
+                committed.set(saved.isSuccess)
+                if (saved.isFailure) mutableState.update { it.copy(error = "$failureMessage Choose the routing settings again before sending.") }
             }
+        }
+        job.invokeOnCompletion {
+            routeResolver.endRouteSettingsChange(committed.get())
+            mutableState.update { it.copy(routeSettingsSaving = false, routeSettingsSaveFailed = !committed.get()) }
         }
     }
 
     /** Remembers the on-device model / PC server a policy routes to, next to Chat's own single pick. */
     private fun rememberRouteChoice(deviceModelId: String? = null, pcKind: PcHostKind? = null) {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val current = routeResolver.settings()
-                inferenceSettings.save(current.copy(deviceModelId = deviceModelId ?: current.deviceModelId, pcKind = pcKind ?: current.pcKind))
+            synchronized(inferenceSettings) {
+                runCatching {
+                    val current = inferenceSettings.load()
+                    inferenceSettings.save(current.copy(deviceModelId = deviceModelId ?: current.deviceModelId, pcKind = pcKind ?: current.pcKind))
+                }
             }
         }
     }
@@ -877,6 +889,11 @@ class ChatViewModel @Inject constructor(
     fun send(text: String, fromCard: Boolean = false) {
         val current = mutableState.value
         if (current.sending || text.isBlank()) return
+        if (!current.routeSettingsReady || current.routeSettingsSaving || current.routeSettingsSaveFailed || routeResolver.routeSettingsUnresolved()) {
+            val reason = if (current.routeSettingsSaveFailed) "Choose the routing settings again before sending." else "Wait for the routing settings to finish saving."
+            mutableState.update { it.copy(error = reason, pendingInput = text) }
+            return
+        }
         // A slash command sends this one message to the named cloud provider and overrides any on-device model.
         // Card replies skip this: a tappable label must never become /claude or similar.
         val command = if (fromCard) AiSlashCommands.Parsed.NotCommand else AiSlashCommands.parse(text)
