@@ -49,4 +49,36 @@ class DiagnosticRequestTest {
         assertNull(diagnosticHandoff(report.replace("Above 20%", "unexpected")))
         assertNull(diagnosticHandoff("ordinary share"))
     }
+
+    @Test
+    fun severeThermalStressTakesPriorityWithoutModelRanking() {
+        val hot = report.replace("Above 20%", "20% or less, charging")
+        assertEquals("COOL", recoveryOptions(hot).single().id)
+        assertNull(rankingRequest(hot))
+        assertNull(rankedStep(hot, "POWER"))
+        assertTrue(recoveryOptions("bad report").isEmpty())
+    }
+
+    @Test
+    fun onlyExactEligibleIdsAreAccepted() {
+        val sample = report.replace("Severe or higher", "Light or moderate").replace("Enforcing", "Permissive")
+        val ranking = assertNotNull(rankingRequest(sample))
+        assertTrue(ranking.tools.isEmpty())
+        assertFalse("advice" in ranking.messages.single().content)
+        assertEquals("POLICY", rankedStep(sample, " POLICY\n")?.id)
+        for (reply in listOf("POWER", "policy", "POLICY\nMONITOR", "POLICY extra", "x".repeat(49), "")) {
+            assertNull(rankedStep(sample, reply))
+        }
+        val lowMemory = sample.replace("System RAM · Unavailable", "System RAM · Android reports low memory")
+        assertNull(rankingRequest(lowMemory))
+        assertTrue(recoveryOptions(lowMemory).any { it.id == "MEMORY" })
+    }
+
+    @Test
+    fun unknownAndNormalReadingsNeverProduceARepair() {
+        assertTrue(recoveryOptions(report.replace("Severe or higher", "No thermal stress reported")).isEmpty())
+        val storage = report.replace("Severe or higher", "Unavailable").replace("At least 1 GiB available", "Less than 1 GiB available")
+        assertEquals("SPACE", recoveryOptions(storage).single().id)
+        assertNull(rankingRequest(storage))
+    }
 }
