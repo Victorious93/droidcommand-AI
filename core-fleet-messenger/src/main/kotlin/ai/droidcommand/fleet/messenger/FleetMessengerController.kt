@@ -54,7 +54,12 @@ sealed class LiveCallResult {
 
     data class Success(override val operation: String, val payload: JsonObject) : LiveCallResult()
 
-    data class RemoteError(override val operation: String, val message: String, val category: String?) : LiveCallResult()
+    data class RemoteError(
+        override val operation: String,
+        val message: String,
+        val category: String?,
+        val payload: JsonObject? = null,
+    ) : LiveCallResult()
 
     data class Timeout(override val operation: String, val message: String) : LiveCallResult()
 
@@ -276,7 +281,8 @@ class FleetMessengerController(
         is RootForgeResult.Success -> LiveCallResult.Success(operation, result.value)
         is RootForgeResult.Failure -> when {
             result.kind == FailureKind.UNTRUSTED_NODE -> LiveCallResult.Untrusted(operation, result.message)
-            result.kind == FailureKind.REMOTE_ERROR -> LiveCallResult.RemoteError(operation, result.message, result.remoteCategory)
+            result.kind == FailureKind.REMOTE_ERROR ->
+                LiveCallResult.RemoteError(operation, result.message, result.remoteCategory, result.remotePayload)
             result.kind == FailureKind.TRANSPORT && result.message.contains("no reply within") ->
                 LiveCallResult.Timeout(operation, result.message)
             else -> LiveCallResult.Failed(operation, result.kind, result.message)
