@@ -247,7 +247,7 @@ object VictorSuiteRegistry {
     const val PACKAGE = FleetRemoteEnvelope.TERMUX_PACKAGE
     const val ACTION = FleetRemoteEnvelope.TERMUX_RUN_COMMAND_ACTION
     const val STATUS = "PENDING-REPACKAGE"
-    const val NODE_SOURCE = "VictorSuite PR #48 a6f4e2a; PR #51 draft pending Don"
+    const val NODE_SOURCE = "VictorSuite PR #48 a6f4e2a; PR #51 draft pending Victorious"
 
     val OPS: Set<String> = setOf(
         FleetRemoteEnvelope.OP_CAPABILITIES_GET,

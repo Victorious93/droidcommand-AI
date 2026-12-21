@@ -352,7 +352,7 @@ class FleetCatalogTest {
         assertTrue(KnownFleet.KEYBOARD.notes.contains("Never DependencyGuard"))
         assertTrue(KnownFleet.KEYBOARD.notes.contains("never KnownCompanions"))
         assertTrue(KnownFleet.KEYBOARD.notes.contains("Never forward typed text"))
-        assertTrue(KnownFleet.KEYBOARD.notes.contains("undecided by Don"))
+        assertTrue(KnownFleet.KEYBOARD.notes.contains("undecided by Victorious"))
         assertEquals("Victorious93/victorious-mesh", KnownFleet.MESH.repo)
         assertTrue(KnownFleet.MESH.packageOrBinary.contains("com.victorious.mesh"))
         assertFalse(KnownFleet.MESH.packageOrBinary.contains("com.victorious.mesh.debug"))

@@ -6,7 +6,7 @@ This is the before-state on `main` at `e20190c` (PR #261 fleet bind +
 PR #260 GGUF catalog). The first-run / four-tab work that follows this
 document is the repair, not a rewrite of this list.
 
-**Audience:** Don, the owner. Not a developer.
+**Audience:** Victorious, the owner. Not a developer.
 **Rule used here:** if a first-time user has to already know an internal
 word to finish a job, that word is a defect.
 
@@ -31,7 +31,7 @@ does not say that.
 - The thing that *is* this product's other half — talking to RootForge,
   Termux / VictorSuite, HackerAI, Flash, and the rest — lives under
   **Tools → Fleet**, behind a six-tab bar and a second "Fleet
-  Orchestrator" button. Don would not find it.
+  Orchestrator" button. Victorious would not find it.
 - There is no first-run guide. Permissions are asked later, in the
   middle of a task, with no "why".
 

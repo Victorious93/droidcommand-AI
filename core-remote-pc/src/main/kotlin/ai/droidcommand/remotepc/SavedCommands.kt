@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
-/** A command Don saved to paste into a PC terminal. Stored on this phone only; never a password or key. */
+/** A command Victorious saved to paste into a PC terminal. Stored on this phone only; never a password or key. */
 @Serializable
 data class SavedPcCommand(
     val id: String,
@@ -80,7 +80,7 @@ class CommandConfirmFlow(private val classifier: (String) -> CommandRisk = Risky
         return state
     }
 
-    /** Don tapped the confirm button on whichever dialog is showing. */
+    /** Victorious tapped the confirm button on whichever dialog is showing. */
     fun confirm(): CommandConfirmState {
         state = when (val current = state) {
             is CommandConfirmState.FirstConfirm ->

@@ -1,7 +1,7 @@
 package ai.droidcommand.termux
 
 /**
- * VictorSuite PR #51 (draft, pending Don) will change `applicationId` from
+ * VictorSuite PR #51 (draft, pending Victorious) will change `applicationId` from
  * `com.termux` to `com.victorious.suite`. Until that merges **and**
  * bootstraps are rebuilt, the live RUN_COMMAND / TERMUX_IPC binding stays
  * on `com.termux`. Intents sent to `com.termux` still reach real Termux,
