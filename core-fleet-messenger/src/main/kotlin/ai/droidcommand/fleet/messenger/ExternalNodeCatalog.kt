@@ -65,6 +65,7 @@ object ExternalNodeCatalog {
     const val VICTOR_SMS_DRAFT_STATUS = "message.draft.status"
     const val VICTOR_SMS_MEDIA_TARGET = "message.draft.media_target"
     const val FILE_MANAGER_GRANT_DISCOVERY = "filemanager.scoped_media.grants.get"
+    const val FILE_MANAGER_FOLDER_LIST = "filemanager.scoped_media.folder.list"
 
     val ROOTFORGE = ExternalNodeSpec(
         id = "rootforge",
@@ -84,7 +85,7 @@ object ExternalNodeCatalog {
         packages = listOf("ai.victorious.filemanager", "ai.victorious.filemanager.debug"),
         capabilitiesOperation = "filemanager.capabilities.get",
         statusOperation = "filemanager.status",
-        ownerGrantedReadOperations = setOf(FILE_MANAGER_GRANT_DISCOVERY),
+        ownerGrantedReadOperations = setOf(FILE_MANAGER_GRANT_DISCOVERY, FILE_MANAGER_FOLDER_LIST),
         notes = "EXTERNAL_NODE. Messenger action ai.victorious.filemanager.action.BRIDGE. Never DependencyGuard. Never AIDL.",
     )
 
