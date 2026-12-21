@@ -101,8 +101,11 @@ class FileManagerGrantDiscoveryTest {
     @Test
     fun `empty array means no live grant and is not a transport failure`() {
         val h = setup {
-            if (it.operation == spec.capabilitiesOperation) normalReply(it)
-            else response(it, nodeId = instance, result = grants())
+            if (it.operation == spec.capabilitiesOperation) {
+                normalReply(it)
+            } else {
+                response(it, nodeId = instance, result = grants())
+            }
         }
         assertEquals(grants(), assertIs<LiveCallResult.Success>(h.discover()).payload)
     }
@@ -180,13 +183,19 @@ class FileManagerGrantDiscoveryTest {
     @Test
     fun `second response must preserve instance and correlation`() {
         val wrongNode = setup {
-            if (it.operation == spec.capabilitiesOperation) normalReply(it)
-            else response(it, nodeId = otherInstance, result = grants(grant))
+            if (it.operation == spec.capabilitiesOperation) {
+                normalReply(it)
+            } else {
+                response(it, nodeId = otherInstance, result = grants(grant))
+            }
         }
         assertEquals(FailureKind.NODE_IDENTITY_MISMATCH, assertIs<LiveCallResult.Failed>(wrongNode.discover()).kind)
         val replayed = setup {
-            if (it.operation == spec.capabilitiesOperation) normalReply(it)
-            else response(it, nodeId = instance, requestId = "test-1", result = grants(grant))
+            if (it.operation == spec.capabilitiesOperation) {
+                normalReply(it)
+            } else {
+                response(it, nodeId = instance, requestId = "test-1", result = grants(grant))
+            }
         }
         assertEquals(FailureKind.MALFORMED_RESPONSE, assertIs<LiveCallResult.Failed>(replayed.discover()).kind)
     }
@@ -202,8 +211,11 @@ class FileManagerGrantDiscoveryTest {
         )
         for (payload in malformed) {
             val h = setup {
-                if (it.operation == spec.capabilitiesOperation) normalReply(it)
-                else response(it, nodeId = instance, result = payload)
+                if (it.operation == spec.capabilitiesOperation) {
+                    normalReply(it)
+                } else {
+                    response(it, nodeId = instance, result = payload)
+                }
             }
             assertEquals(FailureKind.MALFORMED_RESPONSE, assertIs<LiveCallResult.Failed>(h.discover()).kind)
         }
@@ -212,11 +224,14 @@ class FileManagerGrantDiscoveryTest {
     @Test
     fun `peer permission denied remains remote error with no remote payload`() {
         val h = setup {
-            if (it.operation == spec.capabilitiesOperation) normalReply(it)
-            else response(
-                it, nodeId = instance, ok = false, result = grants(grant),
-                error = BridgeErrorBody("unauthorized", "caller not pinned"),
-            )
+            if (it.operation == spec.capabilitiesOperation) {
+                normalReply(it)
+            } else {
+                response(
+                    it, nodeId = instance, ok = false, result = grants(grant),
+                    error = BridgeErrorBody("unauthorized", "caller not pinned"),
+                )
+            }
         }
         val failure = assertIs<LiveCallResult.RemoteError>(h.discover())
         assertEquals("unauthorized", failure.category)
