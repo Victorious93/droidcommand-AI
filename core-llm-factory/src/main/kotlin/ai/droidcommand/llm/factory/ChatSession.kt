@@ -802,7 +802,7 @@ class ChatSession(
                 val config = LlmConfig(provider = candidate.spec.id, model = candidate.model, authToken = { vault.getSecret(candidate.spec.secretId) })
                 Attempt(
                     endpoint = candidate.endpoint,
-                    provider = { providerFor(candidate.spec, config) },
+                    provider = { requireNotNull(router).guardBackup(candidate, providerFor(candidate.spec, config)) },
                     key = vault.getSecret(candidate.spec.secretId),
                     offerTools = true,
                     structuredTools = false,
@@ -1171,7 +1171,10 @@ class ChatSession(
                     }
                     is RouteCandidate.Cloud -> {
                         vault.getSecret(candidate.spec.secretId)?.let { keys += it }
-                        providerFor(candidate.spec, LlmConfig(provider = candidate.spec.id, model = candidate.model, authToken = { vault.getSecret(candidate.spec.secretId) }))
+                        resolver.guardBackup(
+                            candidate,
+                            providerFor(candidate.spec, LlmConfig(provider = candidate.spec.id, model = candidate.model, authToken = { vault.getSecret(candidate.spec.secretId) })),
+                        )
                     }
                 }
             }

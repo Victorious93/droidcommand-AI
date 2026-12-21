@@ -47,19 +47,21 @@ class CloudBackupRoutingTest {
         primary: CloudChoice,
         keys: Set<String>,
     ) {
+        val settings = InMemoryInferenceSettingsStore(InferenceSettings(policy, confirmed, backupCloudId = backup?.spec?.id))
+        var availableBackup = backup
         val fakes = mutableMapOf<String, Fake>()
         var backupAsked = 0
         val vault = InMemorySecretsVault().also { vault -> keys.forEach { vault.putSecret(it, "key-for-$it-1234567890") } }
         val resolver = RouteResolver(
             vault = vault,
-            settings = InMemoryInferenceSettingsStore(InferenceSettings(policy, confirmed)),
+            settings = settings,
             pcHosts = InMemoryPcHostSettingsStore(),
             deviceModels = { null },
             cloudChoice = { primary },
             inspectPc = { _, _ -> PcModelFacts(problem = "not used") },
             backupCloud = {
                 backupAsked++
-                backup
+                availableBackup
             },
         )
         val session = ChatSession(
@@ -68,6 +70,14 @@ class CloudBackupRoutingTest {
             transport = HttpUrlConnectionTransport(),
             providerFor = { spec, _ -> fakes.getOrPut(spec.id) { Fake(spec.id) } },
             router = resolver,
+        )
+
+        val inference = PolicyInference(
+            resolver = resolver,
+            vault = vault,
+            transport = HttpUrlConnectionTransport(),
+            local = { null },
+            cloudProviderFor = { spec, _ -> fake(spec.id) },
         )
 
         fun fake(id: String): Fake = fakes.getOrPut(id) { Fake(id) }
@@ -164,6 +174,84 @@ class CloudBackupRoutingTest {
         world.resolver.plan(RouteNeed("Chat"))
 
         assertEquals(0, world.backupAsked)
+    }
+
+    @Test
+    fun `a stale backup lookup cannot restore a cleared saved selection`() {
+        val world = world()
+        world.settings.save(world.settings.load().copy(backupCloudId = null))
+        world.fake("anthropic").reply = { LlmResponse.Error(LlmError.Network("offline")) }
+
+        assertIs<ChatResult.Failure>(world.session.sendRouted("synthetic request"))
+        assertTrue(world.fake("google").requests.isEmpty())
+    }
+
+    @Test
+    fun `a backup revoked during the primary attempt receives nothing`() {
+        val world = world()
+        world.fake("anthropic").reply = {
+            world.settings.save(world.settings.load().copy(backupCloudId = null))
+            LlmResponse.Error(LlmError.Network("offline"))
+        }
+
+        assertIs<ChatResult.Failure>(world.session.sendRouted("synthetic request"))
+        assertTrue(world.fake("google").requests.isEmpty())
+    }
+
+    @Test
+    fun `a disabled backup capability during the primary attempt receives nothing`() {
+        val world = world()
+        world.fake("anthropic").reply = {
+            world.availableBackup = null
+            LlmResponse.Error(LlmError.Network("offline"))
+        }
+
+        assertIs<ChatResult.Failure>(world.session.sendRouted("synthetic request"))
+        assertTrue(world.fake("google").requests.isEmpty())
+    }
+
+    @Test
+    fun `a pending routing save blocks backup even before the store changes`() {
+        val world = world()
+        world.fake("anthropic").reply = {
+            assertTrue(world.resolver.beginRouteSettingsChange())
+            LlmResponse.Error(LlmError.Network("offline"))
+        }
+
+        try {
+            assertIs<ChatResult.Failure>(world.session.sendRouted("synthetic request"))
+            assertTrue(world.fake("google").requests.isEmpty())
+        } finally {
+            world.resolver.endRouteSettingsChange(saved = true)
+        }
+    }
+
+    @Test
+    fun `a failed routing save does not silently reenable the old backup`() {
+        val world = world()
+        world.fake("anthropic").reply = { LlmResponse.Error(LlmError.Network("offline")) }
+        assertTrue(world.resolver.beginRouteSettingsChange())
+        world.resolver.endRouteSettingsChange(saved = false)
+
+        assertIs<ChatResult.Failure>(world.session.sendRouted("synthetic request"))
+        assertTrue(world.fake("google").requests.isEmpty())
+        assertTrue(world.resolver.beginRouteSettingsChange())
+        world.settings.save(world.settings.load().copy(backupCloudId = null))
+        world.resolver.endRouteSettingsChange(saved = true)
+        assertIs<ChatResult.Failure>(world.session.sendRouted("synthetic retry"))
+        assertTrue(world.fake("google").requests.isEmpty())
+    }
+
+    @Test
+    fun `a routed non-chat request cannot use a revoked backup`() {
+        val world = world()
+        world.fake("anthropic").reply = {
+            world.settings.save(world.settings.load().copy(backupCloudId = null))
+            LlmResponse.Error(LlmError.Network("offline"))
+        }
+
+        assertIs<ChatResult.Failure>(world.inference.ask("synthetic", "synthetic request"))
+        assertTrue(world.fake("google").requests.isEmpty())
     }
 
     @Test
