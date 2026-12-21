@@ -270,7 +270,7 @@ class ChatViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     internal suspend fun explainVictorRoot(modelId: String, report: String): String =
-        kotlinx.coroutines.withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             val request = diagnosticRequest(report) ?: return@withContext "Unsupported report."
             val current = mutableState.value
             if (current.sending || current.activeLocalModelId != modelId || current.activePcHost != null ||

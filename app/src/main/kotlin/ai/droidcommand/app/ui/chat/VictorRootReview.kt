@@ -3,8 +3,16 @@ package ai.droidcommand.app.ui.chat
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -26,8 +34,11 @@ internal fun VictorRootReview(state: ChatUiState, viewModel: ChatViewModel) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Paste a report from VictorRoot. Only the five categories below go to the selected GGUF model. No tools, chat history or cloud fallback.")
-                if (selected == null) Text("Close this window and select an imported on-device GGUF model in Chat.")
-                else Text("On device · ${selected.label}")
+                if (selected == null) {
+                    Text("Close this window and select an imported on-device GGUF model in Chat.")
+                } else {
+                    Text("On device · ${selected.label}")
+                }
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it.take(2049); response = "" },
@@ -35,8 +46,11 @@ internal fun VictorRootReview(state: ChatUiState, viewModel: ChatViewModel) {
                     label = { Text("VictorRoot report") },
                     maxLines = 4,
                 )
-                if (request != null) Text(request.messages.single().content)
-                else if (text.isNotBlank()) Text("Paste the complete original report. Unsupported or incomplete format.")
+                if (request != null) {
+                    Text(request.messages.single().content)
+                } else if (text.isNotBlank()) {
+                    Text("Paste the complete original report. Unsupported or incomplete format.")
+                }
                 if (response.isNotEmpty()) Text(response)
                 if (busy) Text("Generating locally. Closing discards the answer. Processing may continue.")
             }
