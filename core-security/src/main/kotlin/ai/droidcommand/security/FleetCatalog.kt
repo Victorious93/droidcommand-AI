@@ -253,7 +253,7 @@ object KnownFleet {
             "(PENDING-REPACKAGE — pending package rename / not yet switched). " +
             "Live default stays com.termux. Flip DROIDCOMMAND_VICTORSUITE_REPACKAGE " +
             "only after FO go-signal + VictorSuite PR #51 merge + bootstrap rebuild. " +
-            "Node side: VictorSuite PR #48 a6f4e2a; PR #51 is draft pending Don. " +
+            "Node side: VictorSuite PR #48 a6f4e2a; PR #51 is draft pending Victorious. " +
             "Gated on VictorSuite com.termux package/signing cleanup (their PR #15). " +
             "Owns on-device Termux/proot/X11/plugins. " +
             "2026-10-19: victorsuite_capabilities (core-termux) is a first read-only probe over this " +
@@ -266,7 +266,7 @@ object KnownFleet {
         notes = "Gated on Victorious93/VictorSuite PR #15 (package/signing). " +
             "Controller-side TERMUX_IPC transport added 2026-10-20s against VictorSuite PR #48 " +
             "a6f4e2a (REMOTE_ENVELOPE_JSON / REMOTE_RESPONSE_JSON). " +
-            "PENDING-REPACKAGE: VictorSuite PR #51 (draft, pending Don) will rename " +
+            "PENDING-REPACKAGE: VictorSuite PR #51 (draft, pending Victorious) will rename " +
             "applicationId to com.victorious.suite. Live default remains com.termux until " +
             "FO go-signal + bootstrap rebuild; flag DROIDCOMMAND_VICTORSUITE_REPACKAGE " +
             "(default off). Do not invent a fingerprint. " +
@@ -309,7 +309,7 @@ object KnownFleet {
         refusalMessage = "EDL-Commander AIDL (IEdlCompanion) is copied; the companion has never been " +
             "bound from this repo. PLANNED. Capability state is REQUIRES_EXTERNAL_SERVICE. " +
             "This tool does not bind, flash, write, or restore.",
-        notes = "Bound companion (AIDL + same-signing), like Pentest. Don explicitly chose this over host-tool-only. " +
+        notes = "Bound companion (AIDL + same-signing), like Pentest. Victorious explicitly chose this over host-tool-only. " +
             "applicationId on EDL main (PR #8) is ${EdlCompanionIds.PACKAGE}. " +
             "Controller-side DEBUG signing cert SHA-256 is catalogued " +
             "(enforceable, unchanged by the rename). Shared fleet RELEASE 9E:A7:… is " +
@@ -448,7 +448,7 @@ object KnownFleet {
         usesAidl = false,
         usesDependencyGuard = false,
         riskTier = RiskTier.READ_ONLY,
-        nextStep = "Catalog only until Don decides direction (hub queries the keyboard vs the keyboard " +
+        nextStep = "Catalog only until Victorious decides direction (hub queries the keyboard vs the keyboard " +
             "surfaces fleet slash-commands). Generic Messenger client exists (core-fleet-messenger + :app) " +
             "but Keyboard is not paired and the catalog stub still does not bind. Never DependencyGuard, " +
             "never shared signing key. Never forward typed text or keystrokes.",
@@ -461,7 +461,7 @@ object KnownFleet {
         notes = "EXTERNAL_NODE like RootForge and File Manager. Never DependencyGuard, never shared signing " +
             "key, never KnownCompanions, never BIND_* signature permission, never AIDL. Planned Messenger + " +
             "JSON ops keyboard.capabilities.get / keyboard.status. Never forward typed text or keystrokes. " +
-            "Direction (hub queries keyboard vs keyboard surfaces fleet slash-commands) is undecided by Don. " +
+            "Direction (hub queries keyboard vs keyboard surfaces fleet slash-commands) is undecided by Victorious. " +
             "Controller-side DEBUG cert is catalogued for com.victorious.keyboard and .debug (enforceable). " +
             "No release key yet. .bench is uncatalogued (fail-open) via KnownNodeSigningCatalog.KEYBOARD_BENCH.",
         androidPackages = listOf(
@@ -672,7 +672,7 @@ object KnownFleet {
      * is fail-open / unpinned.
      *
      * Isolated from privileged/destructive paths: mapped actions stay
-     * non-destructive unless Don explicitly maps otherwise.
+     * non-destructive unless Victorious explicitly maps otherwise.
      *
      * TODO: pin debug + release SHA-256 once VictorSpoof publishes them.
      * Do not invent fingerprints.
@@ -710,7 +710,7 @@ object KnownFleet {
         notes = "EXTERNAL_NODE like RootForge / File Manager / Keyboard / Mesh / Browser / VictorSMS. Never " +
             "DependencyGuard, never shared signing key, never KnownCompanions, never BIND_* " +
             "signature permission, never AIDL. Package com.victorious.spoof. Novelty/prank " +
-            "caller-ID — isolated from privileged/destructive paths unless Don explicitly maps " +
+            "caller-ID — isolated from privileged/destructive paths unless Victorious explicitly maps " +
             "otherwise. Caller identity = Message.sendingUid. " +
             "TODO: pin debug+release SHA-256 — expectedSigningCertSha256 is empty (fail-open).",
         androidPackages = listOf("com.victorious.spoof"),

@@ -77,14 +77,14 @@ CODE_ASSIST on a device once Allow is tapped.
 ## Included (14)
 
 rootforge-os, VictorGPS, and Victorious Keyboard are **later additions
-— Don to confirm**.
+— Victorious to confirm**.
 
 | App | Package id | Cert status | Capability |
 |---|---|---|---|
 | VictorSuite | `com.termux` (live default; pending `com.victorious.suite` is not an inbound caller) | **enforced** (debug + VictorSuite-own release from `KnownNodeSigningCatalog`) | `companion.assist.victorsuite` |
 | VictorSMS | `com.victorious.sms` | **pending-refused** — debug SHA-256 is documented but unenforced (`VICTOR_SMS_DEBUG_SHA256_UNENFORCED`); inbound must not use it | `companion.assist.victorsms` |
 | VictorCam | `com.victorious.cam` | **pending-refused** — no catalogued fingerprint | `companion.assist.victorcam` |
-| VictorTrade | `com.victorious.trade` | **pending-refused** — no public repo and no KnownFleet row. Package id is Don-specified in the inbound-entry-points request **[Guessing]** | `companion.assist.victortrade` |
+| VictorTrade | `com.victorious.trade` | **pending-refused** — no public repo and no KnownFleet row. Package id is Victorious-specified in the inbound-entry-points request **[Guessing]** | `companion.assist.victortrade` |
 | VictorTaskbar | `com.victorious.taskbar` | **pending-refused** — no catalogued fingerprint (README-only scaffold) | `companion.assist.victortaskbar` |
 | VictorLaunch | `com.victorious.launch` | **enforced** (`VICTOR_LAUNCH_DEBUG_SHA256`) | `companion.assist.victorlaunch` |
 | Victorious Browser | `com.victorious.browser` | **enforced** (`VICTORIOUS_BROWSER_DEBUG_SHA256`) | `companion.assist.browser` |
@@ -135,7 +135,7 @@ probes them. This is not a second inbound allow-list.
 ## TODOs (do not invent fingerprints)
 
 - VictorSMS: enforce `VICTOR_SMS_DEBUG_SHA256_UNENFORCED` only after the scaffold merges; then pin RELEASE.
-- VictorCam: pin debug + release in `KnownNodeSigningCatalog` when Don publishes them.
+- VictorCam: pin debug + release in `KnownNodeSigningCatalog` when Victorious publishes them.
 - VictorTrade: confirm `applicationId` from a public repo; then pin debug + release.
 - VictorTaskbar: pin debug + release when an APK ships.
 - VictorMango: pin debug + release (`apps.yml` pin list is empty).

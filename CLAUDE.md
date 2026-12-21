@@ -393,7 +393,7 @@ inflate any entry's status past what those addenda actually say:
   surface area in VictorSuite's own repo, out of scope here. See
   `docs/AUDIT_2026-09-05.md`'s addendum for the full record.
 
-The nine-member **room fleet** Don asked DCA to control (RootForge OS,
+The nine-member **room fleet** Victorious asked DCA to control (RootForge OS,
 VictorSuite, KYC-AuditLab, EDL-Commander, Pentest-Swarm-AI, Victorious
 File Manager, Victorious Keyboard, Victorious Mesh, Victorious Browser)
 is catalogued in
@@ -454,7 +454,7 @@ faith, per findings noted inline.
 ### Workflow rules (apply to every phase below)
 
 - **No pull request is ever opened automatically for this roadmap's work.**
-  **(Superseded 2026-11-21 by Don's standing rule "Always open a PR, then merge when green" at the bottom of this
+  **(Superseded 2026-11-21 by Victorious's standing rule "Always open a PR, then merge when green" at the bottom of this
   file: open a PR for every push.)** Commit to the phase's feature branch; open a PR only when explicitly
   requested ("open PR" / "create PR for phase N"). This is a stricter,
   phase-scoped version of this file's own general "open a PR, watch it
@@ -937,10 +937,10 @@ copy causes a `RemoteException: Binder interface mismatch` at runtime with no
 compile-time warning. Always update all three locations together. Details in
 `COMPANION_PROTOCOL.md` § "AIDL Contract Sync Rule".
 
-## Don's standing rules (apply to every change)
+## Victorious's standing rules (apply to every change)
 - Work on a branch and open a PR. Never push to `main`.
 - Never merge a PR, and never ask to merge one, until every test/check on the PR passes.
-- **Always open a PR, then merge when green (Don, 2026-11-21):** open a PR for every push ("Always open pr") — don't ask
+- **Always open a PR, then merge when green (Victorious, 2026-11-21):** open a PR for every push ("Always open pr") — don't ask
   first — watch it, and merge it yourself as soon as every check on its head commit has passed — don't ask again. If
   any check is failing, pending, cancelled or missing, don't merge; say which one (a job skipped by its own `if:`, such as
   the release-only jobs, is not a failure, but confirm that from the workflow). Nothing is pushed to `main` directly.

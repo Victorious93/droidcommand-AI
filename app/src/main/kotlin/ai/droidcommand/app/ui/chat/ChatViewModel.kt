@@ -877,7 +877,7 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
-     * A tap or Submit on an answer card. The only effect is an ordinary chat message from Don.
+     * A tap or Submit on an answer card. The only effect is an ordinary chat message from Victorious.
      * Off, blank, or slash-command-shaped text is ignored. Does not run a tool, approve anything,
      * open a link, or change settings.
      */

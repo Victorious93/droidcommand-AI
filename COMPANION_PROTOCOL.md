@@ -167,7 +167,7 @@ companion.
   `ToolResult.Failure` / `REQUIRES_EXTERNAL_SERVICE`. The stub still does
   **not** bind; the generic EXTERNAL_NODE Messenger client exists but is
   not started unless this node is paired. No Keyboard is paired by default.
-- Status: **PLANNED** (not LIVE). Wiring: catalog only until Don decides
+- Status: **PLANNED** (not LIVE). Wiring: catalog only until Victorious decides
   direction (hub queries the keyboard vs the keyboard surfaces fleet
   slash-commands). See `docs/FLEET_CONTROL.md`.
 
@@ -246,7 +246,7 @@ ratified facts (unpublished as of 2026-10-18).
 
 ### EDL-Commander — bound companion (not a host tool)
 
-Don explicitly chose EDL-Commander as a **bound companion APK**, same model
+Victorious explicitly chose EDL-Commander as a **bound companion APK**, same model
 as Pentest-Swarm: AIDL + same-signing + `DependencyGuard`. Do not mark it
 host-tool-only.
 

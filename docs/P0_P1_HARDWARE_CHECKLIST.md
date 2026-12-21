@@ -1,9 +1,9 @@
 # P0 / P1 hardware checklist (proof pending)
 
-Copy-paste checklist for Don to run on a **real phone**.
+Copy-paste checklist for Victorious to run on a **real phone**.
 
 This file is readiness copy only. **No device run is claimed here.** Every
-box below is **pending hardware** until Don reports the result. Do not mark
+box below is **pending hardware** until Victorious reports the result. Do not mark
 any path LIVE from this document.
 
 P0 = three live paths on one phone (BYOK AI, one device action, one fleet

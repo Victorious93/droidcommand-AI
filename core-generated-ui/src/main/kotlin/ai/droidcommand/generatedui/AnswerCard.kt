@@ -2,7 +2,7 @@ package ai.droidcommand.generatedui
 
 /**
  * A small question the model may show in Chat when the generated-UI switch is on.
- * The only thing a card can do is produce ordinary chat text for Don's next message.
+ * The only thing a card can do is produce ordinary chat text for Victorious's next message.
  *
  * Inspired by Kai's interactive UI (https://github.com/SimonSchubert/Kai, Apache-2.0): ideas only;
  * schema, parser and renderer are original to this repo.

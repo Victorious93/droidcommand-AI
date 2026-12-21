@@ -105,7 +105,7 @@ object InboundEntryPointCatalog {
         certStatus = InboundCertStatus.PENDING_REFUSED,
         kind = InboundEntryKind.INCLUDED,
         certTodo = "TODO: pin VictorCam debug + release SHA-256 in KnownNodeSigningCatalog " +
-            "when Don publishes them. None is catalogued today.",
+            "when Victorious publishes them. None is catalogued today.",
         packageSource = "Victorious93/victorcam applicationId; fleet-manifest ROADMAP",
         notes = "Not a KnownFleet member. No catalogued signing cert.",
     )
@@ -120,7 +120,7 @@ object InboundEntryPointCatalog {
         certTodo = "TODO: confirm applicationId from a public Victorious93/victortrade " +
             "(or equivalent) repo when one exists, then pin debug + release SHA-256 " +
             "in KnownNodeSigningCatalog. No repo and no KnownFleet row on 2026-10-28.",
-        packageSource = "Don-specified in the inbound-entry-points request " +
+        packageSource = "Victorious-specified in the inbound-entry-points request " +
             "(com.victorious.trade). [Guessing] — not in KnownFleet and no public repo found.",
         notes = "Package id is unverified against a repo. Inbound refuses every caller.",
     )
@@ -213,7 +213,7 @@ object InboundEntryPointCatalog {
             "The release package is refused until that pin exists.",
         packageSource = "KnownFleet.ROOTFORGE (debug) + :app FleetCatalog.ROOTFORGE_PACKAGE / " +
             "Victorious93/rootforge-os docs (ai.rootforge.os)",
-        notes = "Later addition — Don to confirm. Debug package is enforced; release package is pending-refused.",
+        notes = "Later addition — Victorious to confirm. Debug package is enforced; release package is pending-refused.",
     )
 
     val VICTOR_GPS = InboundEntryPoint(
@@ -228,7 +228,7 @@ object InboundEntryPointCatalog {
             "Victorious93/victorgps documents a committed debug keystore but no SHA-256 " +
             "is catalogued here — do not invent one from that JKS.",
         packageSource = "Victorious93/victorgps applicationId",
-        notes = "Later addition — Don to confirm. Not a KnownFleet member. Inbound refuses.",
+        notes = "Later addition — Victorious to confirm. Not a KnownFleet member. Inbound refuses.",
     )
 
     val KEYBOARD = InboundEntryPoint(
@@ -242,7 +242,7 @@ object InboundEntryPointCatalog {
         certTodo = "TODO: pin Keyboard RELEASE SHA-256 when published. " +
             ".bench stays uncatalogued and is not an inbound caller.",
         packageSource = "KnownFleet.KEYBOARD / Victorious93/Victorious-Keyboard applicationId",
-        notes = "Later addition — Don to confirm. Never forwards typed text or keystrokes. " +
+        notes = "Later addition — Victorious to confirm. Never forwards typed text or keystrokes. " +
             ".bench is not allowed.",
     )
 

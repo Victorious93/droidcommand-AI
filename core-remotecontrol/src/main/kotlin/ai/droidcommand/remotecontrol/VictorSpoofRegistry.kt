@@ -5,7 +5,7 @@ package ai.droidcommand.remotecontrol
  * these names never become WIPE / POWER_OFF / LOCK / flash / bootloader /
  * `remote_destructive`, even when the envelope's advisory
  * [FleetRemoteEnvelope.destructive] is true or a macro step is flagged
- * destructive. Mapped actions stay non-destructive unless Don explicitly
+ * destructive. Mapped actions stay non-destructive unless Victorious explicitly
  * maps otherwise.
  *
  * Catalogue identity: package [PACKAGE] (`EXTERNAL_NODE`),

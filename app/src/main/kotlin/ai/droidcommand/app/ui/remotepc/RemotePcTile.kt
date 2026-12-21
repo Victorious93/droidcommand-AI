@@ -67,7 +67,7 @@ private sealed class PcTileDialog {
 }
 
 /**
- * "My PC" hub tile. Off until Don turns it on. Lists the PCs paired in VictorSuite, shows whether each one
+ * "My PC" hub tile. Off until Victorious turns it on. Lists the PCs paired in VictorSuite, shows whether each one
  * answers on its SSH port, and opens a terminal or files on it inside VictorSuite (`OPEN_PC`). This app holds
  * no SSH key: VictorSuite does the connecting and the host-key check.
  */

@@ -79,7 +79,7 @@ class InboundEntryPointTest {
     }
 
     @Test
-    fun `later additions are flagged for Don to confirm`() {
+    fun `later additions are flagged for Victorious to confirm`() {
         val later = InboundEntryPointCatalog.INCLUDED.filter { it.laterAddition }.map { it.id }
         assertEquals(listOf("rootforge", "victorgps", "keyboard"), later)
     }

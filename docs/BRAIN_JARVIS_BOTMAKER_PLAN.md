@@ -1,6 +1,6 @@
 # Brain, Jarvis, and Bot Maker
 
-Plain-English plan for three features Don asked for. **This session builds
+Plain-English plan for three features Victorious asked for. **This session builds
 only the Brain.** Jarvis and Bot Maker stay on paper until he says to
 start them. Nothing here turns on remote control, skips a confirmation,
 or sends notes to a cloud of our own.
