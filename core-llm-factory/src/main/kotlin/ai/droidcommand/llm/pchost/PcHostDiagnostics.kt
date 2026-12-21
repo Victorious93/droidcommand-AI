@@ -24,6 +24,11 @@ data class PcCheckFact(
         val UNKNOWN_REACHABILITY = PcCheckFact(PcCheckState.UNKNOWN, "This PC: not checked yet")
         val UNKNOWN_AUTHORIZATION = PcCheckFact(PcCheckState.UNKNOWN, "Access: not checked yet")
         val UNKNOWN_MODEL = PcCheckFact(PcCheckState.UNKNOWN, "Model: not checked yet")
+        val UNKNOWN_CERTIFICATE = PcCheckFact(PcCheckState.UNKNOWN, "Certificate: not checked yet")
+        val NOT_EXECUTED = PcCheckFact(
+            PcCheckState.UNKNOWN,
+            "Model run: not run. A connection check never runs a model.",
+        )
     }
 }
 
@@ -40,16 +45,29 @@ data class PcHostCheckReport(
     val listed: List<PcHostModel> = emptyList(),
     /** Paths this check asked the private host. Tests use this to prove no chat or audio ran. */
     val requestedPaths: List<String> = emptyList(),
+    /** TLS / public-key pin. Unknown until Talk to PC runs a secure check. */
+    val certificate: PcCheckFact = PcCheckFact.UNKNOWN_CERTIFICATE,
+    /**
+     * Always unknown for a connection check. Listing a model, a TLS handshake, or metadata
+     * access is not evidence that a model ran.
+     */
+    val execution: PcCheckFact = PcCheckFact.NOT_EXECUTED,
 ) {
     val allUnknown: Boolean
         get() = reachability.state == PcCheckState.UNKNOWN &&
             authorization.state == PcCheckState.UNKNOWN &&
             model.state == PcCheckState.UNKNOWN
 
+    /** A connection check never runs a model. Tests assert this so listing cannot be misread as inference. */
+    val modelExecuted: Boolean get() = false
+
     /** Re-evaluate only the model axis from a list already fetched. No new request. */
     fun withChosenModel(modelName: String): PcHostCheckReport {
         val trimmed = modelName.trim()
-        if (reachability.state != PcCheckState.OK || authorization.state != PcCheckState.OK) {
+        if (reachability.state != PcCheckState.OK ||
+            authorization.state != PcCheckState.OK ||
+            certificate.state == PcCheckState.FAILED
+        ) {
             return copy(chosenModel = trimmed, model = PcCheckFact.UNKNOWN_MODEL)
         }
         return copy(chosenModel = trimmed, model = PcHostDiagnostics.modelFact(trimmed, listed))
@@ -63,6 +81,8 @@ data class PcHostCheckReport(
                 reachability = PcCheckFact.UNKNOWN_REACHABILITY,
                 authorization = PcCheckFact.UNKNOWN_AUTHORIZATION,
                 model = PcCheckFact.UNKNOWN_MODEL,
+                certificate = PcCheckFact.UNKNOWN_CERTIFICATE,
+                execution = PcCheckFact.NOT_EXECUTED,
             )
     }
 }
@@ -108,11 +128,12 @@ object PcHostDiagnostics {
         chosenModel: String,
         probe: PcHostProbe,
         requestedPaths: List<String> = emptyList(),
+        certificate: PcCheckFact = PcCheckFact.UNKNOWN_CERTIFICATE,
     ): PcHostCheckReport {
         val trimmedHost = host.trim()
         val trimmedModel = chosenModel.trim()
         return when (probe) {
-            is PcHostProbe.Failed -> failed(trimmedHost, trimmedModel, probe, requestedPaths)
+            is PcHostProbe.Failed -> failed(trimmedHost, trimmedModel, probe, requestedPaths, certificate)
             is PcHostProbe.Reachable -> PcHostCheckReport(
                 host = trimmedHost,
                 chosenModel = trimmedModel,
@@ -121,6 +142,8 @@ object PcHostDiagnostics {
                 model = modelFact(trimmedModel, probe.models),
                 listed = probe.models,
                 requestedPaths = requestedPaths,
+                certificate = certificate,
+                execution = PcCheckFact.NOT_EXECUTED,
             )
         }
     }
@@ -150,6 +173,7 @@ object PcHostDiagnostics {
         chosenModel: String,
         probe: PcHostProbe.Failed,
         requestedPaths: List<String>,
+        certificate: PcCheckFact,
     ): PcHostCheckReport {
         val unknownModel = if (chosenModel.isBlank()) {
             PcCheckFact.UNKNOWN_MODEL
@@ -164,6 +188,8 @@ object PcHostDiagnostics {
                 authorization = PcCheckFact(PcCheckState.FAILED, "Access: refused"),
                 model = unknownModel,
                 requestedPaths = requestedPaths,
+                certificate = certificate,
+                execution = PcCheckFact.NOT_EXECUTED,
             )
             PcHostProblem.UNREACHABLE, PcHostProblem.TIMEOUT, PcHostProblem.DISCONNECTED,
             PcHostProblem.CLEARTEXT_REFUSED,
@@ -174,6 +200,8 @@ object PcHostDiagnostics {
                 authorization = PcCheckFact.UNKNOWN_AUTHORIZATION,
                 model = unknownModel,
                 requestedPaths = requestedPaths,
+                certificate = certificate,
+                execution = PcCheckFact.NOT_EXECUTED,
             )
             PcHostProblem.NOT_COMPATIBLE, PcHostProblem.SERVER_ERROR, PcHostProblem.MODEL_MISSING ->
                 PcHostCheckReport(
@@ -183,6 +211,8 @@ object PcHostDiagnostics {
                     authorization = PcCheckFact(PcCheckState.UNKNOWN, "Access: not confirmed by this reply"),
                     model = unknownModel,
                     requestedPaths = requestedPaths,
+                    certificate = certificate,
+                    execution = PcCheckFact.NOT_EXECUTED,
                 )
         }
     }

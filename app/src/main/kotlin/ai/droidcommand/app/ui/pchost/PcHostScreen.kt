@@ -69,7 +69,10 @@ fun PcHostScreen(viewModel: PcHostViewModel = hiltViewModel(), onOpenModels: () 
         }
         if (talk.enabled) {
             DroidCard {
-                Text(PcHostCopy.CHECK_INTRO, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(PcHostCopy.CHECK_INTRO, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(PcHostCopy.PIN_INTRO, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         cards.forEach { card ->
@@ -126,6 +129,7 @@ private fun ServerCard(card: PcHostCard, viewModel: PcHostViewModel, showCheck: 
                 )
             }
             if (showCheck) {
+                PinRow(card, viewModel)
                 CheckFacts(card.check)
             }
 
@@ -193,15 +197,44 @@ private fun ServerCard(card: PcHostCard, viewModel: PcHostViewModel, showCheck: 
 }
 
 @Composable
-private fun CheckFacts(report: PcHostCheckReport) {
+private fun PinRow(card: PcHostCard, viewModel: PcHostViewModel) {
+    var draft by remember(card.pin) { mutableStateOf(card.pin) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        if (card.pin.isBlank()) "No public-key pin saved." else "A public-key pin is saved.",
+        style = MaterialTheme.typography.bodySmall,
+        color = muted,
+    )
+    OutlinedTextField(
+        value = draft,
+        onValueChange = { draft = it },
+        modifier = Modifier.fillMaxWidth().testTag("pc_talk_pin"),
+        singleLine = true,
+        label = { Text("Approved PC public-key pin") },
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+    )
+    card.pinError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DroidSecondaryButton(onClick = { viewModel.savePin(card.kind, draft) }, enabled = draft.isNotBlank()) {
+            Text("Save pin")
+        }
+        DroidTextButton(onClick = { viewModel.clearPin(card.kind) }, enabled = card.pin.isNotBlank()) {
+            Text("Remove pin")
+        }
+    }
+}
+
+@Composable
+private fun CheckFacts(report: PcHostCheckReport) {
     Column(
         modifier = Modifier.testTag("pc_talk_check"),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         FactLine("pc_talk_check_reachability", report.reachability)
+        FactLine("pc_talk_check_certificate", report.certificate)
         FactLine("pc_talk_check_authorization", report.authorization)
         FactLine("pc_talk_check_model", report.model)
+        FactLine("pc_talk_check_execution", report.execution)
     }
 }
 
