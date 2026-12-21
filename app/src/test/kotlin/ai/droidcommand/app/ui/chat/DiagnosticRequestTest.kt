@@ -1,6 +1,11 @@
 package ai.droidcommand.app.ui.chat
 
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DiagnosticRequestTest {
     private val report = listOf(
@@ -15,7 +20,8 @@ class DiagnosticRequestTest {
         "Snapshot only. Unavailable readings cannot be assessed.",
     ).joinToString("\n")
 
-    @Test fun onlyFiveObservationsReachTheModel() {
+    @Test
+    fun onlyFiveObservationsReachTheModel() {
         val request = assertNotNull(diagnosticRequest(report))
         val text = request.messages.single().content
         assertEquals(5, text.lines().size)
@@ -25,7 +31,8 @@ class DiagnosticRequestTest {
         assertTrue(request.tools.isEmpty())
     }
 
-    @Test fun malformedInputIsRejected() {
+    @Test
+    fun malformedInputIsRejected() {
         assertNull(diagnosticRequest(report.replace("Enforcing", "Enforcing /run")))
         assertNull(diagnosticRequest(report.replace("System RAM", "Battery")))
         assertNull(diagnosticRequest(report + "x".repeat(2049)))
