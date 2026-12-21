@@ -15,7 +15,19 @@ enum class FailureKind { TRANSPORT, MALFORMED_RESPONSE, PROTOCOL_MISMATCH, NODE_
 
 sealed class RootForgeResult<out T> {
     data class Success<T>(val value: T) : RootForgeResult<T>()
-    data class Failure(val kind: FailureKind, val message: String, val remoteCategory: String? = null) : RootForgeResult<Nothing>()
+
+    /**
+     * [remotePayload] is the `result` object from an `ok:false` bridge frame, when present.
+     * Used for `requires_confirm`: the node returns confirm metadata (`confirmId`, `op`,
+     * `tabId`, `url`, `summary`, `expiresAtMs`) next to the error and the controller must
+     * surface it without treating the call as success or inventing a confirmation.
+     */
+    data class Failure(
+        val kind: FailureKind,
+        val message: String,
+        val remoteCategory: String? = null,
+        val remotePayload: JsonObject? = null,
+    ) : RootForgeResult<Nothing>()
 }
 
 /**
@@ -102,7 +114,12 @@ class RootForgeClient(
         }
         if (!response.ok) {
             val err = response.error
-            return RootForgeResult.Failure(FailureKind.REMOTE_ERROR, err?.message ?: "node reported an error", err?.category)
+            return RootForgeResult.Failure(
+                FailureKind.REMOTE_ERROR,
+                err?.message ?: "node reported an error",
+                err?.category,
+                remotePayload = response.result,
+            )
         }
         return response.result?.let { RootForgeResult.Success(it) }
             ?: RootForgeResult.Failure(FailureKind.MALFORMED_RESPONSE, "ok response without a result")

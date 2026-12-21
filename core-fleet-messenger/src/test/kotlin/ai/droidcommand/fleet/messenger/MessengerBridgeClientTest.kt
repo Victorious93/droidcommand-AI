@@ -108,6 +108,30 @@ class MessengerBridgeClientTest {
         assertEquals(FailureKind.REMOTE_ERROR, f.kind)
         assertEquals("unauthorized_caller", f.remoteCategory)
         assertEquals("caller not allowed", f.message)
+        assertNull(f.remotePayload)
+    }
+
+    @Test
+    fun `ok false preserves result payload for requires_confirm without treating it as success`() {
+        val confirm = buildJsonObject {
+            put("confirmId", "c-1")
+            put("op", "browser.page.click")
+            put("tabId", "t1")
+            put("url", "https://example.com")
+            put("summary", "Click Submit")
+            put("expiresAtMs", 1_234L)
+        }
+        val f = failure(
+            client(
+                echoing {
+                    response(it, ok = false, result = confirm, error = BridgeErrorBody("requires_confirm", "Approve in the browser"))
+                },
+            ).call(pairedNode(), "browser.page.click"),
+        )
+        assertEquals(FailureKind.REMOTE_ERROR, f.kind)
+        assertEquals("requires_confirm", f.remoteCategory)
+        assertEquals(confirm, f.remotePayload)
+        assertEquals("c-1", f.remotePayload!!["confirmId"]!!.jsonPrimitive.content)
     }
 
     @Test

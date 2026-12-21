@@ -32,10 +32,11 @@ data class ExternalNodeSpec(
      */
     val approvalGatedOperations: Set<String> = emptySet(),
     /**
-     * Parameterised **reads** the other app holds behind its own owner-granted gate (VictorSMS `comms.*`: an op group the
-     * owner grants this app, plus a per-conversation switch). They carry a request's parameters, so they are reachable
-     * only through [FleetMessengerController.callOwnerGrantedRead], never through the parameterless read-only path or `*.up`.
-     * Empty for every member that has none. Must not overlap any other operation list.
+     * Parameterised **reads** (and, for Victorious Browser, confirmation-free navigate ops) the other app holds behind
+     * its own owner-granted gate. They carry a request's parameters, so they are reachable only through
+     * [FleetMessengerController.callOwnerGrantedRead], never through the parameterless read-only path or `*.up`.
+     * Empty for every member that has none. Must not overlap any other operation list. Interactive mutations that the
+     * other app confirmation-gates (`requires_confirm`) belong in [approvalGatedOperations], not here.
      */
     val ownerGrantedReadOperations: Set<String> = emptySet(),
     val notes: String = "",
@@ -114,9 +115,15 @@ object ExternalNodeCatalog {
         packages = listOf("com.victorious.browser"),
         capabilitiesOperation = "browser.capabilities.get",
         statusOperation = "browser.proxy.status",
-        notes = "EXTERNAL_NODE. Planned action com.victorious.browser.action.BRIDGE. Never DependencyGuard. " +
+        ownerGrantedReadOperations = BrowserBridgeOps.READ_AND_NAVIGATE,
+        approvalGatedOperations = BrowserBridgeOps.CONFIRM_GATED,
+        notes = "EXTERNAL_NODE. Action com.victorious.browser.action.BRIDGE. Never DependencyGuard. " +
             "Browser keeps its own release key (CI-only; [planned/unverified]). " +
-            "Caller identity = Message.sendingUid. Node-id prefix ^browser-[0-9a-f]{32}$.",
+            "Caller identity = Message.sendingUid. Node-id prefix ^browser-[0-9a-f]{32}$. " +
+            "Page-read/navigate ops (browser.tab.list / browser.page.read / browser.page.navigate / " +
+            "browser.page.scroll / browser.page.back) are parameterised and confirmation-free on the node. " +
+            "browser.page.click / type / submit are approval-gated: the node returns requires_confirm with " +
+            "confirmId and this controller never auto-confirms. Page text is untrustedContent.",
     )
 
     val VICTOR_SMS = ExternalNodeSpec(
