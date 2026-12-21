@@ -97,7 +97,11 @@ class OpenAiLlmProvider(
         }
     }
 
-    override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse {
+    override fun stream(
+        request: LlmRequest,
+        onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
+    ): LlmResponse {
         val body = encodeRequest(request, stream = true).getOrElse { return it.asError() }
 
         val accumulator = StreamAccumulator(onTextDelta)

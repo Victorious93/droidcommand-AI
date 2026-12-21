@@ -96,10 +96,12 @@ class GeminiLlmProviderTest {
     }
 
     @Test
-    fun `thought parts are excluded from the answer`() {
+    fun `thought parts become reasoning and are excluded from the answer`() {
         val s = start(body = """{"candidates":[{"content":{"parts":[{"text":"thinking","thought":true},{"text":"answer"}]}}]}""")
 
-        assertEquals("answer", assertIs<LlmResponse.Text>(provider(s).complete(hi)).content)
+        val text = assertIs<LlmResponse.Text>(provider(s).complete(hi))
+        assertEquals("answer", text.content)
+        assertEquals("thinking", text.reasoning)
     }
 
     @Test
@@ -172,6 +174,23 @@ class GeminiLlmProviderTest {
         assertEquals("partial", assertIs<LlmResponse.Text>(r).content)
         assertEquals(listOf("par", "tial"), deltas)
         assertEquals("/v1beta/models/gemini-test:streamGenerateContent?alt=sse", c.path.get())
+    }
+
+    @Test
+    fun `streamed thought parts go to onReasoningDelta not the answer`() {
+        val thought = """{"candidates":[{"content":{"parts":[{"text":"hid","thought":true}]}}]}"""
+        val answer = """{"candidates":[{"content":{"parts":[{"text":"den"},{"text":"ok","thought":true}]}}]}"""
+        val s = start(body = sse(thought, answer))
+        val text = mutableListOf<String>()
+        val reason = mutableListOf<String>()
+
+        val r = provider(s).stream(hi, onTextDelta = { text += it }, onReasoningDelta = { reason += it })
+
+        val result = assertIs<LlmResponse.Text>(r)
+        assertEquals("den", result.content)
+        assertEquals("hidok", result.reasoning)
+        assertEquals(listOf("den"), text)
+        assertEquals(listOf("hid", "ok"), reason)
     }
 
     @Test

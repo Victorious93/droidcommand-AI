@@ -42,8 +42,11 @@ class GroqLlmProvider(
 
     override fun complete(request: LlmRequest): LlmResponse = delegate.complete(request)
 
-    override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse =
-        delegate.stream(request, onTextDelta)
+    override fun stream(
+        request: LlmRequest,
+        onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
+    ): LlmResponse = delegate.stream(request, onTextDelta, onReasoningDelta)
 
     companion object {
         const val DEFAULT_BASE_URL = "https://api.groq.com/openai"

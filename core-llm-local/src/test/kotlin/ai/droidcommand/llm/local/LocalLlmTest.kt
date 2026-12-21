@@ -176,6 +176,30 @@ class LocalLlmTest {
         assertEquals(1, cloudCalls)
     }
 
+    @Test fun `think tags are stripped from the stream and collected as reasoning`() {
+        val backend = FakeBackend(tokens = listOf("He", "<th", "ink>hid", "den</th", "ink>llo"))
+        val text = mutableListOf<String>()
+        val reason = mutableListOf<String>()
+        val r = LocalLlmProvider("m", repo(), backend).stream(
+            req,
+            onTextDelta = { text += it },
+            onReasoningDelta = { reason += it },
+        )
+        val result = assertIs<LlmResponse.Text>(r)
+        assertEquals("Hello", result.content)
+        assertEquals("hidden", result.reasoning)
+        assertEquals("Hello", text.joinToString(""))
+        assertEquals("hidden", reason.joinToString(""))
+        assertTrue(text.none { "<think>" in it || "</think>" in it })
+    }
+
+    @Test fun `an unclosed think block is all reasoning and not the answer`() {
+        val r = LocalLlmProvider("m", repo(), FakeBackend(tokens = listOf("ok <think>still"))).complete(req)
+        val result = assertIs<LlmResponse.Text>(r)
+        assertEquals("ok ", result.content)
+        assertEquals("still", result.reasoning)
+    }
+
     @Test fun `backend failure maps to error`() {
         val b = FakeBackend().also { it.failGenerate = true }
         val r = LocalLlmProvider("m", repo(), b).complete(req)

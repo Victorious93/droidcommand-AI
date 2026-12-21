@@ -64,6 +64,17 @@ class ActivityRedactorTest {
     }
 
     @Test
+    fun `secrets keeps newlines and length while masking token shapes`() {
+        val raw = "step one\nsk-abcdefghijklmnopqrstuv\nstep three"
+        val s = ActivityRedactor.secrets(raw)
+        assertTrue("step one" in s)
+        assertTrue("step three" in s)
+        assertTrue("\n" in s)
+        assertFalse("sk-abcdefghijklmnopqrstuv" in s)
+        assertTrue(ActivityRedactor.MASK in s)
+    }
+
+    @Test
     fun `output is bounded and whitespace is flattened`() {
         val s = ActivityRedactor.output("line1\n\n   line2\t" + "x".repeat(2_000))
         assertTrue(s.length <= 400)

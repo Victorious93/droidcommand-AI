@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
 
 /** Local-model turns in [ChatSession], with a fake backend (no llama.cpp) and a fake cloud provider (no network). */
 class ChatSessionLocalTest {
-    private class FakeBackend : InferenceBackend {
+    private class FakeBackend(private val tokens: List<String> = listOf("local ", "answer")) : InferenceBackend {
         override val kind = BackendKind.CPU
         var loads = 0
         var unloads = 0
@@ -42,8 +42,7 @@ class ChatSessionLocalTest {
 
         override fun generate(request: GenerationRequest, onToken: (String) -> Boolean) {
             seen += request
-            onToken("local ")
-            onToken("answer")
+            for (token in tokens) if (!onToken(token)) return
         }
 
         override fun unload() {
@@ -77,6 +76,7 @@ class ChatSessionLocalTest {
         repo: ModelRepository? = repository(),
         knowledge: GraphRetriever? = null,
         documents: DocumentRetriever? = null,
+        localBackend: InferenceBackend = backend,
     ): ChatSession {
         val vault = InMemorySecretsVault().also { it.putSecret(groq.secretId, "gsk-test-key-1234567890") }
         return ChatSession(
@@ -87,7 +87,7 @@ class ChatSessionLocalTest {
             knowledge = knowledge,
             documents = documents,
             knowledgeGraph = InMemoryKnowledgeGraph(),
-            local = repo?.let { LocalProviderResources(it) { backend } },
+            local = repo?.let { LocalProviderResources(it) { localBackend } },
         )
     }
 
@@ -126,6 +126,25 @@ class ChatSessionLocalTest {
         assertIs<ChatResult.Failure>(chat.sendLocal("tiny", "Find evidence"))
         assertTrue(backend.seen.isEmpty())
         assertNull(store.load("default"))
+    }
+
+    @Test
+    fun `local think tags are stripped from the answer, stored as reasoning, and omitted from the next prompt`() {
+        val thinking = FakeBackend(tokens = listOf("<think>plan sk-abcdefghijklmnopqrstuv</think>", "hello"))
+        val chat = session(localBackend = thinking)
+        val text = mutableListOf<String>()
+        val reason = mutableListOf<String>()
+        val first = assertIs<ChatResult.Reply>(chat.sendLocal("tiny", "hi", onDelta = { text += it }, onReasoningDelta = { reason += it }))
+        assertEquals("hello", first.text)
+        assertEquals("plan ${ai.droidcommand.activity.ActivityRedactor.MASK}", first.reasoning)
+        assertTrue(text.none { "<think>" in it || "</think>" in it || "plan" in it })
+        assertEquals("hello", store.load("default")!!.messages.last().content)
+        assertEquals("plan ${ai.droidcommand.activity.ActivityRedactor.MASK}", store.load("default")!!.messages.last().reasoning)
+
+        assertIs<ChatResult.Reply>(chat.sendLocal("tiny", "again"))
+        val replayed = thinking.seen.last().messages.map { it.content to it.reasoning }
+        assertTrue(replayed.any { it.first == "hello" && it.second == null })
+        assertTrue(replayed.none { "plan" in (it.first + (it.second ?: "")) })
     }
 
     @Test

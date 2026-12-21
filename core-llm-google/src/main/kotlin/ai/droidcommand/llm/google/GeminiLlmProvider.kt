@@ -74,12 +74,16 @@ class GeminiLlmProvider(
         }
     }
 
-    override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse {
+    override fun stream(
+        request: LlmRequest,
+        onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
+    ): LlmResponse {
         val apiKey = config.authToken()
         if (apiKey.isNullOrBlank()) return LlmResponse.Error(LlmError.Authentication("No Gemini API key configured"))
         val body = encodeRequest(request).getOrElse { return it.asError() }
 
-        val accumulator = StreamAccumulator(onTextDelta)
+        val accumulator = StreamAccumulator(onTextDelta, onReasoningDelta)
         val parser = ServerSentEventParser { event -> accumulator.accept(event.data) }
         val result = remoteClient.sendStreaming(
             path = "$modelPath:streamGenerateContent?alt=sse",
@@ -159,8 +163,12 @@ class GeminiLlmProvider(
     }
 
     /** Streamed chunks are each a full response object; text is concatenated, and a function call (which arrives whole) wins over text. */
-    private inner class StreamAccumulator(private val onTextDelta: (String) -> Unit) {
+    private inner class StreamAccumulator(
+        private val onTextDelta: (String) -> Unit,
+        private val onReasoningDelta: (String) -> Unit,
+    ) {
         private val text = StringBuilder()
+        private val reasoning = StringBuilder()
         private var toolCall: LlmResponse.ToolCall? = null
         private var sawCandidate = false
         private var error: LlmError? = null
@@ -185,10 +193,13 @@ class GeminiLlmProvider(
             sawCandidate = true
             candidate.content?.parts?.forEach { part ->
                 part.functionCall?.let { if (toolCall == null) toolCall = it.toToolCall() }
-                if (part.thought != true) {
-                    part.text?.takeIf { it.isNotEmpty() }?.let {
-                        text.append(it)
-                        onTextDelta(it)
+                part.text?.takeIf { it.isNotEmpty() }?.let { piece ->
+                    if (part.thought == true) {
+                        reasoning.append(piece)
+                        onReasoningDelta(piece)
+                    } else {
+                        text.append(piece)
+                        onTextDelta(piece)
                     }
                 }
             }
@@ -198,7 +209,7 @@ class GeminiLlmProvider(
             error?.let { return LlmResponse.Error(it) }
             toolCall?.let { return it }
             if (!sawCandidate) return LlmResponse.Error(LlmError.InvalidResponse("Stream contained no candidates"))
-            return LlmResponse.Text(text.toString())
+            return LlmResponse.Text(text.toString(), reasoning = reasoning.toString().ifBlank { null })
         }
     }
 
@@ -218,10 +229,11 @@ class GeminiLlmProvider(
         parts.firstNotNullOfOrNull { it.functionCall }?.let { return it.toToolCall() }
 
         val text = parts.filter { it.thought != true }.mapNotNull { it.text }.joinToString("")
+        val reasoning = parts.filter { it.thought == true }.mapNotNull { it.text }.joinToString("").ifBlank { null }
         if (text.isEmpty()) {
             return LlmResponse.Error(LlmError.InvalidResponse("Candidate had no text or function call (finishReason=${candidate.finishReason})"))
         }
-        return LlmResponse.Text(text)
+        return LlmResponse.Text(text, reasoning = reasoning)
     }
 
     /** Gemini reports a bad API key as HTTP 400 `API_KEY_INVALID`, not 401, so that body is also an authentication failure. */

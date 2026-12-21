@@ -43,11 +43,20 @@ object ActivityRedactor {
     /** A short excerpt of tool output: secret shapes masked, control characters flattened, bounded. */
     fun output(raw: String): String = text(raw, MAX_OUTPUT)
 
-    /** Masks known secret shapes, collapses whitespace, truncates to [max] characters. */
-    fun text(raw: String, max: Int): String {
+    /**
+     * Masks known secret and credential shapes. Newlines and length are kept: chat reasoning
+     * uses this so a model echo of a key is hidden without flattening the thinking text.
+     * Best-effort, same as the activity feed — not a guarantee.
+     */
+    fun secrets(raw: String): String {
         var s = raw
         for (shape in secretShapes) s = shape.replace(s, MASK)
-        s = s.replace(Regex("\\s+"), " ").trim()
+        return s
+    }
+
+    /** Masks known secret shapes, collapses whitespace, truncates to [max] characters. */
+    fun text(raw: String, max: Int): String {
+        val s = secrets(raw).replace(Regex("\\s+"), " ").trim()
         return bound(s, max)
     }
 

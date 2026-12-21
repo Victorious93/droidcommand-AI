@@ -125,6 +125,21 @@ class RoomConversationStoreTest {
     }
 
     @Test
+    fun `assistant reasoning round-trips and null reasoning stays null`() {
+        val context = ConversationContext().also {
+            it.append(ai.droidcommand.agent.Message(Role.USER, "hi"))
+            it.append(ai.droidcommand.agent.Message(Role.ASSISTANT, "hello", reasoning = "plan"))
+        }
+        store.save("c1", context)
+
+        val loaded = assertNotNull(store.load("c1"))
+        assertEquals("hello", loaded.messages.last().content)
+        assertEquals("plan", loaded.messages.last().reasoning)
+        assertNull(loaded.messages.first().reasoning)
+        assertEquals("plan", db.conversationDao().messages("c1").last().reasoning)
+    }
+
+    @Test
     fun `a second save of the same id bumps updated_at`() {
         store.save("c1", convo(Role.USER to "a"))
         val first = db.conversationDao().find("c1")!!.updatedAt

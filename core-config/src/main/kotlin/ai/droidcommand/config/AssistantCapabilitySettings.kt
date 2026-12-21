@@ -40,6 +40,7 @@ enum class AssistantCapability(val wireName: String) {
     EVENT_TRIGGERS("eventTriggersEnabled"),
     CLOUD_BACKUP_PROVIDER("cloudBackupProviderEnabled"),
     TALK_TO_PC("talkToPcEnabled"),
+    FOLDED_THINKING("showFoldedThinkingEnabled"),
 }
 
 data class AssistantCapabilitySettings(
@@ -68,6 +69,7 @@ data class AssistantCapabilitySettings(
     val eventTriggersEnabled: Boolean = false,
     val cloudBackupProviderEnabled: Boolean = false,
     val talkToPcEnabled: Boolean = false,
+    val showFoldedThinkingEnabled: Boolean = false,
 ) {
     fun isEnabled(capability: AssistantCapability): Boolean = when (capability) {
         AssistantCapability.MCP_CLIENT -> mcpClientEnabled
@@ -95,6 +97,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.EVENT_TRIGGERS -> eventTriggersEnabled
         AssistantCapability.CLOUD_BACKUP_PROVIDER -> cloudBackupProviderEnabled
         AssistantCapability.TALK_TO_PC -> talkToPcEnabled
+        AssistantCapability.FOLDED_THINKING -> showFoldedThinkingEnabled
     }
 
     /**
@@ -129,6 +132,7 @@ data class AssistantCapabilitySettings(
             AssistantCapability.EVENT_TRIGGERS -> copy(eventTriggersEnabled = enabled)
             AssistantCapability.CLOUD_BACKUP_PROVIDER -> copy(cloudBackupProviderEnabled = enabled)
             AssistantCapability.TALK_TO_PC -> copy(talkToPcEnabled = enabled)
+            AssistantCapability.FOLDED_THINKING -> copy(showFoldedThinkingEnabled = enabled)
         }
 
     /** Every [AssistantCapability] off. Used by settings-backup restore. */
@@ -180,6 +184,7 @@ data class AssistantCapabilitySettings(
                 eventTriggersEnabled = reader.optionalBoolean(ConfigKeys.EVENT_TRIGGERS_ENABLED),
                 cloudBackupProviderEnabled = reader.optionalBoolean(ConfigKeys.CLOUD_BACKUP_PROVIDER_ENABLED),
                 talkToPcEnabled = reader.optionalBoolean(ConfigKeys.TALK_TO_PC_ENABLED),
+                showFoldedThinkingEnabled = reader.optionalBoolean(ConfigKeys.FOLDED_THINKING_ENABLED),
             )
         }
     }

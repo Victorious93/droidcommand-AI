@@ -3,10 +3,12 @@ package ai.droidcommand.app.ui.chat
 import ai.droidcommand.activity.ActivityActor
 import ai.droidcommand.activity.ActivityLog
 import ai.droidcommand.activity.ActivityRecordingToolRunner
+import ai.droidcommand.activity.ActivityRedactor
 import ai.droidcommand.activity.ActivityRun
 import ai.droidcommand.agent.ConversationStore
 import ai.droidcommand.agent.GraphRetriever
 import ai.droidcommand.agent.KnowledgeGraph
+import ai.droidcommand.agent.Message
 import ai.droidcommand.agent.Role
 import ai.droidcommand.agent.ToolRegistry
 import ai.droidcommand.agent.ToolRunner
@@ -124,7 +126,15 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
-data class ChatLine(val fromUser: Boolean, val text: String, val documentPassages: List<Chunk> = emptyList())
+data class ChatLine(
+    val fromUser: Boolean,
+    val text: String,
+    val documentPassages: List<Chunk> = emptyList(),
+    val reasoning: String? = null,
+) {
+    /** Speak mode / TTS uses the answer only. Reasoning is never spoken. */
+    fun speechText(): String = text
+}
 
 data class ChatUiState(
     val provider: CloudProviderSpec = CloudProviderCatalog.all.first(),
@@ -132,6 +142,8 @@ data class ChatUiState(
     val lines: List<ChatLine> = emptyList(),
     /** Reply text received so far for the in-flight turn; empty when idle. */
     val streaming: String = "",
+    /** Folded thinking received so far for the in-flight turn; empty when idle. */
+    val streamingReasoning: String = "",
     val sending: Boolean = false,
     val error: String? = null,
     val memoryEnabled: Boolean = false,
@@ -141,6 +153,8 @@ data class ChatUiState(
     val brainEnabled: Boolean = false,
     /** Answer cards in Chat. Off by default; a tap only sends an ordinary chat reply. */
     val generatedUiEnabled: Boolean = false,
+    /** Folded thinking row in Chat. Off by default; raw `<think>` tags are still stripped from the answer. */
+    val showFoldedThinking: Boolean = false,
     val brainStatus: String? = null,
     val pendingBrainSave: NoteDraft? = null,
     /** A spoken request that sounded destructive; Send waits on a Yes/No confirm dialog. */
@@ -514,7 +528,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val savedId = prefs.getString(KEY_CONVERSATION, null)?.takeIf { it.isNotBlank() } ?: ChatSession.DEFAULT_CONVERSATION_ID
             runCatching { session.open(savedId) }
-            val lines = runCatching { session.history() }.getOrDefault(emptyList()).map { ChatLine(it.role == Role.USER, it.content) }
+            val lines = runCatching { session.history() }.getOrDefault(emptyList()).map { it.toChatLine() }
             val templates = runCatching { prompts.templates() }.getOrDefault(emptyList())
             val skills = runCatching { prompts.skills() }.getOrDefault(emptyList())
             val skillId = prefs.getString(KEY_SKILL, null)?.takeIf { id -> skills.any { it.id == id } }
@@ -528,6 +542,7 @@ class ChatViewModel @Inject constructor(
                     skillId = skillId,
                     conversationId = session.currentId(),
                     generatedUiEnabled = capabilities.load().generatedUiEnabled,
+                    showFoldedThinking = capabilities.load().showFoldedThinkingEnabled,
                 )
             }
             refreshAssistants()
@@ -535,8 +550,13 @@ class ChatViewModel @Inject constructor(
     }
 
     fun refreshGeneratedUi() {
-        val on = capabilities.load().generatedUiEnabled
-        mutableState.update { it.copy(generatedUiEnabled = on) }
+        val caps = capabilities.load()
+        mutableState.update {
+            it.copy(
+                generatedUiEnabled = caps.generatedUiEnabled,
+                showFoldedThinking = caps.showFoldedThinkingEnabled,
+            )
+        }
         refreshAssistants()
         applyChatSystemPrompt(mutableState.value)
     }
@@ -920,7 +940,18 @@ class ChatViewModel @Inject constructor(
         }
         val slash = command as? AiSlashCommands.Parsed.Command
         val slashProvider = slash?.let { CloudProviderCatalog.byId(it.providerId) }
-        mutableState.update { it.copy(sending = true, streaming = "", error = null, notice = null, routeSummary = null, toolStep = null, localStage = null) }
+        mutableState.update {
+            it.copy(
+                sending = true,
+                streaming = "",
+                streamingReasoning = "",
+                error = null,
+                notice = null,
+                routeSummary = null,
+                toolStep = null,
+                localStage = null,
+            )
+        }
         sendJob?.cancel()
         val stop = AtomicBoolean(false)
         stopRequested = stop
@@ -977,10 +1008,10 @@ class ChatViewModel @Inject constructor(
                         outgoing,
                         useWebSearch = current.webSearchEnabled,
                         cancelled = stop::get,
-                        onRestart = { mutableState.update { it.copy(streaming = "") } },
-                    ) { delta ->
-                        if (!stop.get()) mutableState.update { it.copy(streaming = it.streaming + delta) }
-                    }
+                        onRestart = { mutableState.update { it.copy(streaming = "", streamingReasoning = "") } },
+                        onDelta = { delta -> appendStream(delta) },
+                        onReasoningDelta = { delta -> appendReasoning(delta) },
+                    )
                 }.getOrElse { ChatResult.Failure(it.message ?: "The message could not be sent.") }
             } else if (route is ChatRoute.OnDeviceMissing && (!policy.routed || named)) {
                 ChatResult.Failure(route.message)
@@ -988,25 +1019,40 @@ class ChatViewModel @Inject constructor(
                 ChatResult.Failure(route.message)
             } else if (route is ChatRoute.LiteRt && (!policy.routed || named)) {
                 runCatching {
-                    session.sendLiteRt(route.modelId, outgoing, useWebSearch = current.webSearchEnabled, cancelled = stop::get) { delta ->
-                        if (!stop.get()) mutableState.update { it.copy(streaming = it.streaming + delta) }
-                    }
+                    session.sendLiteRt(
+                        route.modelId,
+                        outgoing,
+                        useWebSearch = current.webSearchEnabled,
+                        cancelled = stop::get,
+                        onDelta = { delta -> appendStream(delta) },
+                        onReasoningDelta = { delta -> appendReasoning(delta) },
+                    )
                 }.getOrElse { ChatResult.Failure(it.message ?: "The faster engine could not run this message.") }
             } else if (route is ChatRoute.PcHostNotReady && (!policy.routed || named)) {
                 ChatResult.Failure(route.message)
             } else if (route is ChatRoute.PcHosted && (!policy.routed || named)) {
                 // The message goes to the PC. Stop closes the connection, so the PC stops generating too.
                 runCatching {
-                    session.sendPcHost(route.target, outgoing, useWebSearch = current.webSearchEnabled, cancelled = stop::get) { delta ->
-                        if (!stop.get()) mutableState.update { it.copy(streaming = it.streaming + delta) }
-                    }
+                    session.sendPcHost(
+                        route.target,
+                        outgoing,
+                        useWebSearch = current.webSearchEnabled,
+                        cancelled = stop::get,
+                        onDelta = { delta -> appendStream(delta) },
+                        onReasoningDelta = { delta -> appendReasoning(delta) },
+                    )
                 }.getOrElse { ChatResult.Failure("PC-hosted model: the request could not be made (${it.message ?: it.javaClass.simpleName}).") }
             } else if (route is ChatRoute.OnDevice && (!policy.routed || named)) {
                 // An on-device turn makes no network request: ChatSession skips web search and tools for it and says so.
                 runCatching {
-                    session.sendLocal(route.modelId, outgoing, useWebSearch = current.webSearchEnabled, cancelled = stop::get) { delta ->
-                        if (!stop.get()) mutableState.update { it.copy(streaming = it.streaming + delta) }
-                    }
+                    session.sendLocal(
+                        route.modelId,
+                        outgoing,
+                        useWebSearch = current.webSearchEnabled,
+                        cancelled = stop::get,
+                        onDelta = { delta -> appendStream(delta) },
+                        onReasoningDelta = { delta -> appendReasoning(delta) },
+                    )
                 }.getOrElse { ChatResult.Failure(it.message ?: "The on-device model could not run this message.") }
             } else {
                 val provider = slashProvider ?: turn.provider
@@ -1015,9 +1061,14 @@ class ChatViewModel @Inject constructor(
                 } else {
                     prefs.getString(modelKey(slashProvider), null) ?: slashProvider.defaultModel
                 }
-                session.send(provider, model, outgoing, useWebSearch = current.webSearchEnabled) { delta ->
-                    mutableState.update { it.copy(streaming = it.streaming + delta) }
-                }
+                session.send(
+                    provider,
+                    model,
+                    outgoing,
+                    useWebSearch = current.webSearchEnabled,
+                    onDelta = { delta -> appendStream(delta) },
+                    onReasoningDelta = { delta -> appendReasoning(delta) },
+                )
             }
             // Read the saved-chat list and speak the reply outside the update: the flow may run the lambda more than once
             // (speaking re-enters this flow through the voice callback, which can force exactly such a retry and a second speak).
@@ -1041,17 +1092,18 @@ class ChatViewModel @Inject constructor(
                     it.afterTurn(result, text, null, refreshedChats, current.documentSourceEpoch).copy(routeSummary = routeSummary)
                 }
                 if (result is ChatResult.Reply) {
+                    val spoken = ChatLine(false, result.text, reasoning = result.reasoning).speechText()
                     if (handsFreeRound) {
-                        voice.speak(result.text)
+                        voice.speak(spoken)
                     } else {
-                        voice.onReply(result.text, mutableState.value.speakMode)
+                        voice.onReply(spoken, mutableState.value.speakMode)
                     }
                 }
             } else if (stopRequested === stop) {
                 // Only while this is still the newest turn: a later send must not have its state reset by a stopped one.
                 // A stopped turn that had already run a tool action says so: the owner must know before sending again.
                 val ran = (result as? ChatResult.Failure)?.message?.let { ChatSession.TOOLS_RAN_NOTE.find(it)?.value }
-                mutableState.update { it.copy(sending = false, streaming = "", notice = listOfNotNull("Stopped.", ran).joinToString(" ")) }
+                mutableState.update { it.copy(sending = false, streaming = "", streamingReasoning = "", notice = listOfNotNull("Stopped.", ran).joinToString(" ")) }
             }
             if (stopRequested === stop) {
                 handsFreeRound = false
@@ -1077,7 +1129,7 @@ class ChatViewModel @Inject constructor(
         handsFreeRound = false
         val text = inFlightText
         inFlightText = null
-        mutableState.update { it.copy(sending = false, streaming = "", notice = "Stopped.", pendingInput = text ?: it.pendingInput) }
+        mutableState.update { it.copy(sending = false, streaming = "", streamingReasoning = "", notice = "Stopped.", pendingInput = text ?: it.pendingInput) }
         voice.stopSpeaking()
     }
 
@@ -1252,7 +1304,7 @@ class ChatViewModel @Inject constructor(
                 mutableState.update { it.copy(error = error.message) }
                 return@launch
             }
-            val lines = session.history().map { ChatLine(it.role == Role.USER, it.content) }
+            val lines = session.history().map { it.toChatLine() }
             switchTo(session.currentId(), lines)
         }
     }
@@ -1328,6 +1380,7 @@ class ChatViewModel @Inject constructor(
             it.copy(
                 lines = lines,
                 streaming = "",
+                streamingReasoning = "",
                 error = null,
                 conversationId = id,
                 documentSourceEpoch = it.documentSourceEpoch + 1,
@@ -1450,7 +1503,7 @@ class ChatViewModel @Inject constructor(
     /** Tap-to-speak (and manual replay in any mode): reads the latest assistant reply aloud, or stops if already speaking. */
     fun speakLastReply() {
         if (mutableState.value.voice.speaking) return voice.stopSpeaking()
-        mutableState.value.lines.lastOrNull { !it.fromUser }?.let { voice.speak(it.text) }
+        mutableState.value.lines.lastOrNull { !it.fromUser }?.let { voice.speak(it.speechText()) }
     }
 
     fun dismissVoiceError() = voice.clearError()
@@ -1748,6 +1801,22 @@ class ChatViewModel @Inject constructor(
         voice.stopSpeaking()
         tts.shutdown()
     }
+
+    private fun appendStream(delta: String) {
+        if (!stopRequested.get()) mutableState.update { it.copy(streaming = it.streaming + delta) }
+    }
+
+    private fun appendReasoning(delta: String) {
+        if (!stopRequested.get()) {
+            mutableState.update { it.copy(streamingReasoning = ActivityRedactor.secrets(it.streamingReasoning + delta)) }
+        }
+    }
+
+    private fun Message.toChatLine() = ChatLine(
+        fromUser = role == Role.USER,
+        text = content,
+        reasoning = reasoning?.takeIf { role == Role.ASSISTANT && it.isNotBlank() },
+    )
 
     private fun speakModeFromPrefs(): SpeakMode =
         runCatching { SpeakMode.valueOf(prefs.getString(KEY_SPEAK_MODE, null).orEmpty()) }.getOrDefault(SpeakMode.OFF)

@@ -87,7 +87,11 @@ class AnthropicLlmProvider(
         }
     }
 
-    override fun stream(request: LlmRequest, onTextDelta: (String) -> Unit): LlmResponse {
+    override fun stream(
+        request: LlmRequest,
+        onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
+    ): LlmResponse {
         val apiKey = config.authToken()
         if (apiKey.isNullOrBlank()) {
             return LlmResponse.Error(LlmError.Authentication("No Anthropic API key configured"))
