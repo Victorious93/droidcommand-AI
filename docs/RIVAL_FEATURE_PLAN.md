@@ -116,7 +116,7 @@ working or waiting for you; Activity lists current, past and scheduled tasks.
    asks whether to keep or clear the queue. A failed turn pauses the queue rather than skipping ahead, because later
    messages may depend on it. The risky-send check runs when a message is *dequeued*, not when typed, so the prompt
    appears in order.
-2. *Status in Chat (S).* Replace "Thinking…" with the chat's own `ActivityStatus`: Thinking, Working (with the
+2. *Status in Chat (S).* **Built 2026-12-21 (`feat/chat-status-line`), JVM-tested, not device-tested;** the header now reads Thinking / Writing / Working: tool / Waiting for you. Original plan: Replace "Thinking…" with the chat's own `ActivityStatus`: Thinking, Working (with the
    current tool step name), Waiting for you (tap scrolls to or reopens the approval), Stopped, Failed. Reuse
    `ActivityBoard` rather than a second state machine.
 3. *Activity link (S).* Tapping the status opens the existing Activity screen filtered to this chat's runs, which
