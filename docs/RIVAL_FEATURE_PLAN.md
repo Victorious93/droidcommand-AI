@@ -1,0 +1,141 @@
+# Rival feature plan (living)
+
+Victorious Framework · DroidCommand AI. Plans for features that rival apps shipped, written before any code, in the
+scope-first style of `docs/APP_FEATURE_SCOPE.md`. New weekly rival checks add a dated section at the bottom; a
+section is never rewritten after it is built, only marked. Nothing here is built yet unless its status says so.
+
+Labels: **[Certain]** read in this repo or on the rival's own page; **[Likely]** strong inference, not tested;
+**[Guessing]** assumption. Sizes: **S** about one PR, **M** two or three PRs, **L** four or more or needs a device.
+Clean-room rule as elsewhere in this repo: product descriptions only, no rival source read or copied.
+
+---
+
+## 2026-12-21 — Buddy 2.8.1 and the Gemini agent
+
+Sources, read 2026-12-20/21:
+- Buddy 2.8.1 (build 438, added 2026-12-16), F-Droid page `f-droid.org/en/packages/app.buddy.assistant/`:
+  "New on-phone model: Gemma 4 E2B Buddy, Gemma 4 E2B trained to use the phone with Buddy's Lite tools";
+  "On-phone models show what they're doing: loading, reading your request with the time left, writing";
+  "Agents' thinking shows in the chat, folded". 2.8.0 (2026-12-13): "On-phone models know the chat so far; phone
+  actions that weren't done show as such." **[Certain]**
+- Gemini agent, 9to5Google, 2026-12-14 (`9to5google.com/2026/12/14/gemini-app-agent/`): you can "send prompts back
+  to back without waiting for Gemini to finish responding"; an animated avatar shows "when Gemini is thinking,
+  working, or waiting for you"; tapping it opens Activity with current and past Tasks and what is Scheduled.
+  The article does not say how queued prompts are ordered or limited. **[Certain]**
+
+### R1. An on-phone model that can use the phone (Buddy)
+
+**What the rival does.** Ships a small on-phone model fine-tuned to call Buddy's phone tools, and shows the local
+model's stage while it works: loading, reading the request with time left, writing.
+
+**What DroidCommand has today.**
+- Two on-device engines in Chat: GGUF through llama.cpp (`core-llm-local-android`, `ChatSession.sendLocal`) and
+  `.litertlm` through LiteRT-LM (`ChatSession.sendLiteRt`, `ChatRoute.LiteRt`). Both use the chat history. **[Certain]**
+- GGUF tool calls work only when the file's chat template declares `<tool_call>` blocks
+  (`LocalToolProtocol`, `GgufMetadata`), and then run through the same runner, allow-list and approvals. **[Certain]**
+- LiteRT refuses tools outright (`LiteRtLlmProvider.TOOLS_NOTICE`: "The faster engine does not offer helper-bot
+  tools yet"). **[Certain]**
+- Screen control exists behind per-step approval (accessibility service and Shizuku; see
+  `docs/SCREEN_CONTROL_RESEARCH.md`). **[Certain]**
+- No recommended model is known to call DroidCommand's screen tools well, and Chat shows only "Thinking…" while a
+  local model loads and prefills. **[Certain]** for the label; **[Likely]** that load and prefill are the slow parts.
+- No on-device inference has a recorded phone result. **[Certain]**
+
+**Build approach.**
+1. *Stage label (S).* Have the local engines report `LOADING`, `READING` (prefill, with tokens done of total so a
+   time-left estimate is `remaining / measured rate`) and `WRITING`. Add a `LocalStage` callback next to
+   `onTextDelta` in the local and LiteRT providers; show it in place of "Thinking…" in the chat header.
+2. *Tools on LiteRT (M).* Use LiteRT-LM's function-calling support if the pinned version has it **[Guessing]**; if
+   not, reuse `LocalToolProtocol`'s constrained `<tool_call>` text format on that engine. Keep every call behind
+   `SecureToolExecutor` and the approval prompt, unchanged.
+3. *A recommended phone model (M).* Pick one small open model with a licence that allows redistribution or
+   download-on-request (Gemma's terms need reading first **[Likely]** an owner decision), add it to the Models
+   screen as an optional download with a pinned SHA-256, and run the existing screen benchmark
+   (`docs/SCREEN_BENCHMARK.md`) against it. Fine-tuning our own model on our tool schema is a later, separate L item
+   and needs the RX 6800 PC.
+4. *Done-or-not marks (S).* Buddy marks phone actions that did not happen. Show a "not done" chip on a tool step that
+   was refused, timed out or failed, from the existing activity events.
+
+**Files likely touched.** `core-llm-local/.../LocalLlmProvider.kt`, `core-llm-local-android` engine,
+`core-llm-litert/.../LiteRtLlmProvider.kt`, `core-llm-litert-android/.../LiteRtAndroidEngine.kt`,
+`core-llm-factory/.../ChatSession.kt`, `app/.../ui/chat/ChatViewModel.kt`, `ChatScreen.kt`, `ChatEngineDisplay.kt`,
+the Models screen.
+
+**Size.** L overall (S + M + M + S). Step 1 is the cheapest visible win.
+
+### R2. Folded thinking in chat (Buddy)
+
+**What the rival does.** Shows the agent's reasoning in the chat, collapsed by default.
+
+**What DroidCommand has today.**
+- Gemini's reasoning parts (`"thought": true`) are parsed and dropped so they are never shown as the answer
+  (`GeminiGenerateContentApi`). **[Certain]**
+- The Anthropic and OpenAI providers do not request or parse reasoning output; no `thinking` field appears in
+  `core-llm-anthropic` or `core-llm-openai`. **[Certain]**
+- Nothing strips `<think>…</think>` blocks from local reasoning models, so a model such as Qwen3 or DeepSeek-R1
+  likely prints its reasoning inline as the answer. **[Likely]**, not run.
+- `ChatLine` holds one `text` per reply; there is no place for a second, folded part. **[Certain]**
+
+**Build approach.**
+1. *Model (S).* Add `reasoning: String?` to `LlmResponse`/the streaming callback (`onReasoningDelta`), and
+   `ChatLine.reasoning`. Saved chats store it so a reopened chat folds the same way.
+2. *Sources (M).* Gemini: keep the thought parts instead of dropping them. Anthropic: request extended thinking only
+   on models that support it and read the thinking blocks. OpenAI: read reasoning summaries where the API returns
+   them. Local: split `<think>` blocks out of the stream while it is generated. Each behind a per-provider test with
+   a recorded fixture, no live key needed.
+3. *UI (S).* A "Thinking" row above the answer, folded by default, tap to open, with its length. Settings toggle to
+   hide it entirely. Reasoning is never spoken by speak mode and never sent back to the model as history unless the
+   provider requires it.
+4. *Safety (S).* Reasoning text goes through the same redaction as the activity feed before it is stored, because a
+   model can echo a secret it saw. **[Likely]** needed; cheap to do.
+
+**Files likely touched.** `core-llm/.../LlmProvider.kt`, `core-llm-google/.../GeminiGenerateContentApi.kt`,
+`core-llm-anthropic`, `core-llm-openai`, `core-llm-local`, `core-llm-factory/.../ChatSession.kt` and saved-chat
+storage, `app/.../ui/chat/ChatViewModel.kt`, `ChatTurn.kt`, `ChatScreen.kt`.
+
+**Size.** M.
+
+### R3. Several requests in one thread, with a working / waiting-on-you state (Gemini)
+
+**What the rival does.** Lets you send prompts back to back without waiting; shows whether the agent is thinking,
+working or waiting for you; Activity lists current, past and scheduled tasks.
+
+**What DroidCommand has today.**
+- Chat blocks a second message while one is in flight: `canSend = !state.sending && input.isNotBlank()`, and the
+  mic, new-chat and model controls are disabled the same way (`ChatScreen.kt`). Stop exists (`stopSending`). **[Certain]**
+- The header says "Thinking…" while sending and nothing else. **[Certain]**
+- `core-activity` already models `WAITING_FOR_YOU`, working, stalled, done, failed and stopped per actor
+  (`ActivityBoard`, `ActivityApprovalPrompt` emits "Waiting for you: …"), and an Activity screen shows it. Chat
+  does not read it. **[Certain]**
+- Approval is a modal; a risky chat send is held as `pendingRiskySend`. **[Certain]**
+
+**Build approach.**
+1. *Queue (M).* A per-conversation FIFO of up to 5 pending messages in `ChatViewModel`. Typing and Send stay enabled
+   while a turn runs; a queued message shows as a dimmed bubble with "Queued" and an × to remove or a tap to edit.
+   When a turn ends, the next starts with the history including the reply before it. Stop ends the running turn and
+   asks whether to keep or clear the queue. A failed turn pauses the queue rather than skipping ahead, because later
+   messages may depend on it. The risky-send check runs when a message is *dequeued*, not when typed, so the prompt
+   appears in order.
+2. *Status in Chat (S).* Replace "Thinking…" with the chat's own `ActivityStatus`: Thinking, Working (with the
+   current tool step name), Waiting for you (tap scrolls to or reopens the approval), Stopped, Failed. Reuse
+   `ActivityBoard` rather than a second state machine.
+3. *Activity link (S).* Tapping the status opens the existing Activity screen filtered to this chat's runs, which
+   already covers Gemini's current/past list. Scheduled runs come from VictorTasker where present.
+
+**Files likely touched.** `app/.../ui/chat/ChatViewModel.kt`, `ChatScreen.kt`, `ChatTurn.kt` (queue-aware
+`afterTurn`), `core-activity/.../ActivityBoard.kt` (a chat-scoped filter), the Activity screen.
+
+**Size.** M. The queue is the risky part: JVM tests for ordering, stop, failure and the risky-send check before any
+UI.
+
+### Suggested order
+
+1. R3 status in Chat and R1 stage label together (S + S): both replace "Thinking…" and need no new provider work.
+2. R3 queue (M).
+3. R2 folded thinking (M), starting with the local `<think>` split, since that one may already show raw reasoning.
+4. R1 tools on LiteRT and a recommended phone model (M + M); the model choice needs the owner's licence decision.
+
+All of it stays IMPLEMENTED — NOT DEVICE-VERIFIED until a phone run, per the standing rules in `CLAUDE.md`.
+
+---
+_Victorious Framework · DroidCommand AI_
