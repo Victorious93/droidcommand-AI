@@ -5,6 +5,7 @@ import ai.droidcommand.agent.Initiator
 import ai.droidcommand.agent.RetryPolicy
 import ai.droidcommand.agent.ToolResult
 import ai.droidcommand.agent.ToolRunner
+import ai.droidcommand.llm.OnDeviceStage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -32,6 +33,24 @@ class ChatStatusLineTest {
     fun `a running tool outranks reply text, and a dialog without a tool of this chat is not counted`() {
         assertEquals("Working: shell", line(streaming = "partial", step = "shell"))
         assertEquals("Thinking…", line(approval = true))
+    }
+
+    @Test
+    fun `on-device stages, with time left once the model has been measured`() {
+        fun local(stage: OnDeviceStage?, streaming: String = "") =
+            ChatStatusLine.text(true, streaming, null, false, idle = "idle", localStage = stage)
+        assertEquals("Loading the model…", local(OnDeviceStage.Loading))
+        assertEquals("Reading your message…", local(OnDeviceStage.Reading(null)))
+        assertEquals("Reading your message, about 12 s left", local(OnDeviceStage.Reading(12)))
+        assertEquals("Reading your message, about 2 min left", local(OnDeviceStage.Reading(61)))
+        assertEquals("Writing…", local(OnDeviceStage.Writing))
+        assertEquals("Writing…", local(OnDeviceStage.Reading(5), streaming = "Hi"))
+        assertEquals("idle", ChatStatusLine.text(false, "", null, false, "idle", OnDeviceStage.Loading))
+    }
+
+    @Test
+    fun `a running tool still outranks an on-device stage`() {
+        assertEquals("Working: shell", ChatStatusLine.text(true, "", "shell", false, "idle", OnDeviceStage.Writing))
     }
 
     @Test

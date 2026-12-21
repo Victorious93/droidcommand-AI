@@ -4,6 +4,8 @@ import ai.droidcommand.llm.LlmConfig
 import ai.droidcommand.llm.LlmError
 import ai.droidcommand.llm.LlmRequest
 import ai.droidcommand.llm.LlmResponse
+import ai.droidcommand.llm.OnDeviceStage
+import ai.droidcommand.llm.ReadingSpeed
 import ai.droidcommand.llm.StreamingLlmProvider
 import java.io.IOException
 
@@ -52,6 +54,9 @@ class LocalLlmProvider(
 
     private class Inspection(val metadata: GgufMetadata?)
 
+    /** This model's prompt-reading speed, measured on each reply, for the "time left" estimate. */
+    private val readingSpeed = ReadingSpeed()
+
     override fun complete(request: LlmRequest): LlmResponse {
         val sb = StringBuilder()
         val r = stream(request) { sb.append(it) }
@@ -65,8 +70,22 @@ class LocalLlmProvider(
      * generated up to then is returned as [LlmResponse.Text] (possibly empty); the caller, which owns [cancelled],
      * decides what a stopped reply means. [requestStop] makes a stop take effect while the prompt is still being read.
      */
+    fun stream(request: LlmRequest, cancelled: () -> Boolean, onTextDelta: (String) -> Unit): LlmResponse =
+        stream(request, cancelled, {}, onTextDelta)
+
+    /**
+     * As the cancellable [stream], and also reports [OnDeviceStage]s to [onStage]: Loading before a cold load, Reading
+     * before the prompt is read, Writing at the first generated piece (also while text is held back for a possible
+     * tool call). A failing [onStage] changes nothing about the reply.
+     */
     @Synchronized
-    fun stream(request: LlmRequest, cancelled: () -> Boolean, onTextDelta: (String) -> Unit): LlmResponse {
+    fun stream(
+        request: LlmRequest,
+        cancelled: () -> Boolean,
+        onStage: (OnDeviceStage) -> Unit,
+        onTextDelta: (String) -> Unit,
+    ): LlmResponse {
+        val stage: (OnDeviceStage) -> Unit = { runCatching { onStage(it) } }
         if (request.responseFormat != null) return unsupported("structured output")
         val meta = repository.get(modelId) ?: return LlmResponse.Error(LlmError.ModelUnavailable("Unknown model '$modelId'"))
         val gguf = inspect()
@@ -182,6 +201,7 @@ class LocalLlmProvider(
                         val loadStarted = System.currentTimeMillis()
                         // Only measured when an OS governor approved the load; the stock path does not touch /proc.
                         val peakSession = if (approved) runCatching { peakProbe?.let { LoadPeakSession(it) } }.getOrNull() else null
+                        stage(OnDeviceStage.Loading)
                         try {
                             backend.load(check.path, contextForLoad)
                         } catch (e: InferenceException) {
@@ -209,6 +229,11 @@ class LocalLlmProvider(
                 }
             }
             val sb = StringBuilder()
+            val promptTokens = (systemPrompt?.let { ContextFit.estimateTokens(it) } ?: 0) +
+                prompt.messages.sumOf { ContextFit.estimateTokens(it.content) }
+            val readingStarted = System.currentTimeMillis()
+            var wrote = false
+            stage(OnDeviceStage.Reading(readingSpeed.secondsLeft(promptTokens)))
             // With tools offered, text is held back until the reply can no longer be a tool call, so a call is never shown as text.
             var forwarded = if (tools.isEmpty()) 0 else -1
             backend.generate(
@@ -223,6 +248,11 @@ class LocalLlmProvider(
                 if (cancelled()) {
                     false
                 } else {
+                    if (!wrote) {
+                        wrote = true
+                        readingSpeed.record(promptTokens, System.currentTimeMillis() - readingStarted)
+                        stage(OnDeviceStage.Writing)
+                    }
                     sb.append(delta)
                     if (forwarded >= 0) {
                         onTextDelta(delta)

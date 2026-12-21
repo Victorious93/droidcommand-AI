@@ -49,6 +49,7 @@ import ai.droidcommand.config.SecretState
 import ai.droidcommand.deviceconnect.DeviceConnectService
 import ai.droidcommand.generatedui.AnswerCardDispatch
 import ai.droidcommand.generatedui.AnswerCardPrompt
+import ai.droidcommand.llm.OnDeviceStage
 import ai.droidcommand.llm.factory.AiSlashCommands
 import ai.droidcommand.llm.factory.ChatResult
 import ai.droidcommand.llm.factory.ChatSession
@@ -213,6 +214,8 @@ data class ChatUiState(
     val toolStep: String? = null,
     /** The approval dialog is open; with [toolStep] set, the header says "Waiting for you". */
     val approvalOpen: Boolean = false,
+    /** What an on-device model is doing in this turn (loading, reading, writing); null for other models or when idle. */
+    val localStage: OnDeviceStage? = null,
     /**
      * While a helper bot runs on a PC-hosted or on-device model: whether its tools are offered to that model, and why
      * not when they are not. Null with no bot, and on a cloud provider (tools are always offered there).
@@ -476,6 +479,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             approvals.pending.collect { pending -> mutableState.update { it.copy(approvalOpen = pending != null) } }
         }
+        // On the model's thread; only ever shown while a message is being sent (see ChatStatusLine).
+        session.onDeviceStageListener = { stage -> mutableState.update { it.copy(localStage = stage) } }
         viewModelScope.launch {
             while (true) {
                 delay(1_000)
@@ -915,7 +920,7 @@ class ChatViewModel @Inject constructor(
         }
         val slash = command as? AiSlashCommands.Parsed.Command
         val slashProvider = slash?.let { CloudProviderCatalog.byId(it.providerId) }
-        mutableState.update { it.copy(sending = true, streaming = "", error = null, notice = null, routeSummary = null, toolStep = null) }
+        mutableState.update { it.copy(sending = true, streaming = "", error = null, notice = null, routeSummary = null, toolStep = null, localStage = null) }
         sendJob?.cancel()
         val stop = AtomicBoolean(false)
         stopRequested = stop
