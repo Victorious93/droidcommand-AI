@@ -59,6 +59,8 @@ object KaiCapabilityCopy {
                         "Check that your PC can be reached over https with an approved public-key fingerprint, whether the certificate is trusted, whether model listing succeeded, and what model location the server reported. A check never sends a chat, never runs a model, and never falls back to the cloud. Off until you turn it on."
                     AssistantCapability.FOLDED_THINKING ->
                         "Show the model's thinking in Chat, folded until you tap it. Raw thinking is still stripped from the answer even when this is off. Off until you turn it on."
+                    AssistantCapability.FASTER_ENGINE_TOOLS ->
+                        "Let a helper bot's tools be offered to a faster-engine model. The model is told about the tools in text and is not held to the format, so a call it gets wrong is refused and nothing runs. Every call still needs the bot's allowed tools and your approval where it always did. Works best with a model trained for tool calls. Off until you turn it on."
                     else -> "Off until a later phase turns this on."
                 },
                 enabled = settings.isEnabled(capability),
@@ -92,5 +94,6 @@ object KaiCapabilityCopy {
         AssistantCapability.CLOUD_BACKUP_PROVIDER -> "Backup cloud provider"
         AssistantCapability.TALK_TO_PC -> "Talk to PC"
         AssistantCapability.FOLDED_THINKING -> "Folded thinking"
+        AssistantCapability.FASTER_ENGINE_TOOLS -> "Faster engine tools"
     }
 }

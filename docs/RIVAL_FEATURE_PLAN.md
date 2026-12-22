@@ -48,6 +48,12 @@ model's stage while it works: loading, reading the request with time left, writi
 2. *Tools on LiteRT (M).* Use LiteRT-LM's function-calling support if the pinned version has it **[Guessing]**; if
    not, reuse `LocalToolProtocol`'s constrained `<tool_call>` text format on that engine. Keep every call behind
    `SecureToolExecutor` and the approval prompt, unchanged.
+   *Built 2026-12-22 (`feat/litert-tools`), JVM-tested, not device-tested:* the text-format route, behind a new
+   Advanced switch "Faster engine tools" (off by default; a settings restore turns it off). LiteRT-LM's own
+   function calling in the pinned SDK 0.20.1 was not used: its API could not be read from this session (Google's
+   Maven repository is blocked here). The model gets the same `<tool_call>` system block and history rendering as
+   the GGUF engine, and its reply is parsed strictly by `LocalToolProtocol.parse`; LiteRT-LM is not held to a
+   grammar, so a malformed call is refused and nothing runs. Works only with a model trained on that format.
 3. *A recommended phone model (M).* Pick one small open model with a licence that allows redistribution or
    download-on-request (Gemma's terms need reading first **[Likely]** an owner decision), add it to the Models
    screen as an optional download with a pinned SHA-256, and run the existing screen benchmark
