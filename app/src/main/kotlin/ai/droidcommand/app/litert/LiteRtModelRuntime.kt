@@ -43,6 +43,8 @@ class LiteRtModelRuntime @Inject constructor(
         preferredBackend = { settings.backend() },
         capabilities = { LiteRtDeviceCapabilities.unknown() },
         engineFor = { record, backend -> newEngine(record, backend) },
+        // Advanced → Faster engine tools (off by default): read at each turn, so switching it applies to the next message.
+        toolsEnabled = { capabilities.load().fasterEngineToolsEnabled },
     )
 
     fun list(): List<LiteRtModelRecord> = synchronized(lock) { current() }
