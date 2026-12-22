@@ -127,6 +127,11 @@ working or waiting for you; Activity lists current, past and scheduled tasks.
    `ActivityBoard` rather than a second state machine.
 3. *Activity link (S).* Tapping the status opens the existing Activity screen filtered to this chat's runs, which
    already covers Gemini's current/past list. Scheduled runs come from VictorTasker where present.
+   *Built 2026-12-22 (`feat/chat-activity-link`), JVM-tested, not device-tested:* a separate Activity button (the
+   status pill already opens the chat options) beside the pill, shown for a helper-bot chat and for an assistant
+   that has phone tools. It opens Activity listing only that chat, steps open, with "Show everything". Assistant
+   turns are now recorded as runs from their first tool call (`LazyTurnRun`), so plain answers stay off the list;
+   an approval they wait on now also counts as "Waiting for you" there. Scheduled runs are not in this slice.
 
 **Files likely touched.** `app/.../ui/chat/ChatViewModel.kt`, `ChatScreen.kt`, `ChatTurn.kt` (queue-aware
 `afterTurn`), `core-activity/.../ActivityBoard.kt` (a chat-scoped filter), the Activity screen.
