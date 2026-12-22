@@ -41,7 +41,7 @@ object AttachmentValidator {
                 at(8, "M4A") -> Sniffed("audio/mp4", MediaKind.AUDIO)
                 else -> Sniffed("video/mp4", MediaKind.VIDEO)
             }
-            at(0, "ID3") || (b(0) == 0xFF && (b(1) and 0xE0) == 0xE0) -> Sniffed("audio/mpeg", MediaKind.AUDIO)
+            at(0, "ID3") || (h.size >= 2 && b(0) == 0xFF && (b(1) and 0xE0) == 0xE0) -> Sniffed("audio/mpeg", MediaKind.AUDIO)
             at(0, "OggS") -> Sniffed("audio/ogg", MediaKind.AUDIO)
             at(0, "#!AMR") -> Sniffed("audio/amr", MediaKind.AUDIO)
             at(0, "%PDF-") -> Sniffed("application/pdf", MediaKind.DOCUMENT)
