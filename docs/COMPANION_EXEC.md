@@ -45,12 +45,31 @@ receipts and the contract version are unchanged.
   `discover` still answers; a build without the report (`ExecBroker(tiers = null)`) leaves it out too, which
   a caller reads as both tiers unavailable.
 
+### Read-only Shizuku diagnostics (added 2026-12-22)
+
+Victorious's pick (22 December 2026): the first privileged phone actions a fleet app can ask for are read-only
+diagnostics, run by droidcommand-AI's own Shizuku user service. Installing an APK and changing app permissions come
+later, in that order, each as its own named capability.
+
+| Capability | Tool | Risk | Args | Status |
+|---|---|---|---|---|
+| `shizuku.device.state` | `shizuku_read_device_state` | `READ_ONLY` | none | built (JVM-tested; never run on a phone) |
+| app info for a named package (versions, install and update times, granted permissions) | new fixed-purpose tool | `READ_ONLY` | `package` | planned next |
+| crash lines for a named package from the crash log buffer, bounded | new fixed-purpose tool | `READ_ONLY` | `package` | planned |
+| install an APK the owner picked from a job artifact whose SHA-256 matched | new tool | `REVERSIBLE` | artifact ref | planned after diagnostics |
+| grant or revoke a runtime permission for a named package | existing `shizuku_pm_grant` plus a revoke | `REVERSIBLE` | `package`, `permission` | planned last |
+
+* Each capability maps to a fixed-purpose tool; no capability reaches `run_shizuku_command` (`ExecShizukuCatalogTest` in `:app`).
+* The Shizuku tools are `SENSITIVE`, so `SecureToolExecutor` asks the owner again after the COMPANION_EXEC Allow tap.
+* With Shizuku not running or not granted the tool fails and the receipt is `failed`; nothing else runs. The `tiers`
+  report above tells the caller beforehand whether Shizuku is usable.
+
 ## Security properties (each has a unit test)
 
 * **Caller identity**: `CompanionAssist.verifyCaller` (same catalogue, same password-pairing trust). The
   caller must already be `Allowed` (paired); this contract never starts pairing. No second cert list.
-* **Capability discovery**: only `ExecCatalog.DEFAULT`. v1 offers `device.apps.list` (read-only, no args) plus
-  the eight Victorious Browser page ops below. The caller cannot name a tool or pass a command; extra args
+* **Capability discovery**: only `ExecCatalog.DEFAULT`. v1 offers `device.apps.list` (read-only, no args),
+  the eight Victorious Browser page ops below, and the read-only Shizuku diagnostics in the next section. The caller cannot name a tool or pass a command; extra args
   outside each capability's `allowedArgs` are refused before consent.
 * **Victorious Browser (frozen bridge `1cd781ba`, Step 3 / VictorBots via ActionGate):**
   * Read / navigate (`risk: READ_ONLY`, node `requiresConfirm: false`):
