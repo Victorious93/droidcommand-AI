@@ -54,7 +54,8 @@ internal object FileManagerGrantDiscovery {
             ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY -> validScope(args)
             ExternalNodeCatalog.FILE_MANAGER_FOLDER_LIST -> {
                 val required = setOf("botId", "conversationId", "grantId")
-                (args.keys == required || args.keys == required + "folderHandle") &&
+                args.keys.containsAll(required) && (args.keys - required - "folderHandle" - "selectAttachments").isEmpty() &&
+                    ("selectAttachments" !in args || args["selectAttachments"] == JsonPrimitive(true)) &&
                     validScope(JsonObject(args.filterKeys { it == "botId" || it == "conversationId" })) &&
                     isHandle(args["grantId"]) &&
                     ("folderHandle" !in args || isHandle(args["folderHandle"]))
@@ -92,7 +93,7 @@ internal object FileManagerGrantDiscovery {
         name.length in 1..160 && name.isNotBlank() && name != "." && name != ".." &&
             name.none { it == '/' || it == '\\' || it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
 
-    fun validateFolders(payload: JsonObject): BridgeResult<JsonObject> {
+    fun validateFolders(payload: JsonObject, selection: Boolean): BridgeResult<JsonObject> {
         val entries = payload["entries"] as? JsonArray
         val limited = payload["limited"] as? JsonPrimitive
         if (payload.keys != setOf("entries", "limited") || entries == null || entries.size > 32 ||
@@ -115,7 +116,17 @@ internal object FileManagerGrantDiscovery {
                         return malformedFolders()
                     }
                 }
-                "false" -> if (row.keys != setOf("displayName", "directory")) return malformedFolders()
+                "false" -> {
+                    val fields = setOf("displayName", "directory")
+                    if (selection) {
+                        val handle = row["attachmentHandle"] as? JsonPrimitive ?: return malformedFolders()
+                        if (row.keys != fields + "attachmentHandle" || !isHandle(handle) || !handles.add(handle.content)) {
+                            return malformedFolders()
+                        }
+                    } else if (row.keys != fields) {
+                        return malformedFolders()
+                    }
+                }
                 else -> return malformedFolders()
             }
         }
