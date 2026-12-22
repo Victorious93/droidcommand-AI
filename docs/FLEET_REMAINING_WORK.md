@@ -85,6 +85,12 @@ Real in this check: both APKs, the binder, VictorSuite's package + certificate p
 - [ ] Test Control Center GUI accessibility, terminal/phone status, stop/cancel, approval/error surfaces and returned stdout/exit status on actual hardware.
 - [ ] Keep RustDeskV/remote-PC access an independent, explicitly trusted channel; avoid implicit privileged shell sharing.
 
+### P2 — Root provider detection in the app (TO BUILD)
+
+- [x] `core-root` `SuClientDetector` tells Magisk, KernelSU (and KernelSU Next) and APatch apart from `su -v` ([#535](https://github.com/Victorious93/droidcommand-AI/pull/535), ported from Victorious93/VictorRoot). JVM-tested with fake `su` scripts only.
+- [ ] Hook it into a screen or tool: show the detected root manager in the app's root/device diagnostics on an explicit tap, and/or expose it as a read-only tool behind the existing root gate. It must never run from an automatic health check, because `su` can show the manager's prompt.
+- [ ] Verify on a rooted phone with each manager available to the owner (Magisk, KernelSU, APatch).
+
 ## Cross-repository handoffs and ownership
 
 | System | Owns | Must not do |

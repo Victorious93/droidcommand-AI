@@ -583,6 +583,12 @@ DroidCommand AI
 │                            quoting) — real on-device verification stays
 │                            IMPLEMENTED — NOT RUNTIME VERIFIED, same as
 │                            every other real executor in this module.
+│                            SuClientDetector (added 2026-12-22, PR #535,
+│                            ported from VictorRoot) runs `su -v` once on
+│                            explicit request and labels the client as
+│                            Magisk, KernelSU family or APatch; never an
+│                            access decision. NEXT: call it from a screen
+│                            or tool (see FLEET_REMAINING_WORK.md P2).
 │
 ├── core-termux               (added 2026-09-13) Fills
 │                            core-security.ExecutionTargetType.TERMUX, a
