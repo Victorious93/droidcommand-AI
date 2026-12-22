@@ -151,6 +151,8 @@ class PairedNodeGateway(
         return when (reply) {
             is RootForgeResult.Success -> if (operation == ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY) {
                 FileManagerGrantDiscovery.validateGrants(reply.value)
+            } else if (operation == ExternalNodeCatalog.FILE_MANAGER_REVIEW) {
+                FileManagerGrantDiscovery.validateReview(reply.value, parameters)
             } else {
                 FileManagerGrantDiscovery.validateFolders(reply.value, "selectAttachments" in parameters)
             }
