@@ -93,4 +93,11 @@ class AttachmentsTest {
             assertIs<AttachmentCheck.Rejected>(AttachmentValidator.validate(n, null, jpeg, 10, mms), n)
         }
     }
+
+    @Test fun `missing second byte cannot complete an MPEG sync word`() {
+        val truncated = bytes(0xFF)
+        assertNull(AttachmentValidator.sniff(truncated))
+        assertIs<AttachmentCheck.Rejected>(AttachmentValidator.validate("clip.mp3", "audio/mpeg", truncated, 1, mms))
+        assertEquals("audio/mpeg", AttachmentValidator.sniff(bytes(0xFF, 0xFB, 0x90, 0x64))?.mime)
+    }
 }
