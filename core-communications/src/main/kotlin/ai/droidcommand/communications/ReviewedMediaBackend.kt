@@ -50,7 +50,7 @@ class ReviewedMediaBackend(
             ?: return BackendResult.Refused("recipient_unavailable", "VictorSMS could not verify the shared conversation recipient.")
         val recipient = (target["recipient"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
             ?.takeIf { it.isNotBlank() && it.length <= 64 && it.none(Char::isISOControl) }
-        val limit = (target["max_inline_bytes"] as? JsonPrimitive)?.intOrNull?.coerceAtMost(MAX_BYTES)
+        val limit = (target["max_inline_bytes"] as? JsonPrimitive)?.intOrNull?.coerceAtMost(ReviewedMmsMedia.MAX_BYTES)
         if ((target["conversation"] as? JsonPrimitive)?.contentOrNull != conversation || recipient == null || limit == null || limit <= 0) {
             return BackendResult.Refused("recipient_unavailable", "VictorSMS did not return a valid media target.")
         }
@@ -62,7 +62,7 @@ class ReviewedMediaBackend(
         }
         if (!allowed()) return BackendResult.Refused("file_not_shared", "Media access for this conversation requires an active file grant and any required approval.")
         val payload = gateway.readPayload(path, limit) ?: return BackendResult.Refused("attachment_unavailable", "The picked file is unreadable or exceeds the inline media limit.")
-        val check = AttachmentValidator.validate(payload.name, payload.declaredMime, payload.bytes.take(512).toByteArray(), payload.bytes.size.toLong(), MediaLimits(limit.toLong(), TYPES))
+        val check = AttachmentValidator.validate(payload.name, payload.declaredMime, payload.bytes.take(512).toByteArray(), payload.bytes.size.toLong(), ReviewedMmsMedia.limits(limit))
         if (check !is AttachmentCheck.Ok || (voice && check.kind != MediaKind.AUDIO)) {
             return BackendResult.Refused("attachment_rejected", "The file is not supported media for this route.")
         }
@@ -102,10 +102,8 @@ class ReviewedMediaBackend(
 
     private companion object {
         const val MEDIA_TARGET = "message.draft.media_target"
-        const val MAX_BYTES = 128 * 1024
         val UID = Regex("[a-f0-9]{32}")
         val MEDIA_CAPABILITIES = MediaDraftIds.CAPABILITIES
-        val TYPES = setOf("image/jpeg", "image/png", "image/gif", "audio/amr", "audio/mpeg", "audio/mp4")
         val STATES = setOf("received", "submitted", "declined", "failed", "unknown")
     }
 }

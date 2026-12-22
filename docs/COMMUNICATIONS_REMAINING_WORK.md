@@ -43,6 +43,8 @@ Updated 2026-12-12. Maintainer: Victorious. This is a cross-repository handoff, 
 - [ ] Verify grant expiry/release, shared URI ownership, nested-folder containment, recipient changes and process death. Avoid releasing grants owned by unrelated features.
 - [ ] Keep attachment payloads private; no public hosting workaround.
 
+- **2026-12-22 (VictorFiles #90 counterpart):** Added a core-only DroidCommand decoder for the proposed selected-attachment review response. It requires the exact selected opaque handle and display name, exact string fields, canonical Base64, and the lower of VictorSMS's negotiated inline limit and 128 KiB. It shares the existing reviewed MMS content-signature/type validation policy, rejects malformed/mismatched responses, and returns an in-memory snapshot only. No live transport registration, model tool, recipient authorization, draft creation or sending was added. Synthetic regression tests added; CI is the first compilation/test run. Physical-device validation remains open. Before wiring, verify the final VictorFiles #90 contract and require explicit owner content consent, live scoped grants, paired identity, central emergency stop, recipient review and final VictorSMS approval.
+
 ### P1 — reliable conversation management
 - [ ] Connect live incoming events to the existing draft scheduler where not already wired; bounded queues, debounce, per-conversation ordering, isolated context, cancellation, backpressure and emergency stop.
 - [ ] Verify persistent deduplication, restart recovery, rate limits, audit records and uncertain outcomes. No automatic outbound sending.
