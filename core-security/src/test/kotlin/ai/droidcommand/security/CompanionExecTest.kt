@@ -120,7 +120,52 @@ class CompanionExecTest {
             assertEquals(RiskTier.REVERSIBLE, byId.getValue(id).risk, id)
             assertTrue("confirmId" in byId.getValue(id).allowedArgs, id)
         }
-        assertEquals(1 + BrowserExecCapabilities.ALL.size, ExecCatalog.DEFAULT.all().size)
+        assertEquals(1 + BrowserExecCapabilities.ALL.size + ShizukuExecCapabilities.ALL.size, ExecCatalog.DEFAULT.all().size)
+    }
+
+    @Test
+    fun `shizuku device state is read only, takes no arguments and runs only after the owner allows it`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.device.state"))
+        assertEquals(RiskTier.READ_ONLY, cap.risk)
+        assertTrue(cap.allowedArgs.isEmpty())
+        assertEquals("shizuku_read_device_state", cap.toolName)
+        assertTrue(rig().broker.discover(caller).contains("shizuku.device.state"))
+        assertFalse(rig().broker.discover(caller).contains("shizuku_read_device_state"), "internal tool names are not exposed")
+
+        val state = object : Tool {
+            var runs = 0
+            override val spec = ToolSpec(name = "shizuku_read_device_state", description = "d", securityLevel = SecurityLevel.SENSITIVE)
+            override fun execute(input: Map<String, String>): ToolResult {
+                runs++
+                return ToolResult.Success("id\nuid=2000(shell)")
+            }
+        }
+        val registry = ToolRegistry().apply { register(state) }
+        val sm = AgentStateMachine()
+        val audit = InMemoryAuditLog()
+        val secure = SecureToolExecutor(
+            registry,
+            ToolExecutor(registry, sm, sleep = { }),
+            sm,
+            SecurityPolicyEnforcer(SecurityPolicy(rootEnabled = false)),
+            ApprovalPrompt { true },
+            auditLog = audit,
+        )
+        val broker = ExecBroker(ExecCatalog.DEFAULT, secure, InMemoryExecReceiptStore(), audit, { now })
+
+        // An argument is refused before any consent screen.
+        assertIs<ExecPrepared.Rejected>(broker.prepare(caller, parsed(exec(id = "req-0003-arg", cap = "shizuku.device.state", extra = ""","args":{"cmd":"id"}"""))))
+        // Deny: nothing runs.
+        val denied = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0004-den", cap = "shizuku.device.state"))))
+        assertEquals(ExecOutcome.DENIED, broker.finish(denied.consent, allowed = false).outcome)
+        assertEquals(0, state.runs)
+        // Allow: runs once, and a repeat of the same request id returns the stored receipt.
+        val allowed = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0005-ok", cap = "shizuku.device.state"))))
+        val receipt = broker.finish(allowed.consent, allowed = true)
+        assertEquals(ExecOutcome.EXECUTED, receipt.outcome)
+        assertTrue(receipt.output.contains("uid=2000"))
+        assertIs<ExecPrepared.Done>(broker.prepare(caller, parsed(exec(id = "req-0005-ok", cap = "shizuku.device.state"))))
+        assertEquals(1, state.runs)
     }
 
     @Test
