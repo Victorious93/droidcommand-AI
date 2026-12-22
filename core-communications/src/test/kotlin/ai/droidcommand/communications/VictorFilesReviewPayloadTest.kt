@@ -1,0 +1,93 @@
+package ai.droidcommand.communications
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.Base64
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class VictorFilesReviewPayloadTest {
+    private val handle = "01234567-89ab-cdef-0123-456789abcdef"
+    private val name = "Picture.png"
+    // Synthetic signature-bearing bytes; not a real renderable image.
+    private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+
+    private fun reply(
+        bytes: ByteArray = png,
+        selected: String = handle,
+        displayName: String = name,
+        mime: String = "image/png",
+    ) = buildJsonObject {
+        put("attachmentHandle", selected)
+        put("displayName", displayName)
+        put("mime", mime)
+        put("data_b64", Base64.getEncoder().encodeToString(bytes))
+    }
+
+    private fun decode(payload: JsonObject = reply(), limit: Int = 128 * 1024, expectedName: String = name, expectedHandle: String = handle) =
+        VictorFilesReviewPayload.decode(payload, expectedHandle, expectedName, limit)
+
+    @Test fun `exact selected snapshot is decoded with centrally sniffed media type`() {
+        val result = assertNotNull(decode())
+        assertEquals(name, result.safeName)
+        assertEquals("image/png", result.mime)
+        assertEquals(MediaKind.IMAGE, result.kind)
+        assertContentEquals(png, result.bytes)
+    }
+
+    @Test fun `foreign handle changed name and invalid expected selection refuse content`() {
+        assertNull(decode(reply(selected = "11234567-89ab-cdef-0123-456789abcdef")))
+        assertNull(decode(reply(displayName = "Other.png")))
+        assertNull(decode(expectedHandle = "provider-file"))
+        for (bad in listOf("../Picture.png", "C:\\Picture.png", ".", "bad\u0000.png", "bad\u202e.png")) {
+            assertNull(decode(reply(displayName = bad), expectedName = bad))
+        }
+    }
+
+    @Test fun `exact reply fields and string types are required`() {
+        val original = reply()
+        assertNull(decode(JsonObject(original + ("uri" to JsonPrimitive("content://private")))))
+        for (field in original.keys) {
+            assertNull(decode(JsonObject(original - field)))
+            assertNull(decode(JsonObject(original + (field to JsonPrimitive(1)))))
+        }
+    }
+
+    @Test fun `base64 must be canonical bounded and nonempty`() {
+        for (bad in listOf("", "AQI", "AQI=\n", "AQ*=", "AR==", "_w==")) {
+            assertNull(decode(JsonObject(reply() + ("data_b64" to JsonPrimitive(bad)))))
+        }
+        // Same decoded PNG signature, but nonzero unused padding bits are not canonical.
+        assertNull(decode(JsonObject(reply() + ("data_b64" to JsonPrimitive("iVBORw0KGgp=")))))
+        assertNull(decode(reply(bytes = byteArrayOf())))
+        assertNull(decode(limit = 0))
+        assertNull(decode(limit = -1))
+        assertNull(decode(limit = png.size - 1))
+        assertContentEquals(png, assertNotNull(decode(limit = png.size)).bytes)
+        val exact = png.copyOf(128 * 1024)
+        assertContentEquals(exact, assertNotNull(decode(reply(bytes = exact), limit = Int.MAX_VALUE)).bytes)
+        assertNull(decode(reply(bytes = exact.copyOf(exact.size + 1)), limit = Int.MAX_VALUE))
+    }
+
+    @Test fun `unsupported or mismatched media and dangerous names fail central validation`() {
+        assertNull(decode(reply(mime = "image/jpeg")))
+        assertNull(decode(reply(bytes = "MZ".toByteArray())))
+        assertNull(decode(reply(bytes = "%PDF-1.7".toByteArray(), mime = "application/pdf")))
+        assertNull(decode(reply(displayName = "payload.apk.png"), expectedName = "payload.apk.png"))
+        val generic = assertNotNull(decode(reply(mime = "application/octet-stream")))
+        assertEquals("image/png", generic.mime)
+    }
+
+    @Test fun `voice result retains the sniffed audio kind without sending`() {
+        val amr = "#!AMR\n".toByteArray()
+        val result = assertNotNull(decode(reply(bytes = amr, displayName = "Voice.amr", mime = "audio/amr"), expectedName = "Voice.amr"))
+        assertEquals(MediaKind.AUDIO, result.kind)
+        assertEquals("audio/amr", result.mime)
+        assertContentEquals(amr, result.bytes)
+    }
+}
