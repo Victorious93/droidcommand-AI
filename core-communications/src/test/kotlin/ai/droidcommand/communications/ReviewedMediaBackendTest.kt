@@ -160,4 +160,24 @@ class ReviewedMediaBackendTest {
         assertEquals(1, gateway.reads)
         assertTrue(channel.drafts.isEmpty())
     }
+
+    @Test fun `grant revoked during final target lookup prevents media transfer`() {
+        val shares = engine()
+        val channel = Channel()
+        val gateway = Gateway()
+        var lookups = 0
+        val peer = object : ArchiveChannel {
+            override fun call(operation: String, params: JsonObject): ArchiveAnswer {
+                val answer = channel.call(operation, params)
+                if (operation == "message.draft.media_target" && ++lookups == 2) shares.revoke("grant")
+                return answer
+            }
+        }
+        val backend = ReviewedMediaBackend(FakeBackend(), peer, shares, gateway)
+        val result = assertIs<BackendResult.Refused>(backend.call("communications.send_mms", args, ctx))
+        assertEquals("file_not_shared", result.code)
+        assertEquals(2, lookups)
+        assertEquals(1, gateway.reads)
+        assertTrue(channel.drafts.isEmpty())
+    }
 }
