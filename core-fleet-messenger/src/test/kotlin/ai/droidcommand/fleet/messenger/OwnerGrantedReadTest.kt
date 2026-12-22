@@ -45,7 +45,7 @@ class OwnerGrantedReadTest {
                 .all { it.ownerGrantedReadOperations.isEmpty() },
         )
         assertEquals(
-            setOf(ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY, ExternalNodeCatalog.FILE_MANAGER_FOLDER_LIST),
+            setOf(ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY, ExternalNodeCatalog.FILE_MANAGER_FOLDER_LIST, ExternalNodeCatalog.FILE_MANAGER_REVIEW),
             ExternalNodeCatalog.FILE_MANAGER.ownerGrantedReadOperations,
         )
         assertEquals(BrowserBridgeOps.READ_AND_NAVIGATE, ExternalNodeCatalog.BROWSER.ownerGrantedReadOperations)
