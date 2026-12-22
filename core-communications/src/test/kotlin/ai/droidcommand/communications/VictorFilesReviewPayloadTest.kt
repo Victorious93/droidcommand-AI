@@ -14,6 +14,7 @@ import kotlin.test.assertNull
 class VictorFilesReviewPayloadTest {
     private val handle = "01234567-89ab-cdef-0123-456789abcdef"
     private val name = "Picture.png"
+
     // Synthetic signature-bearing bytes; not a real renderable image.
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
 
