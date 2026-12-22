@@ -417,6 +417,18 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `faster engine tools stay off unless the owner enables them, and a restore turns them off`() {
+        val store = InMemoryAssistantCapabilitySettingsStore()
+        assertFalse(store.load().fasterEngineToolsEnabled)
+        assertFalse(AssistantCapabilitySettings.DISABLED.fasterEngineToolsEnabled)
+        store.save(AssistantCapabilitySettings(fasterEngineToolsEnabled = true))
+        assertEquals(listOf(AssistantCapability.FASTER_ENGINE_TOOLS), store.load().enabledCapabilities())
+        val encoded = FileAssistantCapabilitySettingsStore.encode(AssistantCapabilitySettings(fasterEngineToolsEnabled = true))
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).fasterEngineToolsEnabled)
+        assertFalse(FileAssistantCapabilitySettingsStore.decodeForRestore(encoded).fasterEngineToolsEnabled)
+    }
+
+    @Test
     fun `folded thinking stays off unless the owner enables it`() {
         val store = InMemoryAssistantCapabilitySettingsStore()
         assertFalse(store.load().showFoldedThinkingEnabled)
