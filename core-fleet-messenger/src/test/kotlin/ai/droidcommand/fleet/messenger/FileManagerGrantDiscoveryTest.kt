@@ -386,4 +386,21 @@ class FileManagerGrantDiscoveryTest {
         assertIs<LiveCallResult.Gated>(h.list(JsonObject(rootArgs + ("selectAttachments" to JsonPrimitive("true")))))
         assertTrue(h.channel.sent.isEmpty())
     }
+
+    @Test
+    fun `signer change during the addressed read suppresses selected file handles`() {
+        lateinit var h: Harness
+        val file = JsonObject(row("photo.jpg", false) + ("attachmentHandle" to JsonPrimitive(grant)))
+        h = setup {
+            if (it.operation == spec.capabilitiesOperation) {
+                normalReply(it)
+            } else {
+                h.changeSigner(OTHER_CERT)
+                response(it, nodeId = instance, result = folders(file))
+            }
+        }
+        val args = JsonObject(rootArgs + ("selectAttachments" to JsonPrimitive(true)))
+        assertIs<LiveCallResult.Untrusted>(h.list(args))
+        assertEquals(2, h.channel.sent.size)
+    }
 }
