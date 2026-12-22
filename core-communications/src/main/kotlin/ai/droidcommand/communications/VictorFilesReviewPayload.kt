@@ -61,3 +61,17 @@ internal object VictorFilesReviewPayload {
         name.length in 1..160 && name.isNotBlank() && name != "." && name != ".." &&
             name.none { it == '/' || it == '\\' || it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
 }
+
+/** Local compatibility check only. No recipient, draft, receipt or retained file. */
+object VictorFilesMediaCheck {
+    data class Summary(val mime: String, val size: Int)
+
+    fun inspect(payload: JsonObject, handle: String, name: String): Summary? {
+        val file = VictorFilesReviewPayload.decode(payload, handle, name, ReviewedMmsMedia.MAX_BYTES) ?: return null
+        return try {
+            Summary(file.mime, file.bytes.size)
+        } finally {
+            file.bytes.fill(0)
+        }
+    }
+}
