@@ -187,12 +187,23 @@ internal object ShizukuExecCapabilities {
     /** Must equal `ShizukuToolKind.DEVICE_STATE.toolName` in core-shizuku (pinned by a test in :app). */
     const val DEVICE_STATE_TOOL = "shizuku_read_device_state"
 
+    /** Must equal `ShizukuToolKind.PACKAGE_INFO.toolName` in core-shizuku (pinned by a test in :app). */
+    const val PACKAGE_INFO_TOOL = "shizuku_read_package_info"
+
     val ALL: List<ExecCapability> = listOf(
         ExecCapability(
             "shizuku.device.state",
             DEVICE_STATE_TOOL,
             "Read a small device snapshot through Shizuku: the privileged user id, Android version, model and device name. Read only, no arguments.",
             RiskTier.READ_ONLY,
+        ),
+        ExecCapability(
+            "shizuku.package.info",
+            PACKAGE_INFO_TOOL,
+            "Read a short summary of one installed app through Shizuku: version, SDK levels, install and update times, installer and per-user state. " +
+                "Argument 'package' (an Android package name). Read only; no permissions, signatures or file paths are returned.",
+            RiskTier.READ_ONLY,
+            allowedArgs = setOf("package"),
         ),
     )
 }

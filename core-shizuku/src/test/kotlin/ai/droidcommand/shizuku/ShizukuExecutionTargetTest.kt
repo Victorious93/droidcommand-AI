@@ -23,6 +23,8 @@ private class TargetShell(
 
     override fun readDeviceState() = result
 
+    override fun readPackageInfo(packageName: String) = result
+
     override fun pmGrant(packageName: String, permission: String) = result
 }
 
