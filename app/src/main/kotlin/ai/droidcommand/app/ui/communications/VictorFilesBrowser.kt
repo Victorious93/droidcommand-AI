@@ -1,6 +1,7 @@
 package ai.droidcommand.app.ui.communications
 
 import ai.droidcommand.app.communications.CommsStores
+import ai.droidcommand.communications.VictorFilesMediaCheck
 import ai.droidcommand.fleet.messenger.ExternalNodeCatalog
 import ai.droidcommand.fleet.messenger.FleetMessengerController
 import ai.droidcommand.fleet.messenger.LiveCallResult
@@ -44,6 +45,23 @@ class VictorFilesBrowserViewModel @Inject constructor(
     private val stores: CommsStores,
 ) : ViewModel() {
     val stopped: Boolean get() = stores.kill.engaged
+
+    internal suspend fun checkFile(page: FolderPage, choice: Pair<String, String>): VictorFilesMediaCheck.Summary? =
+        withContext(Dispatchers.IO) {
+            val grant = page.grant ?: return@withContext null
+            if (stopped || !page.selection) return@withContext null
+            val args = buildJsonObject {
+                put("botId", page.bot)
+                put("conversationId", page.conversation)
+                put("grantId", grant)
+                put("attachmentHandle", choice.first)
+            }
+            val result = controller.callOwnerGrantedRead(
+                ExternalNodeCatalog.FILE_MANAGER.id, ExternalNodeCatalog.FILE_MANAGER_REVIEW, args,
+            )
+            if (stopped || result !is LiveCallResult.Success) return@withContext null
+            VictorFilesMediaCheck.inspect(result.payload, choice.first, choice.second)?.takeUnless { stopped }
+        }
 
     internal suspend fun read(page: FolderPage): JsonObject? = withContext(Dispatchers.IO) {
         if (stopped) return@withContext null
@@ -140,6 +158,33 @@ internal fun VictorFilesBrowser(onClose: () -> Unit, vm: VictorFilesBrowserViewM
                         }
                         picked?.let { choice ->
                             Text("Selected for review · ${choice.second}")
+                            key(choice) {
+                                var checking by remember { mutableStateOf(false) }
+                                var feedback by remember { mutableStateOf<String?>(null) }
+                                if (checking) {
+                                    LaunchedEffect(choice) {
+                                        val summary = try {
+                                            vm.checkFile(current, choice)
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                        feedback = summary?.let { "${it.mime} · ${it.size} bytes · Passed local media checks" }
+                                            ?: "Check access in VictorFiles, reselect the file and verify its type and size."
+                                        checking = false
+                                    }
+                                }
+                                Text("Reads up to 128 KiB for a local format check. No draft is created.")
+                                TextButton(
+                                    enabled = !checking,
+                                    onClick = {
+                                        feedback = null
+                                        checking = true
+                                    },
+                                ) { Text(if (checking) "Checking…" else "Check file") }
+                                feedback?.let { Text(it) }
+                            }
                             TextButton(onClick = { picked = null }) { Text("Clear selection") }
                         }
                         when {
