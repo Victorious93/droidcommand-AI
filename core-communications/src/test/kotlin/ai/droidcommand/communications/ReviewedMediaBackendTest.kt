@@ -25,6 +25,7 @@ class ReviewedMediaBackendTest {
 
     private inner class Channel : ArchiveChannel {
         val drafts = mutableListOf<JsonObject>()
+        var limit = 131072
         var target = uid
         var contact = recipient
         var unavailable = false
@@ -35,7 +36,7 @@ class ReviewedMediaBackendTest {
                     put("version", 1)
                     put("conversation", target)
                     put("recipient", contact)
-                    put("max_inline_bytes", 131072)
+                    put("max_inline_bytes", limit)
                 },
             )
             HandoffWire.FROM_ARCHIVE -> {
@@ -140,5 +141,23 @@ class ReviewedMediaBackendTest {
         val backend = ReviewedMediaBackend(FakeBackend(), channel, engine(), Gateway())
         assertIs<BackendResult.Uncertain>(backend.call("communications.send_mms", args, ctx))
         assertEquals(1, channel.drafts.size)
+    }
+
+    @Test fun `recipient change during read prevents draft handoff`() {
+        val channel = Channel()
+        val gateway = Gateway { channel.contact = "+15550100999" }
+        val backend = ReviewedMediaBackend(FakeBackend(), channel, engine(), gateway)
+        assertIs<BackendResult.Refused>(backend.call("communications.send_mms", args, ctx))
+        assertEquals(1, gateway.reads)
+        assertTrue(channel.drafts.isEmpty())
+    }
+
+    @Test fun `reduced inline allowance during read prevents draft handoff`() {
+        val channel = Channel()
+        val gateway = Gateway { channel.limit = jpeg.size - 1 }
+        val backend = ReviewedMediaBackend(FakeBackend(), channel, engine(), gateway)
+        assertIs<BackendResult.Refused>(backend.call("communications.send_mms", args, ctx))
+        assertEquals(1, gateway.reads)
+        assertTrue(channel.drafts.isEmpty())
     }
 }
