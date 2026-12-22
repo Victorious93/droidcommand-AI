@@ -468,7 +468,9 @@ class ChatSession(
 
     /**
      * One turn against a `.litertlm` file. Same history and no-network rule as [sendLocal]. Helper-bot tools are
-     * not offered. The Faster engine switch must be on; otherwise nothing is sent and GGUF is not used instead.
+     * offered only when [LiteRtLlmProvider.toolSupport] says the owner's "Faster engine tools" switch is on; calls then
+     * run through the same runner, allow-list and approvals. The Faster engine switch must be on; otherwise nothing is
+     * sent and GGUF is not used instead.
      */
     @Synchronized
     fun sendLiteRt(
@@ -486,9 +488,10 @@ class ChatSession(
         val provider = resources.providerOrNull(modelId)
             ?: return ChatResult.Failure(OnDeviceEngineSelection.MISSING_MESSAGE)
         if (cancelled()) return ChatResult.Failure(STOPPED_MESSAGE)
+        val support = if (toolRunner != null && offeredTools.isNotEmpty()) provider.toolSupport() else null
         val notices = listOfNotNull(
             LOCAL_WEB_SEARCH_NOTICE.takeIf { useWebSearch },
-            LiteRtLlmProvider.TOOLS_NOTICE.takeIf { toolRunner != null && offeredTools.isNotEmpty() },
+            support?.takeIf { !it.supported }?.reason,
         )
         return try {
             generatingLiteRt = provider
@@ -499,7 +502,7 @@ class ChatSession(
                 useWebSearch = false,
                 onDelta = { delta -> if (!cancelled()) onDelta(delta) },
                 onReasoningDelta = { delta -> if (!cancelled()) onReasoningDelta(delta) },
-                offerTools = false,
+                offerTools = support?.supported == true,
                 cancelled = cancelled,
                 presetNotice = notices.joinToString(" ").ifBlank { null },
                 onDevice = true,
@@ -769,6 +772,8 @@ class ChatSession(
         return when (candidate) {
             is RouteCandidate.Device -> {
                 if (liteRt?.known(candidate.modelId) == true) {
+                    // Same rule as sendLiteRt: tools only when the owner's "Faster engine tools" switch is on.
+                    val support = if (wantsTools) liteRt.providerOrNull(candidate.modelId)?.toolSupport() else null
                     Attempt(
                         endpoint = candidate.endpoint,
                         provider = {
@@ -778,12 +783,10 @@ class ChatSession(
                             StoppableLiteRt(provider, stopped, reportStage)
                         },
                         key = null,
-                        offerTools = false,
+                        offerTools = support?.supported == true,
                         structuredTools = false,
                         windowTokens = candidate.contextTokens,
-                        notice = listOfNotNull(
-                            LiteRtLlmProvider.TOOLS_NOTICE.takeIf { wantsTools },
-                        ).joinToString(" ").ifBlank { null },
+                        notice = if (wantsTools && support?.supported != true) support?.reason ?: LiteRtLlmProvider.TOOLS_NOTICE else null,
                         onSuccess = routedSuccess,
                         onDevice = true,
                     )
