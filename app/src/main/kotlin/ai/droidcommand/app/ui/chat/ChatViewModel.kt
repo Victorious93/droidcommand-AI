@@ -131,6 +131,8 @@ data class ChatLine(
     val text: String,
     val documentPassages: List<Chunk> = emptyList(),
     val reasoning: String? = null,
+    /** Tool steps of this reply that were declined, failed or only partly done ("Not done: …"); shown under it. */
+    val notDone: List<String> = emptyList(),
 ) {
     /** Speak mode / TTS uses the answer only. Reasoning is never spoken. */
     fun speechText(): String = text
@@ -491,6 +493,9 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /** How each tool of the current turn ended; read when the reply arrives. Cleared when a message is sent. */
+    private val turnOutcomes = java.util.Collections.synchronizedList(mutableListOf<ToolStepOutcome>())
+
     init {
         // The approval dialog is shared by the whole app; the header only says "Waiting for you" while one of this
         // chat's tools is running (see ChatStatusLine).
@@ -631,7 +636,7 @@ class ChatViewModel @Inject constructor(
         }
         val specs = toolRegistry.list()
         val allowed = AssistantToolPolicy.narrow(assistant.allowedTools, specs.map { it.name }.toSet())
-        session.setToolAccess(ChatStepToolRunner(NarrowingToolRunner(toolRunner, allowed), ::onToolStep), AssistantToolPolicy.offered(specs, allowed))
+        session.setToolAccess(ChatStepToolRunner(NarrowingToolRunner(toolRunner, allowed), onOutcome = ::onToolOutcome, onStep = ::onToolStep), AssistantToolPolicy.offered(specs, allowed))
     }
 
     /**
@@ -962,6 +967,7 @@ class ChatViewModel @Inject constructor(
             )
         }
         sendJob?.cancel()
+        turnOutcomes.clear()
         val stop = AtomicBoolean(false)
         stopRequested = stop
         inFlightText = text
@@ -1093,13 +1099,14 @@ class ChatViewModel @Inject constructor(
                 if (botRun === run) botRun = null
             }
             if (!cancelled) {
+                val outcomeLines = ChatStepOutcomes.lines(synchronized(turnOutcomes) { turnOutcomes.toList() })
                 val routeSummary = when (result) {
                     is ChatResult.Reply -> result.route?.summary()
                     is ChatResult.Failure -> result.route?.summary()
                 }
                 mutableState.update {
                     if (it.conversationId != current.conversationId) return@update it
-                    it.afterTurn(result, text, null, refreshedChats, current.documentSourceEpoch).copy(routeSummary = routeSummary)
+                    it.afterTurn(result, text, null, refreshedChats, current.documentSourceEpoch, notDone = outcomeLines).copy(routeSummary = routeSummary)
                 }
                 if (result is ChatResult.Reply) {
                     val spoken = ChatLine(false, result.text, reasoning = result.reasoning).speechText()
@@ -1667,7 +1674,8 @@ class ChatViewModel @Inject constructor(
             // The outer wrapper only tells the header which tool is running.
             ChatStepToolRunner(
                 ActivityRecordingToolRunner(HelperBotTools.scopedRunner(botRunner ?: toolRunner, allowed), { botRun }, activityLog),
-                ::onToolStep,
+                onOutcome = ::onToolOutcome,
+                onStep = ::onToolStep,
             ),
             HelperBotTools.offeredTools(toolRegistry, allowed) + kit?.specs.orEmpty(),
         )
@@ -1676,6 +1684,10 @@ class ChatViewModel @Inject constructor(
     /** Called on the model's thread when one of this chat's tools starts (its name) or ends (null). */
     private fun onToolStep(step: String?) {
         mutableState.update { it.copy(toolStep = step) }
+    }
+
+    private fun onToolOutcome(outcome: ToolStepOutcome) {
+        turnOutcomes += outcome
     }
 
     private fun botPrompt(bot: HelperBot, allowed: Set<String>): String {

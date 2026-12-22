@@ -892,6 +892,10 @@ private fun MessageBubble(
                             SelectionContainer { Text(presentation.text, color = scheme.onSurface) }
                         }
                     }
+                    // Steps that were declined, failed or only partly done, so the reply's wording cannot hide them.
+                    line.notDone.forEach { step ->
+                        Text(step, color = scheme.error, fontSize = 12.sp, modifier = Modifier.testTag("chat_not_done"))
+                    }
                     if (line.documentPassages.isNotEmpty()) {
                         DocumentSources(line.documentPassages, documentNames)
                     }
