@@ -251,7 +251,15 @@ class FleetMessengerController(
                 return LiveCallResult.Gated(operation, "Invalid exact-scope File Manager read arguments")
             }
             prepareLive(spec, operation, ownerGrantedRead = true)?.let { return it }
-            return mapResult(operation, gateway.scopedFileManagerRead(operation, parameters, timeoutMs))
+            val paired = store.find(spec.nodeId) ?: return untrustedNotPaired(spec, operation)
+            val result = mapResult(operation, gateway.scopedFileManagerRead(operation, parameters, timeoutMs))
+            if (result is LiveCallResult.Success) {
+                // The installed package can change during provider IO without changing the saved pin.
+                val decision = trust.verify(paired)
+                if (decision is TrustDecision.Refused) return LiveCallResult.Untrusted(operation, decision.reason)
+                if (store.find(spec.nodeId) != paired) return LiveCallResult.Untrusted(operation, "File Manager pairing changed")
+            }
+            return result
         }
         prepareLive(spec, operation, ownerGrantedRead = true)?.let { return it }
         return mapResult(operation, gateway.call(spec.nodeId, operation, parameters, timeoutMs, ReplyExpectation.RESULT))
