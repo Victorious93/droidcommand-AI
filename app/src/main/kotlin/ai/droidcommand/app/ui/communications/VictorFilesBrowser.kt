@@ -56,6 +56,7 @@ class VictorFilesBrowserViewModel @Inject constructor(
             put("botId", page.bot)
             put("conversationId", page.conversation)
             page.grant?.let { put("grantId", it) }
+            if (page.selection && page.grant != null) put("selectAttachments", true)
             page.trail.lastOrNull()?.let { put("folderHandle", it.first) }
         }
         val result = controller.callOwnerGrantedRead(ExternalNodeCatalog.FILE_MANAGER.id, operation, args)
@@ -67,11 +68,12 @@ internal data class FolderPage(
     val bot: String,
     val conversation: String,
     val grant: String? = null,
+    val selection: Boolean = false,
     val trail: List<Pair<String, String>> = emptyList(),
 ) {
     fun parent(): FolderPage? = when {
         trail.isNotEmpty() -> copy(trail = trail.dropLast(1))
-        grant != null -> copy(grant = null)
+        grant != null -> copy(grant = null, selection = false)
         else -> null
     }
 }
@@ -111,7 +113,7 @@ internal fun VictorFilesBrowser(onClose: () -> Unit, vm: VictorFilesBrowserViewM
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (current == null) {
-                        Text("Enter the IDs used when sharing in VictorFiles. Only names are shown. Files cannot be opened or sent.")
+                        Text("Enter the IDs used when sharing in VictorFiles. You can select a file for local review if allowed. Nothing is sent.")
                         OutlinedTextField(bot, { if (it.length <= 128) bot = it }, label = { Text("Bot ID") }, singleLine = true)
                         OutlinedTextField(conversation, { if (it.length <= 128) conversation = it }, label = { Text("Conversation ID") }, singleLine = true)
                     } else {
@@ -128,7 +130,18 @@ internal fun VictorFilesBrowser(onClose: () -> Unit, vm: VictorFilesBrowserViewM
                             loading = false
                         }
                         val result = data
+                        var picked by remember { mutableStateOf<Pair<String, String>?>(null) }
                         Text("Bot $bot · Conversation $conversation")
+                        if (current.grant != null) {
+                            TextButton(onClick = { page = current.copy(selection = !current.selection) }) {
+                                Text(if (current.selection) "Return to browsing" else "Choose an attachment")
+                            }
+                            if (current.selection) Text("Requires selection permission in VictorFiles. Your choice clears when you leave or refresh.")
+                        }
+                        picked?.let { choice ->
+                            Text("Selected for review · ${choice.second}")
+                            TextButton(onClick = { picked = null }) { Text("Clear selection") }
+                        }
                         when {
                             loading -> Text("Checking access…")
                             result == null -> Text("Could not load folders. Check pairing, external control and sharing in VictorFiles.")
@@ -148,7 +161,12 @@ internal fun VictorFilesBrowser(onClose: () -> Unit, vm: VictorFilesBrowserViewM
                                     val row = entry.jsonObject
                                     val name = row.getValue("displayName").jsonPrimitive.content
                                     val handle = row["folderHandle"]?.jsonPrimitive?.content
-                                    if (handle == null) {
+                                    val file = row["attachmentHandle"]?.jsonPrimitive?.content
+                                    if (file != null) {
+                                        TextButton(onClick = { picked = file to name }) {
+                                            Text(if (picked?.first == file) "Selected · $name" else "Select · $name")
+                                        }
+                                    } else if (handle == null) {
                                         Text("File · $name")
                                     } else {
                                         TextButton(onClick = { page = current.copy(trail = current.trail + (handle to name)) }) {

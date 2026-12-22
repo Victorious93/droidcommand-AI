@@ -370,4 +370,20 @@ class FileManagerGrantDiscoveryTest {
         assertEquals("unauthorized", result.category)
         assertEquals(null, result.payload)
     }
+
+    @Test
+    fun `file handles require explicit selection and cannot alias a folder`() {
+        val args = JsonObject(rootArgs + ("selectAttachments" to JsonPrimitive(true)))
+        val file = JsonObject(row("photo.jpg", false) + ("attachmentHandle" to JsonPrimitive(grant)))
+        val result = folders(row(), file)
+        assertEquals(result, assertIs<LiveCallResult.Success>(folderSetup(result).list(args)).payload)
+        assertIs<LiveCallResult.Failed>(folderSetup(result).list())
+        assertIs<LiveCallResult.Failed>(folderSetup().list(args))
+        assertIs<LiveCallResult.Failed>(folderSetup(folders(file, file)).list(args))
+        val alias = JsonObject(file + ("attachmentHandle" to JsonPrimitive(folderHandle)))
+        assertIs<LiveCallResult.Failed>(folderSetup(folders(row(), alias)).list(args))
+        val h = folderSetup()
+        assertIs<LiveCallResult.Gated>(h.list(JsonObject(rootArgs + ("selectAttachments" to JsonPrimitive("true")))))
+        assertTrue(h.channel.sent.isEmpty())
+    }
 }
