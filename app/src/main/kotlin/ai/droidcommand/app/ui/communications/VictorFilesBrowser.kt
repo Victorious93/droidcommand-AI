@@ -32,7 +32,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -46,10 +48,22 @@ class VictorFilesBrowserViewModel @Inject constructor(
 ) : ViewModel() {
     val stopped: Boolean get() = stores.kill.engaged
 
-    internal suspend fun checkFile(page: FolderPage, choice: Pair<String, String>): VictorFilesMediaCheck.Summary? =
+    private fun target(conversation: String): CheckedMmsTarget? {
+        if (stopped || !Regex("[a-f0-9]{32}").matches(conversation)) return null
+        val response = controller.callApprovalGated(
+            ExternalNodeCatalog.VICTOR_SMS.id, ExternalNodeCatalog.VICTOR_SMS_MEDIA_TARGET,
+            buildJsonObject { put("conversation", conversation) },
+        )
+        if (stopped || response !is LiveCallResult.Success) return null
+        return checkedMmsTarget(conversation, response.payload)
+    }
+
+    internal suspend fun checkFile(page: FolderPage, choice: Pair<String, String>, mms: Boolean): String? =
         withContext(Dispatchers.IO) {
             val grant = page.grant ?: return@withContext null
             if (stopped || !page.selection) return@withContext null
+            val before = if (mms) target(page.conversation) ?: return@withContext null else null
+            if (stopped) return@withContext null
             val args = buildJsonObject {
                 put("botId", page.bot)
                 put("conversationId", page.conversation)
@@ -60,7 +74,12 @@ class VictorFilesBrowserViewModel @Inject constructor(
                 ExternalNodeCatalog.FILE_MANAGER.id, ExternalNodeCatalog.FILE_MANAGER_REVIEW, args,
             )
             if (stopped || result !is LiveCallResult.Success) return@withContext null
-            VictorFilesMediaCheck.inspect(result.payload, choice.first, choice.second)?.takeUnless { stopped }
+            val file = VictorFilesMediaCheck.inspect(result.payload, choice.first, choice.second) ?: return@withContext null
+            if (stopped) return@withContext null
+            val info = "${file.mime} · ${file.size} bytes"
+            if (before == null) return@withContext "$info · Passed local media checks"
+            if (file.size > before.limit || target(page.conversation) != before || stopped) return@withContext null
+            "$info · VictorSMS recipient ${before.recipient} · No draft created"
         }
 
     internal suspend fun read(page: FolderPage): JsonObject? = withContext(Dispatchers.IO) {
@@ -80,6 +99,18 @@ class VictorFilesBrowserViewModel @Inject constructor(
         val result = controller.callOwnerGrantedRead(ExternalNodeCatalog.FILE_MANAGER.id, operation, args)
         (result as? LiveCallResult.Success)?.payload?.takeUnless { stopped }
     }
+}
+
+internal data class CheckedMmsTarget(val recipient: String, val limit: Int)
+
+internal fun checkedMmsTarget(conversation: String, payload: JsonObject): CheckedMmsTarget? {
+    if (payload["conversation"] != JsonPrimitive(conversation)) return null
+    val recipient = (payload["recipient"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+    if (recipient.isBlank() || recipient.length > 64) return null
+    if (recipient.any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }) return null
+    val limit = (payload["max_inline_bytes"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
+    if (limit <= 0) return null
+    return CheckedMmsTarget(recipient, limit)
 }
 
 internal data class FolderPage(
@@ -159,19 +190,23 @@ internal fun VictorFilesBrowser(onClose: () -> Unit, vm: VictorFilesBrowserViewM
                         picked?.let { choice ->
                             Text("Selected for review · ${choice.second}")
                             key(choice) {
+                                var mms by remember { mutableStateOf(false) }
                                 var checking by remember { mutableStateOf(false) }
                                 var feedback by remember { mutableStateOf<String?>(null) }
                                 if (checking) {
                                     LaunchedEffect(choice) {
                                         val summary = try {
-                                            vm.checkFile(current, choice)
+                                            vm.checkFile(current, choice, mms)
                                         } catch (cancelled: CancellationException) {
                                             throw cancelled
                                         } catch (_: Exception) {
                                             null
                                         }
-                                        feedback = summary?.let { "${it.mime} · ${it.size} bytes · Passed local media checks" }
-                                            ?: "Check access in VictorFiles, reselect the file and verify its type and size."
+                                        feedback = summary ?: if (mms) {
+                                            "Could not verify a stable VictorSMS recipient and compatible file."
+                                        } else {
+                                            "Check access in VictorFiles, reselect the file and verify its type and size."
+                                        }
                                         checking = false
                                     }
                                 }
@@ -179,10 +214,19 @@ internal fun VictorFilesBrowser(onClose: () -> Unit, vm: VictorFilesBrowserViewM
                                 TextButton(
                                     enabled = !checking,
                                     onClick = {
+                                        mms = false
                                         feedback = null
                                         checking = true
                                     },
                                 ) { Text(if (checking) "Checking…" else "Check file") }
+                                TextButton(
+                                    enabled = !checking,
+                                    onClick = {
+                                        mms = true
+                                        feedback = null
+                                        checking = true
+                                    },
+                                ) { Text("Check MMS recipient") }
                                 feedback?.let { Text(it) }
                             }
                             TextButton(onClick = { picked = null }) { Text("Clear selection") }
