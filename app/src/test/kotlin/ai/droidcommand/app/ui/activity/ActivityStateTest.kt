@@ -94,4 +94,26 @@ class ActivityStateTest {
         assertEquals("3d ago", ago(3 * 86_400_000))
         assertEquals("just now", ago(-5_000))
     }
+
+    @Test
+    fun `a chat assistant's runs have their own group`() {
+        assertEquals(ActivityGroup.CHAT, ActivityGroup.of("chat:assistant:a1"))
+        add(ActivityActor("chat:assistant:a1", "Coder"), "r1", ActivityKind.RUN_STARTED)
+        val state = buildActivityState(log.snapshot(), 2_000, null)
+        assertEquals(listOf("Coder"), state.inGroup(ActivityGroup.CHAT).map { it.actor.name })
+        assertTrue(state.inGroup(ActivityGroup.BOTS).isEmpty())
+    }
+
+    @Test
+    fun `opened from one chat, only that chat's row is listed, with its steps`() {
+        add(bot, "r1", ActivityKind.RUN_STARTED, at = 1_000)
+        add(bot, "r1", ActivityKind.TOOL_STARTED, "screen.tap", at = 1_100)
+        add(victorBots, "r2", ActivityKind.RUN_STARTED, at = 1_200)
+        val only = buildActivityState(log.snapshot(), 2_000, bot.id, onlyActorId = bot.id)
+        assertEquals(listOf("Research bot"), only.rows.map { it.actor.name })
+        assertEquals(bot.id, only.onlyActorId)
+        assertTrue(only.timeline.isNotEmpty())
+        assertEquals(2, buildActivityState(log.snapshot(), 2_000, null).rows.size)
+        assertTrue(buildActivityState(log.snapshot(), 2_000, null, onlyActorId = "chat:none").rows.isEmpty())
+    }
 }
