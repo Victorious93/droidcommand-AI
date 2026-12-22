@@ -62,6 +62,11 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel(), onReview
     }.sortedBy { titles[it].orEmpty().lowercase() }
     val visibleDrafts = ui.drafts.filter { selectedDraftConversation == null || it.conversation == selectedDraftConversation }
     var adding by remember { mutableStateOf(false) }
+    var browsing by remember { mutableStateOf(false) }
+    if (browsing && !ui.stopped) VictorFilesBrowser(onClose = { browsing = false })
+    LaunchedEffect(ui.stopped) {
+        if (ui.stopped) browsing = false
+    }
     var sharing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         vm.refresh()
@@ -132,6 +137,9 @@ fun CommunicationsScreen(vm: CommunicationsViewModel = hiltViewModel(), onReview
             }
         }
         item { Text("Files you shared", fontWeight = FontWeight.Bold) }
+        item {
+            OutlinedButton(onClick = { browsing = true }, enabled = !ui.stopped) { Text("Browse VictorFiles shares") }
+        }
         item {
             Button(onClick = {
                 sharing = true
