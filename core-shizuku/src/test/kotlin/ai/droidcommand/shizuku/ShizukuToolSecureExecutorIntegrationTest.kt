@@ -30,6 +30,11 @@ private class CountingShell : PrivilegedShell {
         return PrivilegedResult.Success(0, "nope", "", false)
     }
 
+    override fun readPackageInfo(packageName: String): PrivilegedResult {
+        execCount++
+        return PrivilegedResult.Success(0, "nope", "", false)
+    }
+
     override fun pmGrant(packageName: String, permission: String): PrivilegedResult {
         execCount++
         return PrivilegedResult.Success(0, "nope", "", false)

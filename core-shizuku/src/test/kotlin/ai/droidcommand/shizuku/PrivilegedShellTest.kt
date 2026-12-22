@@ -13,6 +13,7 @@ class PrivilegedShellTest {
         assertFalse(shell.isAvailable())
         assertIs<PrivilegedResult.Failure>(shell.exec(listOf("id")))
         assertIs<PrivilegedResult.Failure>(shell.readDeviceState())
+        assertIs<PrivilegedResult.Failure>(shell.readPackageInfo("ai.droidcommand.app"))
         assertIs<PrivilegedResult.Failure>(shell.pmGrant("ai.droidcommand.app", "android.permission.INTERNET"))
     }
 
