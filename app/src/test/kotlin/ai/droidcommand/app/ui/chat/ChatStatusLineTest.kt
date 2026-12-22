@@ -98,4 +98,55 @@ class ChatStatusLineTest {
         val result = ToolResult.Success("ok")
         assertSame(result, ChatStepToolRunner(Recording(result)) { error("listener broke") }.run("shell", emptyMap()))
     }
+
+    @Test
+    fun `step runner reports how each tool ended, and a thrown tool counts as not done`() {
+        val outcomes = mutableListOf<ToolStepOutcome>()
+        ChatStepToolRunner(Recording(ToolResult.Success("ok")), onOutcome = { outcomes += it }) {}.run("shell", emptyMap())
+        ChatStepToolRunner(Recording(ToolResult.Failure("Denied by you")), onOutcome = { outcomes += it }) {}.run("screen.tap", emptyMap())
+        assertFailsWith<IllegalStateException> {
+            ChatStepToolRunner(Recording(error = IllegalStateException("boom")), onOutcome = { outcomes += it }) {}.run("files.move", emptyMap())
+        }
+        assertEquals(
+            listOf(
+                ToolStepOutcome("shell", ToolStepOutcome.Kind.DONE),
+                ToolStepOutcome("screen.tap", ToolStepOutcome.Kind.NOT_DONE, "Denied by you"),
+                ToolStepOutcome("files.move", ToolStepOutcome.Kind.NOT_DONE, "IllegalStateException"),
+            ),
+            outcomes,
+        )
+        val result = ToolResult.Failure("no")
+        assertSame(result, ChatStepToolRunner(Recording(result), onOutcome = { error("listener broke") }) {}.run("shell", emptyMap()))
+    }
+
+    @Test
+    fun `outcome kinds follow the tool result`() {
+        assertEquals(ToolStepOutcome.Kind.DONE, ToolStepOutcome.of("a", ToolResult.Success("x")).kind)
+        assertEquals(ToolStepOutcome("a", ToolStepOutcome.Kind.PARTLY_DONE, "2 of 5"), ToolStepOutcome.of("a", ToolResult.Partial("x", "2 of 5")))
+        assertEquals(ToolStepOutcome("a", ToolStepOutcome.Kind.NOT_DONE, "odd state"), ToolStepOutcome.of("a", ToolResult.Unexpected("odd state")))
+        assertEquals(ToolStepOutcome("a", ToolStepOutcome.Kind.NOT_DONE, "nope"), ToolStepOutcome.of("a", ToolResult.Failure("nope")))
+    }
+
+    @Test
+    fun `only steps that did not fully happen get a line, with a short reason`() {
+        val lines = ChatStepOutcomes.lines(
+            listOf(
+                ToolStepOutcome("shell", ToolStepOutcome.Kind.DONE),
+                ToolStepOutcome("screen.tap_text", ToolStepOutcome.Kind.NOT_DONE, "Denied   by\nyou"),
+                ToolStepOutcome("files.copy", ToolStepOutcome.Kind.PARTLY_DONE, "3 of 5 copied"),
+                ToolStepOutcome("sms.draft", ToolStepOutcome.Kind.NOT_DONE, "  "),
+                ToolStepOutcome("web", ToolStepOutcome.Kind.NOT_DONE, "x".repeat(200)),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "Not done: screen tap text (Denied by you)",
+                "Partly done: files copy (3 of 5 copied)",
+                "Not done: sms draft",
+                "Not done: web (${"x".repeat(80)})",
+            ),
+            lines,
+        )
+        assertEquals(emptyList<String>(), ChatStepOutcomes.lines(listOf(ToolStepOutcome("shell", ToolStepOutcome.Kind.DONE))))
+    }
 }
