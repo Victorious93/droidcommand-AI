@@ -1,6 +1,9 @@
 package ai.droidcommand.security
 
+import ai.droidcommand.agent.AgentMode
 import ai.droidcommand.agent.AgentStateMachine
+import ai.droidcommand.agent.Initiator
+import ai.droidcommand.agent.RetryPolicy
 import ai.droidcommand.agent.SecurityLevel
 import ai.droidcommand.agent.Tool
 import ai.droidcommand.agent.ToolExecutor
@@ -8,9 +11,13 @@ import ai.droidcommand.agent.ToolRegistry
 import ai.droidcommand.agent.ToolResult
 import ai.droidcommand.agent.ToolRunner
 import ai.droidcommand.agent.ToolSpec
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -114,6 +121,68 @@ class CompanionExecTest {
             assertTrue("confirmId" in byId.getValue(id).allowedArgs, id)
         }
         assertEquals(1 + BrowserExecCapabilities.ALL.size, ExecCatalog.DEFAULT.all().size)
+    }
+
+    @Test
+    fun `discover leaves tiers out when no tier report is wired`() {
+        val json = Json.parseToJsonElement(rig().broker.discover(caller)).jsonObject
+        assertNull(json["tiers"], "a build without a tier report must not invent one")
+        assertEquals("true", json.getValue("ok").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `discover reports each tier as available or unavailable and still runs nothing`() {
+        val r = rig()
+        var reads = 0
+        for ((shizuku, root) in listOf(true to false, false to true, false to false, true to true)) {
+            val broker = tierBroker(audit = r.audit) {
+                reads++
+                ExecTiers(shizukuAvailable = shizuku, rootAvailable = root)
+            }
+            val tiers = Json.parseToJsonElement(broker.discover(caller)).jsonObject.getValue("tiers").jsonObject
+            assertEquals(if (shizuku) "available" else "unavailable", tiers.getValue("shizuku").jsonPrimitive.content)
+            assertEquals(if (root) "available" else "unavailable", tiers.getValue("root").jsonPrimitive.content)
+            assertEquals(setOf("shizuku", "root"), tiers.keys)
+        }
+        assertEquals(4, reads)
+        assertEquals(0, r.tool.runs)
+        assertEquals(0, r.danger.runs)
+    }
+
+    @Test
+    fun `a failing tier report leaves tiers out and discover still answers`() {
+        val broker = tierBroker { error("Shizuku binder went away") }
+        val json = Json.parseToJsonElement(broker.discover(caller)).jsonObject
+        assertNull(json["tiers"])
+        assertEquals("true", json.getValue("ok").jsonPrimitive.content)
+        assertTrue(json.getValue("capabilities").toString().contains("device.apps.list"))
+    }
+
+    @Test
+    fun `discover with tiers still refuses a blank caller`() {
+        val broker = tierBroker { ExecTiers(shizukuAvailable = true, rootAvailable = true) }
+        assertFailsWith<IllegalArgumentException> { broker.discover("") }
+    }
+
+    private fun tierBroker(audit: AuditLog? = null, tiers: () -> ExecTiers): ExecBroker = ExecBroker(
+        catalog = ExecCatalog.DEFAULT,
+        runner = failIfRun(),
+        receipts = InMemoryExecReceiptStore(),
+        auditLog = audit,
+        clock = { now },
+        tiers = tiers,
+    )
+
+    private fun failIfRun(): ToolRunner = object : ToolRunner {
+        override fun run(
+            toolName: String,
+            input: Map<String, String>,
+            retryPolicy: RetryPolicy,
+            isCancelled: () -> Boolean,
+            mode: AgentMode?,
+            initiator: Initiator?,
+            grantId: String?,
+        ): ToolResult = error("discover must not run a tool")
     }
 
     @Test

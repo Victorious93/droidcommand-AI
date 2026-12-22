@@ -17,7 +17,7 @@ wrong cert).
 
 | `task` | Request fields (all with `"v":1`) | UI | Result |
 |---|---|---|---|
-| `discover` | `request_id` | none | `{v,ok:true,contract,capabilities:[{id,description,risk,args}],expires_max_ms}` |
+| `discover` | `request_id` | none | `{v,ok:true,contract,capabilities:[{id,description,risk,args}],expires_max_ms,tiers?}` |
 | `execute` | `request_id`, `capability`, `args` (strings/numbers, ≤8), `expires_at` (epoch ms, ≤5 min ahead), `reason` | **Allow / Deny screen** | a receipt (below) |
 | `receipt` | `request_id` | none | the stored receipt, or `{ok:true,known:false}` |
 
@@ -27,6 +27,23 @@ Receipt: `{v:1, ok:true, known:true, request_id, capability, outcome, detail, ou
 payload at `maxChars` 16384 still fits with untrusted-content framing). A `requires_confirm` receipt also carries
 `requires_confirm: true` and `confirm: {confirmId, op, tabId, url, summary, expiresAtMs}` copied from the node's
 result. This layer never invents a `confirmId` and never retries the mutation as if the owner had approved it.
+
+### Optional `tiers` in `discover` (added 2026-12-22, additive to v1)
+
+A `discover` reply may carry `"tiers":{"shizuku":"available|unavailable","root":"available|unavailable"}`.
+It says what this build of droidcommand-AI could run at each privileged tier right now. It is display
+information for the caller (VictorBots shows it under More → Capability tiers); it grants nothing, adds no
+capability to `ExecCatalog.DEFAULT`, and every `execute` still needs the owner's Allow tap. Requests,
+receipts and the contract version are unchanged.
+
+* **shizuku** is `available` only when the Shizuku/Sui binder is alive **and** droidcommand-AI already holds
+  the Shizuku permission (`ShizukuState.GRANTED`). Running but not granted reads `unavailable`.
+* **root** is always `unavailable` in this build: the app's root tool is bound to `NullRootExecutor`
+  (every root run is refused) and no COMPANION_EXEC capability needs root.
+* Producing the report only reads state. It never spawns `su`, never requests the Shizuku permission and
+  shows no UI, because `discover` is answered silently. If reading it fails, `tiers` is left out and
+  `discover` still answers; a build without the report (`ExecBroker(tiers = null)`) leaves it out too, which
+  a caller reads as both tiers unavailable.
 
 ## Security properties (each has a unit test)
 
