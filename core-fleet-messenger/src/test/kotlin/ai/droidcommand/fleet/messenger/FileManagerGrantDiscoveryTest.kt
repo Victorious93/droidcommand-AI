@@ -403,4 +403,24 @@ class FileManagerGrantDiscoveryTest {
         assertIs<LiveCallResult.Untrusted>(h.list(args))
         assertEquals(2, h.channel.sent.size)
     }
+
+    @Test
+    fun `review requires exact scope and matching attachment handle`() {
+        val review = ExternalNodeCatalog.FILE_MANAGER_REVIEW
+        val args = JsonObject(rootArgs + ("attachmentHandle" to JsonPrimitive(folderHandle)))
+        val payload = buildJsonObject {
+            put("attachmentHandle", folderHandle)
+            put("displayName", "photo.jpg")
+            put("mime", "image/jpeg")
+            put("data_b64", "/9j/")
+        }
+        val h = folderSetup(payload)
+        assertIs<LiveCallResult.Gated>(h.controller.callOwnerGrantedRead(spec.id, review, rootArgs))
+        assertIs<LiveCallResult.Gated>(h.controller.runReadOnly(spec.id, review))
+        assertTrue(h.channel.sent.isEmpty())
+        assertIs<LiveCallResult.Success>(h.controller.callOwnerGrantedRead(spec.id, review, args))
+        assertEquals(args, decodeRequest(h.channel.sent.last()).parameters["args"])
+        val wrong = JsonObject(payload + ("attachmentHandle" to JsonPrimitive(grant)))
+        assertIs<LiveCallResult.Failed>(folderSetup(wrong).controller.callOwnerGrantedRead(spec.id, review, args))
+    }
 }
