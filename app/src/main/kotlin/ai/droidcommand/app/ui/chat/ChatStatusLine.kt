@@ -62,13 +62,48 @@ internal object ChatStatusLine {
     private const val MAX_LABEL = 40
 }
 
+/** How one tool step of a chat turn ended, for the "not done" lines under the reply (plan R1 step 4). */
+internal data class ToolStepOutcome(val tool: String, val kind: Kind, val reason: String? = null) {
+    enum class Kind { DONE, PARTLY_DONE, NOT_DONE }
+
+    companion object {
+        fun of(tool: String, result: ToolResult): ToolStepOutcome = when (result) {
+            is ToolResult.Success -> ToolStepOutcome(tool, Kind.DONE)
+            is ToolResult.Partial -> ToolStepOutcome(tool, Kind.PARTLY_DONE, result.reason)
+            is ToolResult.Unexpected -> ToolStepOutcome(tool, Kind.NOT_DONE, result.description)
+            is ToolResult.Failure -> ToolStepOutcome(tool, Kind.NOT_DONE, result.reason)
+        }
+    }
+}
+
 /**
- * Tells Chat which tool is running, and otherwise behaves exactly like [delegate]: same arguments, same result, same
- * exceptions. A failure in [onStep] is swallowed, so showing the status can never change what a tool does.
- * [onStep] gets the tool name when the call starts and null when it ends.
+ * The lines shown under a reply for steps that did not fully happen (Victorious Framework, 2026-12-21; Buddy 2.8.0:
+ * "phone actions that weren't done show as such"), so a reply that says "Done" cannot hide a declined or failed tool.
+ * Steps that worked are not listed. Reasons are cut to [MAX_REASON] characters.
+ */
+internal object ChatStepOutcomes {
+    private const val MAX_REASON = 80
+
+    fun lines(outcomes: List<ToolStepOutcome>): List<String> = outcomes.mapNotNull { o ->
+        val label = ChatStatusLine.toolLabel(o.tool)
+        val why = o.reason?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }?.let { " (${it.take(MAX_REASON)})" }.orEmpty()
+        when (o.kind) {
+            ToolStepOutcome.Kind.DONE -> null
+            ToolStepOutcome.Kind.PARTLY_DONE -> "Partly done: $label$why"
+            ToolStepOutcome.Kind.NOT_DONE -> "Not done: $label$why"
+        }
+    }
+}
+
+/**
+ * Tells Chat which tool is running and how it ended, and otherwise behaves exactly like [delegate]: same arguments,
+ * same result, same exceptions. A failure in [onStep] or [onOutcome] is swallowed, so showing the status can never
+ * change what a tool does. [onStep] gets the tool name when the call starts and null when it ends; [onOutcome] gets
+ * how it ended (a thrown exception counts as not done, and is still thrown).
  */
 internal class ChatStepToolRunner(
     private val delegate: ToolRunner,
+    private val onOutcome: (ToolStepOutcome) -> Unit = {},
     private val onStep: (String?) -> Unit,
 ) : ToolRunner {
     override fun run(
@@ -82,7 +117,12 @@ internal class ChatStepToolRunner(
     ): ToolResult {
         runCatching { onStep(toolName) }
         try {
-            return delegate.run(toolName, input, retryPolicy, isCancelled, mode, initiator, grantId)
+            val result = delegate.run(toolName, input, retryPolicy, isCancelled, mode, initiator, grantId)
+            runCatching { onOutcome(ToolStepOutcome.of(toolName, result)) }
+            return result
+        } catch (t: Throwable) {
+            runCatching { onOutcome(ToolStepOutcome(toolName, ToolStepOutcome.Kind.NOT_DONE, t.javaClass.simpleName)) }
+            throw t
         } finally {
             runCatching { onStep(null) }
         }
