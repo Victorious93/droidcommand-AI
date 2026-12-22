@@ -55,6 +55,10 @@ model's stage while it works: loading, reading the request with time left, writi
    and needs the RX 6800 PC.
 4. *Done-or-not marks (S).* Buddy marks phone actions that did not happen. Show a "not done" chip on a tool step that
    was refused, timed out or failed, from the existing activity events.
+   *Built 2026-12-22 (`feat/chat-not-done-steps`):* the reply now lists "Not done: <tool> (<reason>)" or
+   "Partly done: …" lines in red under it, taken from the tool results of that turn (`ChatStepToolRunner` →
+   `ToolStepOutcome`/`ChatStepOutcomes`), not from activity events, so it also covers assistant tools that write no
+   activity row. Lines are kept for the open chat only and are not saved with the conversation. JVM-tested only.
 
 **Files likely touched.** `core-llm-local/.../LocalLlmProvider.kt`, `core-llm-local-android` engine,
 `core-llm-litert/.../LiteRtLlmProvider.kt`, `core-llm-litert-android/.../LiteRtAndroidEngine.kt`,
