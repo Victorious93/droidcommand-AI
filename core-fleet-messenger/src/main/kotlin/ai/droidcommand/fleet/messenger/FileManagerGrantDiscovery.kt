@@ -52,6 +52,11 @@ internal object FileManagerGrantDiscovery {
     fun validArguments(operation: String, args: JsonObject): Boolean {
         return when (operation) {
             ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY -> validScope(args)
+            ExternalNodeCatalog.FILE_MANAGER_REVIEW -> {
+                args.keys == setOf("botId", "conversationId", "grantId", "attachmentHandle") &&
+                    validScope(JsonObject(args.filterKeys { it == "botId" || it == "conversationId" })) &&
+                    isHandle(args["grantId"]) && isHandle(args["attachmentHandle"])
+            }
             ExternalNodeCatalog.FILE_MANAGER_FOLDER_LIST -> {
                 val required = setOf("botId", "conversationId", "grantId")
                 args.keys.containsAll(required) && (args.keys - required - "folderHandle" - "selectAttachments").isEmpty() &&
@@ -92,6 +97,19 @@ internal object FileManagerGrantDiscovery {
     private fun validName(name: String): Boolean =
         name.length in 1..160 && name.isNotBlank() && name != "." && name != ".." &&
             name.none { it == '/' || it == '\\' || it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+
+    fun validateReview(payload: JsonObject, args: JsonObject): BridgeResult<JsonObject> {
+        fun field(key: String) = (payload[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (payload.keys != setOf("attachmentHandle", "displayName", "mime", "data_b64") ||
+            payload["attachmentHandle"] != args["attachmentHandle"] ||
+            !validName(field("displayName").orEmpty()) ||
+            field("mime").orEmpty().length !in 1..128 ||
+            field("data_b64").orEmpty().length !in 4..174764
+        ) {
+            return RootForgeResult.Failure(FailureKind.MALFORMED_RESPONSE, "Invalid file review response")
+        }
+        return RootForgeResult.Success(payload)
+    }
 
     fun validateFolders(payload: JsonObject, selection: Boolean): BridgeResult<JsonObject> {
         val entries = payload["entries"] as? JsonArray
