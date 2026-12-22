@@ -23,7 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -42,8 +44,10 @@ import java.util.Locale
  * Allow screen, and this screen never answers one.
  */
 @Composable
-fun ActivityScreen(viewModel: ActivityViewModel = hiltViewModel()) {
+fun ActivityScreen(viewModel: ActivityViewModel = hiltViewModel(), initialActorId: String? = null) {
     val state by viewModel.state.collectAsState()
+    // Opened from a chat (plan R3 step 3): list that chat only, with its steps open.
+    LaunchedEffect(initialActorId) { if (initialActorId != null) viewModel.showOnly(initialActorId) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -60,7 +64,20 @@ fun ActivityScreen(viewModel: ActivityViewModel = hiltViewModel()) {
         )
         DroidNote("This list is kept in memory. It is empty after the app restarts.")
 
-        if (state.rows.isEmpty()) {
+        if (state.onlyActorId != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Showing this chat only.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { viewModel.showOnly(null) }, modifier = Modifier.testTag("activity_show_all")) { Text("Show everything") }
+            }
+        }
+
+        if (state.rows.isEmpty() && state.onlyActorId != null) {
+            DroidEmptyState(
+                icon = Icons.Filled.Timeline,
+                title = "Nothing from this chat yet",
+                body = "A helper bot chat shows up here while it works on a message. A chat assistant shows up once it uses a phone tool, such as opening an app; plain answers are not listed.",
+            )
+        } else if (state.rows.isEmpty()) {
             DroidEmptyState(
                 icon = Icons.Filled.Timeline,
                 title = "Nothing has run yet",
