@@ -82,6 +82,15 @@ class ReviewedMediaBackend(
             put("body", args["body"].orEmpty())
             put("attachments", JsonArray(listOf(attachment)))
         }
+        // Provider IO can outlive the original recipient or negotiated size limit.
+        val current = (handoff.call(MEDIA_TARGET, buildJsonObject { put("conversation", conversation) }) as? ArchiveAnswer.Ok)?.result
+        val currentLimit = (current?.get("max_inline_bytes") as? JsonPrimitive)?.intOrNull
+        if (current == null || current["conversation"] != JsonPrimitive(conversation) ||
+            current["recipient"] != JsonPrimitive(recipient) || currentLimit == null || currentLimit < payload.bytes.size
+        ) {
+            return BackendResult.Refused("recipient_unavailable", "Media target changed or became unavailable. Review again.")
+        }
+        if (!allowed()) return BackendResult.Refused("file_not_shared", "File access changed during recipient verification.")
         return when (val answer = handoff.call(HandoffWire.FROM_ARCHIVE, params)) {
             is ArchiveAnswer.Ok -> {
                 val state = (answer.result["state"] as? JsonPrimitive)?.contentOrNull
