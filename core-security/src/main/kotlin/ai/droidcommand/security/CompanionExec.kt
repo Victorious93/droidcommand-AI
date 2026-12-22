@@ -162,6 +162,21 @@ class ExecCatalog(private val entries: List<ExecCapability>) {
 enum class ExecOutcome { EXECUTED, DENIED, FAILED, EXPIRED, REFUSED, REQUIRES_CONFIRM }
 
 /**
+ * Optional privileged-tier report for `discover` (additive to v1; requests and receipts are unchanged).
+ *
+ * It describes what this build of droidcommand-AI could run at each tier right now. It is display
+ * information for the caller only: it grants nothing, adds no capability to [ExecCatalog], and every
+ * `execute` still needs the owner's Allow tap. Producing it must never spawn `su`, request a Shizuku
+ * permission or show any UI, because `discover` is answered silently.
+ */
+data class ExecTiers(val shizukuAvailable: Boolean, val rootAvailable: Boolean) {
+    companion object {
+        const val AVAILABLE = "available"
+        const val UNAVAILABLE = "unavailable"
+    }
+}
+
+/**
  * COMPANION_EXEC v1 names for Victorious Browser page-read / page-control (frozen bridge `1cd781ba`).
  * Tool names match `core-fleet-tools.BrowserPageTool`. Click/type/submit are [RiskTier.REVERSIBLE]
  * because the node confirmation-gates them; this catalog never auto-confirms.
@@ -316,9 +331,16 @@ class ExecBroker(
     private val receipts: ExecReceiptStore,
     private val auditLog: AuditLog?,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Reads the current tier report for `discover`. Null (the default) leaves the `tiers` field out,
+     * so a caller reads both optional tiers as unavailable. If it throws, `tiers` is left out too and
+     * `discover` still answers.
+     */
+    private val tiers: (() -> ExecTiers)? = null,
 ) {
     fun discover(caller: String): String {
         require(caller.isNotBlank()) { "caller identity is required" }
+        val report = tiers?.let { read -> runCatching(read).getOrNull() }
         return CompanionExec.JSON.encodeToString(
             buildJsonObject {
                 put("v", CompanionExec.CONTRACT_VERSION)
@@ -339,6 +361,15 @@ class ExecBroker(
                         },
                     ),
                 )
+                if (report != null) {
+                    put(
+                        "tiers",
+                        buildJsonObject {
+                            put("shizuku", if (report.shizukuAvailable) ExecTiers.AVAILABLE else ExecTiers.UNAVAILABLE)
+                            put("root", if (report.rootAvailable) ExecTiers.AVAILABLE else ExecTiers.UNAVAILABLE)
+                        },
+                    )
+                }
             },
         )
     }
