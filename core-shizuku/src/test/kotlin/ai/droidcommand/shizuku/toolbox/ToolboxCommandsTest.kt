@@ -20,6 +20,7 @@ private class FakeShell(var available: Boolean = true) : PrivilegedShell {
     }
     override fun readDeviceState() = PrivilegedResult.Failure("unused")
     override fun readPackageInfo(packageName: String) = PrivilegedResult.Failure("unused")
+    override fun readCrashLines(packageName: String) = PrivilegedResult.Failure("unused")
     override fun pmGrant(packageName: String, permission: String) = PrivilegedResult.Failure("unused")
 }
 

@@ -42,6 +42,10 @@ class PrivilegedUserService @Keep constructor() : IPrivilegedShell.Stub() {
         PrivilegedResultCodec.encode(PrivilegedProcessRunner.readPackageInfo(packageName))
     }
 
+    override fun readCrashLines(packageName: String): String = onWorker(25_000) {
+        PrivilegedResultCodec.encode(PrivilegedProcessRunner.readCrashLines(packageName))
+    }
+
     override fun pmGrant(packageName: String, permission: String): String = onWorker(20_000) {
         PrivilegedResultCodec.encode(PrivilegedProcessRunner.pmGrant(packageName, permission))
     }
