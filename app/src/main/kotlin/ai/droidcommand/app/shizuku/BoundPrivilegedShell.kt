@@ -54,6 +54,10 @@ class BoundPrivilegedShell(
         call { it.readPackageInfo(packageName) }
     }
 
+    override fun readCrashLines(packageName: String): PrivilegedResult = offMain {
+        call { it.readCrashLines(packageName) }
+    }
+
     override fun pmGrant(packageName: String, permission: String): PrivilegedResult = offMain {
         call { it.pmGrant(packageName, permission) }
     }
@@ -115,6 +119,6 @@ class BoundPrivilegedShell(
 
     private companion object {
         // Bumped when IPrivilegedShell gains an op, so Shizuku replaces a running older service.
-        const val USER_SERVICE_VERSION = 2
+        const val USER_SERVICE_VERSION = 3
     }
 }
