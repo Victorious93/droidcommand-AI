@@ -21,6 +21,9 @@ class NullPrivilegedShell : PrivilegedShell {
     override fun readCrashLines(packageName: String) =
         unavailable("logcat -b crash")
 
+    override fun installApk(apk: java.io.File, expectedSha256: String, packageName: String) =
+        unavailable("pm install")
+
     override fun pmGrant(packageName: String, permission: String) =
         unavailable("pm grant")
 

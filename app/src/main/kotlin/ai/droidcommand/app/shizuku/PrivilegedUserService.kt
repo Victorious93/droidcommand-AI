@@ -4,6 +4,7 @@ import ai.droidcommand.shizuku.PrivilegedProcessRunner
 import ai.droidcommand.shizuku.PrivilegedResult
 import ai.droidcommand.shizuku.PrivilegedResultCodec
 import android.content.Context
+import android.os.ParcelFileDescriptor
 import androidx.annotation.Keep
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -44,6 +45,12 @@ class PrivilegedUserService @Keep constructor() : IPrivilegedShell.Stub() {
 
     override fun readCrashLines(packageName: String): String = onWorker(25_000) {
         PrivilegedResultCodec.encode(PrivilegedProcessRunner.readCrashLines(packageName))
+    }
+
+    override fun installApk(apk: ParcelFileDescriptor, expectedSha256: String, packageName: String): String = onWorker(200_000) {
+        ParcelFileDescriptor.AutoCloseInputStream(apk).use { input ->
+            PrivilegedResultCodec.encode(PrivilegedProcessRunner.installApk(input, expectedSha256, packageName))
+        }
     }
 
     override fun pmGrant(packageName: String, permission: String): String = onWorker(20_000) {

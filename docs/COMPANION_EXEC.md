@@ -56,8 +56,8 @@ later, in that order, each as its own named capability.
 | `shizuku.device.state` | `shizuku_read_device_state` | `READ_ONLY` | none | built (JVM-tested; never run on a phone) |
 | `shizuku.package.info` | `shizuku_read_package_info` | `READ_ONLY` | `package` | built (JVM-tested; never run on a phone) |
 | `shizuku.crash.lines` | `shizuku_read_crash_lines` | `READ_ONLY` | `package` | built (JVM-tested; never run on a phone) |
-| install an APK the owner picked from a job artifact whose SHA-256 matched | new tool | `REVERSIBLE` | artifact ref | planned next |
-| grant or revoke a runtime permission for a named package | existing `shizuku_pm_grant` plus a revoke | `REVERSIBLE` | `package`, `permission` | planned last |
+| `shizuku.apk.install` | `shizuku_install_apk` | `REVERSIBLE` | `package`, `sha256` | built (JVM-tested; never run on a phone) |
+| grant or revoke a runtime permission for a named package | existing `shizuku_pm_grant` plus a revoke | `REVERSIBLE` | `package`, `permission` | planned next |
 
 * `shizuku.package.info` runs `dumpsys package <name>` in the Shizuku user service after the name passes
   `PrivilegedNames.isSafeAndroidName`, and returns only these lines from the package's own block
@@ -73,6 +73,22 @@ later, in that order, each as its own named capability.
   at 300 characters. Other apps' crashes, other tags and native crash (tombstone) lines are not returned. No
   crashes is a success with `crashes=0`. Crash messages can contain the app's own data, which is why the owner sees
   the request before it runs.
+* `shizuku.apk.install` installs an APK only when every one of these holds:
+  1. The request names `package` and `sha256` (64 lower-case hex). The caller never names a file: `apk_path` is an
+     internal input (`ExecCapability.internalInputs`), so a request that sends it is refused in `prepare`.
+  2. On the consent screen the owner taps **Pick the APK** and chooses a file with Android's file picker. DroidCommand
+     copies it into its own staging folder (`noBackupFilesDir/exec-apk`) while hashing it (`ExecApkStaging`), and Allow
+     stays off unless the copy's SHA-256 equals the request and Android reads the copy's package name as the requested one.
+  3. The owner taps **Allow**. `SecureToolExecutor` then asks again, because the tool is `SENSITIVE`.
+  4. The tool reads only a regular file directly inside that staging folder, and only for a remote (COMPANION_EXEC) caller:
+     its `requiredInitiator` is `REMOTE`, so a local planner or helper bot cannot reach it.
+  5. In the Shizuku user service, `PrivilegedProcessRunner.installApk` copies the file again from the app's file descriptor
+     into `/data/local/tmp`, re-checks size (at most 512 MiB), the ZIP header and the SHA-256, runs `pm install <copy>`,
+     and always deletes the copy. A mismatch installs nothing.
+
+  The staging folder is emptied when the consent screen opens and when it ends. A request expires in at most 2 minutes, so
+  the APK has to be on the phone already (for example in Downloads). How it gets there is not part of this capability.
+  Android still refuses an update signed by a different key than the installed app.
 * Each capability maps to a fixed-purpose tool; no capability reaches `run_shizuku_command` (`ExecShizukuCatalogTest` in `:app`).
 * The Shizuku tools are `SENSITIVE`, so `SecureToolExecutor` asks the owner again after the COMPANION_EXEC Allow tap.
 * With Shizuku not running or not granted the tool fails and the receipt is `failed`; nothing else runs. The `tiers`

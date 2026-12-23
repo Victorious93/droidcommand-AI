@@ -320,7 +320,7 @@ on-device **ApprovalPrompt**.
 ### Shizuku
 
 Shizuku / Sui privileged ADB-shell ops (`run_shizuku_command`,
-`shizuku_read_device_state`, `shizuku_read_package_info`, `shizuku_read_crash_lines`, `shizuku_pm_grant`) never auto-run. Missing
+`shizuku_read_device_state`, `shizuku_read_package_info`, `shizuku_read_crash_lines`, `shizuku_install_apk`, `shizuku_pm_grant`) never auto-run. Missing
 or not-running Shizuku degrades to unprivileged use; it does not crash
 or skip confirmation.
 

@@ -30,6 +30,13 @@ interface PrivilegedShell {
      */
     fun readCrashLines(packageName: String): PrivilegedResult
 
+    /**
+     * Installs the APK at [apk] (a file in the app's own staging folder) with `pm install`, only if its
+     * SHA-256 equals [expectedSha256]. The privileged side copies and hashes the bytes again before installing,
+     * so a file changed after the app checked it is refused. [packageName] is validated and reported.
+     */
+    fun installApk(apk: java.io.File, expectedSha256: String, packageName: String): PrivilegedResult
+
     /** `pm grant <package> <permission>` after name validation. */
     fun pmGrant(packageName: String, permission: String): PrivilegedResult
 

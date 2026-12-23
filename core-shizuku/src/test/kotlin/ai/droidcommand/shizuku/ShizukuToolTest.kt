@@ -18,6 +18,7 @@ private class RecordingShell(
     var deviceStateCalls = 0
     var lastPackageInfo: String? = null
     var lastCrashLines: String? = null
+    var lastInstall: Triple<java.io.File, String, String>? = null
 
     override fun isAvailable(): Boolean = available
 
@@ -39,6 +40,11 @@ private class RecordingShell(
 
     override fun readCrashLines(packageName: String): PrivilegedResult {
         lastCrashLines = packageName
+        return result
+    }
+
+    override fun installApk(apk: java.io.File, expectedSha256: String, packageName: String): PrivilegedResult {
+        lastInstall = Triple(apk, expectedSha256, packageName)
         return result
     }
 
@@ -140,8 +146,49 @@ class ShizukuToolTest {
     }
 
     @Test
+    fun `apk install is remote only and reads only a file inside the staging folder`() {
+        val staging = kotlin.io.path.createTempDirectory("stage").toFile()
+        val outside = kotlin.io.path.createTempDirectory("outside").toFile()
+        try {
+            val sha = "a".repeat(64)
+            val staged = java.io.File(staging, "req.apk").apply { writeBytes(byteArrayOf(0x50, 0x4B, 3, 4)) }
+            val elsewhere = java.io.File(outside, "x.apk").apply { writeBytes(byteArrayOf(0x50, 0x4B, 3, 4)) }
+            val shell = RecordingShell()
+            val tool = ShizukuTool(shell, ShizukuToolKind.APK_INSTALL, staging)
+            assertEquals("shizuku_install_apk", tool.spec.name)
+            assertEquals(setOf(ai.droidcommand.agent.Initiator.REMOTE), tool.spec.requiredInitiator)
+            assertTrue(tool.spec.requiresConfirmation)
+            val good = mapOf("package" to "com.example.app", "sha256" to sha, "apk_path" to staged.path)
+            // Missing or bad inputs never reach the shell.
+            assertIs<ToolResult.Failure>(tool.execute(good - "apk_path"))
+            assertIs<ToolResult.Failure>(tool.execute(good - "sha256"))
+            assertIs<ToolResult.Failure>(tool.execute(good + ("sha256" to "A".repeat(64))))
+            assertIs<ToolResult.Failure>(tool.execute(good + ("package" to "com.example.app; id")))
+            assertIs<ToolResult.Failure>(tool.execute(good + ("apk_path" to elsewhere.path)))
+            assertIs<ToolResult.Failure>(tool.execute(good + ("apk_path" to "${staging.path}/../${outside.name}/x.apk")))
+            assertIs<ToolResult.Failure>(tool.execute(good + ("apk_path" to java.io.File(staging, "missing.apk").path)))
+            assertEquals(null, shell.lastInstall)
+            // Without a staging folder the kind refuses everything.
+            assertIs<ToolResult.Failure>(ShizukuTool(shell, ShizukuToolKind.APK_INSTALL).execute(good))
+            assertEquals(null, shell.lastInstall)
+            // The staged file goes to the shell with the requested hash and package.
+            assertIs<ToolResult.Success>(tool.execute(good))
+            assertEquals(Triple(staged.canonicalFile, sha, "com.example.app"), shell.lastInstall)
+            assertEquals(null, shell.lastExec)
+        } finally {
+            staging.deleteRecursively()
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `other kinds are not limited to remote callers`() {
+        assertEquals(null, ShizukuTool(RecordingShell(), ShizukuToolKind.DEVICE_STATE).spec.requiredInitiator)
+    }
+
+    @Test
     fun `fixedPurpose never includes the arbitrary-command kind`() {
         val names = ShizukuTool.fixedPurpose(NullPrivilegedShell()).map { it.spec.name }
-        assertEquals(listOf("shizuku_read_device_state", "shizuku_read_package_info", "shizuku_read_crash_lines", "shizuku_pm_grant"), names)
+        assertEquals(listOf("shizuku_read_device_state", "shizuku_read_package_info", "shizuku_read_crash_lines", "shizuku_install_apk", "shizuku_pm_grant"), names)
     }
 }

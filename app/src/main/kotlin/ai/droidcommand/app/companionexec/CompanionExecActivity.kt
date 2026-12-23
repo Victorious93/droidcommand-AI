@@ -27,12 +27,16 @@ import ai.droidcommand.security.SigningCertSha256
 import ai.droidcommand.shizuku.ShizukuManager
 import ai.droidcommand.shizuku.ShizukuState
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,12 +82,19 @@ class CompanionExecActivity : ComponentActivity() {
     private lateinit var broker: ExecBroker
     private var consent: ExecConsent? = null
 
+    /** Null unless this request needs a file the owner picks (APK install); see [ExecApkStaging]. */
+    private var apkPick by mutableStateOf<ExecApkStaging.Pick?>(null)
+
+    private val pickApk = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { stagePickedApk(it) } }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // A pick from an earlier screen that ended without cleanup must never serve this request.
+        ExecApkStaging.clear(ExecApkStaging.dir(this))
         val caller = resolveCallerPackage()
         if (caller == null || InboundEntryPointCatalog.includedByPackage(caller) == null || InboundEntryPointCatalog.isExcluded(caller)) {
             cancelAndFinish()
@@ -151,6 +162,7 @@ class CompanionExecActivity : ComponentActivity() {
 
     private fun showConsent(c: ExecConsent) {
         consent = c
+        if (APK_PATH in c.capability.internalInputs) apkPick = ExecApkStaging.Pick.None
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -165,19 +177,56 @@ class CompanionExecActivity : ComponentActivity() {
                     onAllow = { decide(true) },
                     onDeny = { decide(false) },
                     onExpired = { expire() },
+                    apkPick = apkPick,
+                    onPickApk = { if (!running && !finished) pickApk.launch(arrayOf(APK_MIME)) },
                 )
             }
         }
     }
 
+    /**
+     * Copies the picked file into the staging folder and checks it against the request. Off the main thread; the screen shows
+     * the outcome, and Allow turns on only for a match.
+     */
+    private fun stagePickedApk(uri: Uri) {
+        val c = consent ?: return
+        if (running || finished) return
+        val expectedSha = c.args["sha256"].orEmpty()
+        val expectedPackage = c.args["package"].orEmpty()
+        apkPick = ExecApkStaging.Pick.Checking
+        lifecycleScope.launch(Dispatchers.IO) {
+            val result = try {
+                val input = contentResolver.openInputStream(uri) ?: throw java.io.IOException("no stream")
+                input.use { ExecApkStaging.stage(it, ExecApkStaging.dir(this@CompanionExecActivity), expectedSha, expectedPackage, ::archivePackageName) }
+            } catch (e: Exception) {
+                ExecApkStaging.Pick.Refused("Could not read the picked file (${e.javaClass.simpleName})")
+            }
+            withContext(Dispatchers.Main) { if (!finished) apkPick = result }
+        }
+    }
+
+    private fun archivePackageName(apk: File): String? {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageArchiveInfo(apk.path, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageArchiveInfo(apk.path, 0)
+        }
+        return info?.packageName
+    }
+
     private fun decide(allow: Boolean) {
         val c = consent ?: return
         if (running || finished) return
+        // An install is never allowed without a matching pick, whatever reaches this method.
+        val pick = apkPick
+        if (allow && APK_PATH in c.capability.internalInputs && pick !is ExecApkStaging.Pick.Ready) return
+        val internal = if (allow && pick is ExecApkStaging.Pick.Ready) mapOf(APK_PATH to pick.file.path) else emptyMap()
         running = true
         lifecycleScope.launch(Dispatchers.IO) {
             currentRun?.ownerDecided(allow)
             val json = try {
-                val receipt = broker.finish(c, allow)
+                val receipt = broker.finish(c, allow, internalInput = internal)
                 endRun(receipt)
                 ExecBroker.receiptToJson(receipt)
             } catch (e: Exception) {
@@ -228,6 +277,7 @@ class CompanionExecActivity : ComponentActivity() {
     private fun succeedAndFinish(json: String) {
         if (finished) return
         finished = true
+        ExecApkStaging.clear(ExecApkStaging.dir(this))
         setResult(RESULT_OK, Intent().putExtra(CompanionExec.EXTRA_RESULT_JSON, json))
         finish()
     }
@@ -235,7 +285,13 @@ class CompanionExecActivity : ComponentActivity() {
     private fun cancelAndFinish() {
         if (finished) return
         finished = true
+        ExecApkStaging.clear(ExecApkStaging.dir(this))
         setResult(RESULT_CANCELED)
         finish()
+    }
+
+    private companion object {
+        const val APK_PATH = "apk_path"
+        const val APK_MIME = "application/vnd.android.package-archive"
     }
 }
