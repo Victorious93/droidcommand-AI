@@ -15,6 +15,7 @@ class PrivilegedShellTest {
         assertIs<PrivilegedResult.Failure>(shell.readDeviceState())
         assertIs<PrivilegedResult.Failure>(shell.readPackageInfo("ai.droidcommand.app"))
         assertIs<PrivilegedResult.Failure>(shell.readCrashLines("ai.droidcommand.app"))
+        assertIs<PrivilegedResult.Failure>(shell.installApk(java.io.File("x.apk"), "0".repeat(64), "ai.droidcommand.app"))
         assertIs<PrivilegedResult.Failure>(shell.pmGrant("ai.droidcommand.app", "android.permission.INTERNET"))
     }
 

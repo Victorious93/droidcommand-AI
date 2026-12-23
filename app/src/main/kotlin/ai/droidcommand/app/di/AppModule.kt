@@ -309,7 +309,8 @@ object AppModule {
         // Fixed-purpose Shizuku operations only. The arbitrary-command kind (run_shizuku_command) is not registered: a privileged
         // shell on the phone is VictorSuite's job (its privileged switch and owner approval). scripts/ci/check_app_shell_routes.py
         // fails CI if it comes back.
-        ShizukuTool.fixedPurpose(privilegedShell).forEach { register(it) }
+        // shizuku_install_apk reads only from the COMPANION_EXEC staging folder, which only the owner's own file pick fills.
+        ShizukuTool.fixedPurpose(privilegedShell, ai.droidcommand.app.companionexec.ExecApkStaging.dir(context)).forEach { register(it) }
         register(MetasploitTool(metasploit))
         register(KaliAuthorizedScanTool(kaliPlaybookRunner))
         register(SetTool(setExecutor))

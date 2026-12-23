@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import rikka.shizuku.Shizuku
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -56,6 +57,15 @@ class BoundPrivilegedShell(
 
     override fun readCrashLines(packageName: String): PrivilegedResult = offMain {
         call { it.readCrashLines(packageName) }
+    }
+
+    override fun installApk(apk: java.io.File, expectedSha256: String, packageName: String): PrivilegedResult = offMain {
+        val fd = try {
+            ParcelFileDescriptor.open(apk, ParcelFileDescriptor.MODE_READ_ONLY)
+        } catch (t: Throwable) {
+            return@offMain PrivilegedResult.Failure("Could not open the picked APK", t)
+        }
+        fd.use { pfd -> call { it.installApk(pfd, expectedSha256, packageName) } }
     }
 
     override fun pmGrant(packageName: String, permission: String): PrivilegedResult = offMain {
@@ -119,6 +129,6 @@ class BoundPrivilegedShell(
 
     private companion object {
         // Bumped when IPrivilegedShell gains an op, so Shizuku replaces a running older service.
-        const val USER_SERVICE_VERSION = 3
+        const val USER_SERVICE_VERSION = 4
     }
 }
