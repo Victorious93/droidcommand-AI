@@ -91,4 +91,28 @@ class VictorFilesReviewPayloadTest {
         assertEquals("audio/amr", result.mime)
         assertContentEquals(amr, result.bytes)
     }
+
+    private val scope = OwnerMediaReview.Scope("bot", "a".repeat(32), "grant", handle, name, "5550100", 4096)
+
+    @Test
+    fun ownerDraftIsSingleUseAndBoundToRecipient() {
+        val ticket = assertNotNull(OwnerMediaReview.bind(scope, reply()))
+        val params = assertNotNull(ticket.consume(scope, reply()))
+        assertEquals(JsonPrimitive(ticket.draftId), params["draftId"])
+        assertEquals(JsonPrimitive(scope.recipient), params["expected_recipient"])
+        assertNull(ticket.consume(scope, reply()))
+    }
+
+    @Test
+    fun staleOrChangedReviewCannotCreateDraft() {
+        var now = 100L
+        fun bind() = assertNotNull(OwnerMediaReview.bind(scope, reply()) { now })
+        assertNull(bind().consume(scope.copy(recipient = "5550101"), reply()))
+        assertNull(bind().consume(scope.copy(grant = "other"), reply()))
+        assertNull(bind().consume(scope.copy(limit = 2048), reply()))
+        assertNull(bind().consume(scope, reply(bytes = png + byteArrayOf(1))))
+        val expired = bind()
+        now += 60_000
+        assertNull(expired.consume(scope, reply()))
+    }
 }
