@@ -468,8 +468,8 @@ class ExecBroker(
         return ExecPrepared.NeedsConsent(ExecConsent(caller, cap, req.args, req.reason, req.expiresAtMs, req))
     }
 
-    /** Called after the owner's decision on the consent screen. [allowed] is false for Deny/back. */
     /**
+     * Called after the owner's decision on the consent screen. [allowed] is false for Deny/back.
      * [internalInput] carries inputs DroidCommand adds after the owner acted on the consent screen. Only keys the capability
      * lists in [ExecCapability.internalInputs] (and never one of its caller arguments) are passed to the tool; others are dropped.
      */
