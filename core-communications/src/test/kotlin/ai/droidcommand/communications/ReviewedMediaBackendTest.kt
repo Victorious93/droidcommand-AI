@@ -25,6 +25,7 @@ class ReviewedMediaBackendTest {
 
     private inner class Channel : ArchiveChannel {
         val drafts = mutableListOf<JsonObject>()
+        var limit = 131072
         var target = uid
         var contact = recipient
         var unavailable = false
@@ -35,7 +36,7 @@ class ReviewedMediaBackendTest {
                     put("version", 1)
                     put("conversation", target)
                     put("recipient", contact)
-                    put("max_inline_bytes", 131072)
+                    put("max_inline_bytes", limit)
                 },
             )
             HandoffWire.FROM_ARCHIVE -> {
@@ -140,5 +141,43 @@ class ReviewedMediaBackendTest {
         val backend = ReviewedMediaBackend(FakeBackend(), channel, engine(), Gateway())
         assertIs<BackendResult.Uncertain>(backend.call("communications.send_mms", args, ctx))
         assertEquals(1, channel.drafts.size)
+    }
+
+    @Test fun `recipient change during read prevents draft handoff`() {
+        val channel = Channel()
+        val gateway = Gateway { channel.contact = "+15550100999" }
+        val backend = ReviewedMediaBackend(FakeBackend(), channel, engine(), gateway)
+        assertIs<BackendResult.Refused>(backend.call("communications.send_mms", args, ctx))
+        assertEquals(1, gateway.reads)
+        assertTrue(channel.drafts.isEmpty())
+    }
+
+    @Test fun `reduced inline allowance during read prevents draft handoff`() {
+        val channel = Channel()
+        val gateway = Gateway { channel.limit = jpeg.size - 1 }
+        val backend = ReviewedMediaBackend(FakeBackend(), channel, engine(), gateway)
+        assertIs<BackendResult.Refused>(backend.call("communications.send_mms", args, ctx))
+        assertEquals(1, gateway.reads)
+        assertTrue(channel.drafts.isEmpty())
+    }
+
+    @Test fun `grant revoked during final target lookup prevents media transfer`() {
+        val shares = engine()
+        val channel = Channel()
+        val gateway = Gateway()
+        var lookups = 0
+        val peer = object : ArchiveChannel {
+            override fun call(operation: String, params: JsonObject): ArchiveAnswer {
+                val answer = channel.call(operation, params)
+                if (operation == "message.draft.media_target" && ++lookups == 2) shares.revoke("grant")
+                return answer
+            }
+        }
+        val backend = ReviewedMediaBackend(FakeBackend(), peer, shares, gateway)
+        val result = assertIs<BackendResult.Refused>(backend.call("communications.send_mms", args, ctx))
+        assertEquals("file_not_shared", result.code)
+        assertEquals(2, lookups)
+        assertEquals(1, gateway.reads)
+        assertTrue(channel.drafts.isEmpty())
     }
 }

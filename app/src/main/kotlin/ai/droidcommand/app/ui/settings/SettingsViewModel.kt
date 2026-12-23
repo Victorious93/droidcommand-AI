@@ -181,6 +181,11 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setFasterEngineToolsEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(fasterEngineToolsEnabled = enabled))
+        refreshCapabilities()
+    }
+
     fun setCustomAssistantsEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(customAssistantsEnabled = enabled))
         refreshCapabilities()

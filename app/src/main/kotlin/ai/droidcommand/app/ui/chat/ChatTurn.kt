@@ -20,6 +20,7 @@ internal fun ChatUiState.afterTurn(
     localNotice: String?,
     refreshedChats: List<SavedChat>?,
     sourceEpoch: Long = documentSourceEpoch,
+    notDone: List<String> = emptyList(),
 ): ChatUiState = when (result) {
     is ChatResult.Reply -> copy(
         lines = lines + ChatLine(true, sentText.trim()) + ChatLine(
@@ -27,6 +28,7 @@ internal fun ChatUiState.afterTurn(
             result.text,
             if (sourceEpoch == documentSourceEpoch && documentRemovalsInProgress == 0) result.documentPassages else emptyList(),
             reasoning = result.reasoning,
+            notDone = notDone,
         ),
         streaming = "",
         streamingReasoning = "",

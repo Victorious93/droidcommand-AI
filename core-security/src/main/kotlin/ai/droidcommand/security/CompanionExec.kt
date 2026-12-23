@@ -146,7 +146,7 @@ class ExecCatalog(private val entries: List<ExecCapability>) {
 
     companion object {
         /**
-         * v1 catalogue: `device.apps.list` plus Victorious Browser page-read / page-control.
+         * v1 catalogue: `device.apps.list`, Victorious Browser page-read / page-control, and read-only Shizuku diagnostics.
          * Click/type/submit are [RiskTier.REVERSIBLE] and confirmation-gated by the browser
          * (`requires_confirm`); this catalog never auto-confirms them. Nothing else is reachable
          * through arguments.
@@ -154,12 +154,70 @@ class ExecCatalog(private val entries: List<ExecCapability>) {
         val DEFAULT = ExecCatalog(
             listOf(
                 ExecCapability("device.apps.list", "list_installed_apps", "List installed apps (names and package ids)", RiskTier.READ_ONLY),
-            ) + BrowserExecCapabilities.ALL,
+            ) + BrowserExecCapabilities.ALL + ShizukuExecCapabilities.ALL,
         )
     }
 }
 
 enum class ExecOutcome { EXECUTED, DENIED, FAILED, EXPIRED, REFUSED, REQUIRES_CONFIRM }
+
+/**
+ * Optional privileged-tier report for `discover` (additive to v1; requests and receipts are unchanged).
+ *
+ * It describes what this build of droidcommand-AI could run at each tier right now. It is display
+ * information for the caller only: it grants nothing, adds no capability to [ExecCatalog], and every
+ * `execute` still needs the owner's Allow tap. Producing it must never spawn `su`, request a Shizuku
+ * permission or show any UI, because `discover` is answered silently.
+ */
+data class ExecTiers(val shizukuAvailable: Boolean, val rootAvailable: Boolean) {
+    companion object {
+        const val AVAILABLE = "available"
+        const val UNAVAILABLE = "unavailable"
+    }
+}
+
+/**
+ * COMPANION_EXEC names for read-only diagnostics that droidcommand-AI runs through its own Shizuku user service
+ * (Victorious's pick on 22 Dec 2026: read-only diagnostics first; installing an APK and changing permissions come later).
+ * Each maps to a fixed-purpose `core-shizuku.ShizukuTool` that takes no command from the caller. The tool is
+ * `SENSITIVE`, so `SecureToolExecutor` asks the owner again on top of the COMPANION_EXEC Allow tap. When Shizuku is
+ * not running or not granted, the tool fails and the receipt says `failed`; nothing else runs.
+ */
+internal object ShizukuExecCapabilities {
+    /** Must equal `ShizukuToolKind.DEVICE_STATE.toolName` in core-shizuku (pinned by a test in :app). */
+    const val DEVICE_STATE_TOOL = "shizuku_read_device_state"
+
+    /** Must equal `ShizukuToolKind.PACKAGE_INFO.toolName` in core-shizuku (pinned by a test in :app). */
+    const val PACKAGE_INFO_TOOL = "shizuku_read_package_info"
+
+    /** Must equal `ShizukuToolKind.CRASH_LINES.toolName` in core-shizuku (pinned by a test in :app). */
+    const val CRASH_LINES_TOOL = "shizuku_read_crash_lines"
+
+    val ALL: List<ExecCapability> = listOf(
+        ExecCapability(
+            "shizuku.device.state",
+            DEVICE_STATE_TOOL,
+            "Read a small device snapshot through Shizuku: the privileged user id, Android version, model and device name. Read only, no arguments.",
+            RiskTier.READ_ONLY,
+        ),
+        ExecCapability(
+            "shizuku.package.info",
+            PACKAGE_INFO_TOOL,
+            "Read a short summary of one installed app through Shizuku: version, SDK levels, install and update times, installer and per-user state. " +
+                "Argument 'package' (an Android package name). Read only; no permissions, signatures or file paths are returned.",
+            RiskTier.READ_ONLY,
+            allowedArgs = setOf("package"),
+        ),
+        ExecCapability(
+            "shizuku.crash.lines",
+            CRASH_LINES_TOOL,
+            "Read the last few Java crashes of one installed app from the crash log through Shizuku (at most 3 crashes, 40 lines each). " +
+                "Argument 'package' (an Android package name). Read only; other apps' crashes are not returned. Crash messages can contain app data.",
+            RiskTier.READ_ONLY,
+            allowedArgs = setOf("package"),
+        ),
+    )
+}
 
 /**
  * COMPANION_EXEC v1 names for Victorious Browser page-read / page-control (frozen bridge `1cd781ba`).
@@ -316,9 +374,16 @@ class ExecBroker(
     private val receipts: ExecReceiptStore,
     private val auditLog: AuditLog?,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Reads the current tier report for `discover`. Null (the default) leaves the `tiers` field out,
+     * so a caller reads both optional tiers as unavailable. If it throws, `tiers` is left out too and
+     * `discover` still answers.
+     */
+    private val tiers: (() -> ExecTiers)? = null,
 ) {
     fun discover(caller: String): String {
         require(caller.isNotBlank()) { "caller identity is required" }
+        val report = tiers?.let { read -> runCatching(read).getOrNull() }
         return CompanionExec.JSON.encodeToString(
             buildJsonObject {
                 put("v", CompanionExec.CONTRACT_VERSION)
@@ -339,6 +404,15 @@ class ExecBroker(
                         },
                     ),
                 )
+                if (report != null) {
+                    put(
+                        "tiers",
+                        buildJsonObject {
+                            put("shizuku", if (report.shizukuAvailable) ExecTiers.AVAILABLE else ExecTiers.UNAVAILABLE)
+                            put("root", if (report.rootAvailable) ExecTiers.AVAILABLE else ExecTiers.UNAVAILABLE)
+                        },
+                    )
+                }
             },
         )
     }

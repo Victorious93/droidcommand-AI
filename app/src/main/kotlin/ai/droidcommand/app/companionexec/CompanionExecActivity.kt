@@ -17,12 +17,15 @@ import ai.droidcommand.security.ExecParse
 import ai.droidcommand.security.ExecPrepared
 import ai.droidcommand.security.ExecReceipt
 import ai.droidcommand.security.ExecRequest
+import ai.droidcommand.security.ExecTiers
 import ai.droidcommand.security.InboundEntryPointCatalog
 import ai.droidcommand.security.JsonFileAuditLog
 import ai.droidcommand.security.JsonFileExecReceiptStore
 import ai.droidcommand.security.NodeSignatureDecision
 import ai.droidcommand.security.PasswordPairingService
 import ai.droidcommand.security.SigningCertSha256
+import ai.droidcommand.shizuku.ShizukuManager
+import ai.droidcommand.shizuku.ShizukuState
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -65,6 +68,8 @@ class CompanionExecActivity : ComponentActivity() {
 
     @Inject lateinit var activityLog: ActivityLog
 
+    @Inject lateinit var shizukuManager: ShizukuManager
+
     /** This request's row on the Activity screen ("VictorBots asked ..."); null for discover and receipt, which run nothing. */
     @Volatile private var currentRun: ActivityRun? = null
 
@@ -95,6 +100,7 @@ class CompanionExecActivity : ComponentActivity() {
             ActivityRecordingToolRunner(runner, { currentRun }, activityLog),
             JsonFileExecReceiptStore(File(filesDir, "exec-receipts.jsonl").toPath()),
             auditLog,
+            tiers = { currentTiers() },
         )
         val request = when (val parsed = CompanionExec.parse(intent.getStringExtra(CompanionExec.EXTRA_REQUEST_JSON), System.currentTimeMillis())) {
             is ExecParse.Invalid -> {
@@ -128,6 +134,20 @@ class CompanionExecActivity : ComponentActivity() {
             }
         }
     }
+
+    /**
+     * The optional tier report for `discover`. It only reads state: it never spawns `su`, never asks
+     * for the Shizuku permission and shows nothing.
+     *  - Shizuku: available only when the binder is alive AND this app already holds the Shizuku
+     *    permission ([ShizukuState.GRANTED]); running-but-not-granted is not usable, so it reads unavailable.
+     *  - Root: always unavailable in this build. Its root tool is bound to `NullRootExecutor` in
+     *    `AppModule` (every root run is refused) and no COMPANION_EXEC capability needs root, so
+     *    reporting root as available would be false even on a rooted phone.
+     */
+    private fun currentTiers(): ExecTiers = ExecTiers(
+        shizukuAvailable = shizukuManager.state() == ShizukuState.GRANTED,
+        rootAvailable = false,
+    )
 
     private fun showConsent(c: ExecConsent) {
         consent = c

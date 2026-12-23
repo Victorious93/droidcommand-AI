@@ -17,7 +17,7 @@ wrong cert).
 
 | `task` | Request fields (all with `"v":1`) | UI | Result |
 |---|---|---|---|
-| `discover` | `request_id` | none | `{v,ok:true,contract,capabilities:[{id,description,risk,args}],expires_max_ms}` |
+| `discover` | `request_id` | none | `{v,ok:true,contract,capabilities:[{id,description,risk,args}],expires_max_ms,tiers?}` |
 | `execute` | `request_id`, `capability`, `args` (strings/numbers, ≤8), `expires_at` (epoch ms, ≤5 min ahead), `reason` | **Allow / Deny screen** | a receipt (below) |
 | `receipt` | `request_id` | none | the stored receipt, or `{ok:true,known:false}` |
 
@@ -28,12 +28,62 @@ payload at `maxChars` 16384 still fits with untrusted-content framing). A `requi
 `requires_confirm: true` and `confirm: {confirmId, op, tabId, url, summary, expiresAtMs}` copied from the node's
 result. This layer never invents a `confirmId` and never retries the mutation as if the owner had approved it.
 
+### Optional `tiers` in `discover` (added 2026-12-22, additive to v1)
+
+A `discover` reply may carry `"tiers":{"shizuku":"available|unavailable","root":"available|unavailable"}`.
+It says what this build of droidcommand-AI could run at each privileged tier right now. It is display
+information for the caller (VictorBots shows it under More → Capability tiers); it grants nothing, adds no
+capability to `ExecCatalog.DEFAULT`, and every `execute` still needs the owner's Allow tap. Requests,
+receipts and the contract version are unchanged.
+
+* **shizuku** is `available` only when the Shizuku/Sui binder is alive **and** droidcommand-AI already holds
+  the Shizuku permission (`ShizukuState.GRANTED`). Running but not granted reads `unavailable`.
+* **root** is always `unavailable` in this build: the app's root tool is bound to `NullRootExecutor`
+  (every root run is refused) and no COMPANION_EXEC capability needs root.
+* Producing the report only reads state. It never spawns `su`, never requests the Shizuku permission and
+  shows no UI, because `discover` is answered silently. If reading it fails, `tiers` is left out and
+  `discover` still answers; a build without the report (`ExecBroker(tiers = null)`) leaves it out too, which
+  a caller reads as both tiers unavailable.
+
+### Read-only Shizuku diagnostics (added 2026-12-22)
+
+Victorious's pick (22 December 2026): the first privileged phone actions a fleet app can ask for are read-only
+diagnostics, run by droidcommand-AI's own Shizuku user service. Installing an APK and changing app permissions come
+later, in that order, each as its own named capability.
+
+| Capability | Tool | Risk | Args | Status |
+|---|---|---|---|---|
+| `shizuku.device.state` | `shizuku_read_device_state` | `READ_ONLY` | none | built (JVM-tested; never run on a phone) |
+| `shizuku.package.info` | `shizuku_read_package_info` | `READ_ONLY` | `package` | built (JVM-tested; never run on a phone) |
+| `shizuku.crash.lines` | `shizuku_read_crash_lines` | `READ_ONLY` | `package` | built (JVM-tested; never run on a phone) |
+| install an APK the owner picked from a job artifact whose SHA-256 matched | new tool | `REVERSIBLE` | artifact ref | planned next |
+| grant or revoke a runtime permission for a named package | existing `shizuku_pm_grant` plus a revoke | `REVERSIBLE` | `package`, `permission` | planned last |
+
+* `shizuku.package.info` runs `dumpsys package <name>` in the Shizuku user service after the name passes
+  `PrivilegedNames.isSafeAndroidName`, and returns only these lines from the package's own block
+  (`PackageInfoSummary`): `package=`, `versionCode=` (with `minSdk`/`targetSdk`), `versionName=`,
+  `firstInstallTime=`, `lastUpdateTime=`, `installerPackageName=`, and per user `installed`, `hidden`,
+  `suspended`, `stopped`, `enabled`. Permissions, signatures, file paths and component tables are left out, so
+  the earlier plan's "granted permissions" is not part of this capability. A package that is not installed gives
+  `failed` with "is not installed". The dump may read up to 1 MiB inside the user service; only the summary
+  leaves it.
+* `shizuku.crash.lines` runs `logcat -b crash -d` in the Shizuku user service after the name check and returns
+  `CrashLogSummary`: `package=`, `crashes=<n>`, then for at most the last 3 Java crashes of that package (its
+  own process or `<package>:<name>` processes) a `--- <time>` line and at most 40 `AndroidRuntime` lines, each cut
+  at 300 characters. Other apps' crashes, other tags and native crash (tombstone) lines are not returned. No
+  crashes is a success with `crashes=0`. Crash messages can contain the app's own data, which is why the owner sees
+  the request before it runs.
+* Each capability maps to a fixed-purpose tool; no capability reaches `run_shizuku_command` (`ExecShizukuCatalogTest` in `:app`).
+* The Shizuku tools are `SENSITIVE`, so `SecureToolExecutor` asks the owner again after the COMPANION_EXEC Allow tap.
+* With Shizuku not running or not granted the tool fails and the receipt is `failed`; nothing else runs. The `tiers`
+  report above tells the caller beforehand whether Shizuku is usable.
+
 ## Security properties (each has a unit test)
 
 * **Caller identity**: `CompanionAssist.verifyCaller` (same catalogue, same password-pairing trust). The
   caller must already be `Allowed` (paired); this contract never starts pairing. No second cert list.
-* **Capability discovery**: only `ExecCatalog.DEFAULT`. v1 offers `device.apps.list` (read-only, no args) plus
-  the eight Victorious Browser page ops below. The caller cannot name a tool or pass a command; extra args
+* **Capability discovery**: only `ExecCatalog.DEFAULT`. v1 offers `device.apps.list` (read-only, no args),
+  the eight Victorious Browser page ops below, and the read-only Shizuku diagnostics in the next section. The caller cannot name a tool or pass a command; extra args
   outside each capability's `allowedArgs` are refused before consent.
 * **Victorious Browser (frozen bridge `1cd781ba`, Step 3 / VictorBots via ActionGate):**
   * Read / navigate (`risk: READ_ONLY`, node `requiresConfirm: false`):

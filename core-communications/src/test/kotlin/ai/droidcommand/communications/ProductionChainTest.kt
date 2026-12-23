@@ -168,7 +168,8 @@ class ProductionChainTest {
         val r = json(chain.call("communications.send_mms", mapOf("conversation" to uid, "attachment_ref" to path, "body" to "pic"), ctx))
         assertEquals("awaiting_owner", r.getValue("state").jsonPrimitive.content)
         assertEquals("false", r.getValue("delivery_confirmed").jsonPrimitive.content)
-        assertEquals(listOf("message.draft.media_target", HandoffWire.FROM_ARCHIVE), handoff.calls.map { it.first })
+        assertEquals(listOf("message.draft.media_target", "message.draft.media_target", HandoffWire.FROM_ARCHIVE), handoff.calls.map { it.first })
+        assertEquals(handoff.calls.first().second, handoff.calls[1].second)
         val draft = handoff.calls.last().second
         assertEquals("mms", draft.getValue("channel").jsonPrimitive.content)
         assertEquals(recipient, draft.getValue("expected_recipient").jsonPrimitive.content)

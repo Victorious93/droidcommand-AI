@@ -48,6 +48,12 @@ model's stage while it works: loading, reading the request with time left, writi
 2. *Tools on LiteRT (M).* Use LiteRT-LM's function-calling support if the pinned version has it **[Guessing]**; if
    not, reuse `LocalToolProtocol`'s constrained `<tool_call>` text format on that engine. Keep every call behind
    `SecureToolExecutor` and the approval prompt, unchanged.
+   *Built 2026-12-22 (`feat/litert-tools`), JVM-tested, not device-tested:* the text-format route, behind a new
+   Advanced switch "Faster engine tools" (off by default; a settings restore turns it off). LiteRT-LM's own
+   function calling in the pinned SDK 0.20.1 was not used: its API could not be read from this session (Google's
+   Maven repository is blocked here). The model gets the same `<tool_call>` system block and history rendering as
+   the GGUF engine, and its reply is parsed strictly by `LocalToolProtocol.parse`; LiteRT-LM is not held to a
+   grammar, so a malformed call is refused and nothing runs. Works only with a model trained on that format.
 3. *A recommended phone model (M).* Pick one small open model with a licence that allows redistribution or
    download-on-request (Gemma's terms need reading first **[Likely]** an owner decision), add it to the Models
    screen as an optional download with a pinned SHA-256, and run the existing screen benchmark
@@ -55,6 +61,10 @@ model's stage while it works: loading, reading the request with time left, writi
    and needs the RX 6800 PC.
 4. *Done-or-not marks (S).* Buddy marks phone actions that did not happen. Show a "not done" chip on a tool step that
    was refused, timed out or failed, from the existing activity events.
+   *Built 2026-12-22 (`feat/chat-not-done-steps`):* the reply now lists "Not done: <tool> (<reason>)" or
+   "Partly done: …" lines in red under it, taken from the tool results of that turn (`ChatStepToolRunner` →
+   `ToolStepOutcome`/`ChatStepOutcomes`), not from activity events, so it also covers assistant tools that write no
+   activity row. Lines are kept for the open chat only and are not saved with the conversation. JVM-tested only.
 
 **Files likely touched.** `core-llm-local/.../LocalLlmProvider.kt`, `core-llm-local-android` engine,
 `core-llm-litert/.../LiteRtLlmProvider.kt`, `core-llm-litert-android/.../LiteRtAndroidEngine.kt`,
@@ -123,6 +133,11 @@ working or waiting for you; Activity lists current, past and scheduled tasks.
    `ActivityBoard` rather than a second state machine.
 3. *Activity link (S).* Tapping the status opens the existing Activity screen filtered to this chat's runs, which
    already covers Gemini's current/past list. Scheduled runs come from VictorTasker where present.
+   *Built 2026-12-22 (`feat/chat-activity-link`), JVM-tested, not device-tested:* a separate Activity button (the
+   status pill already opens the chat options) beside the pill, shown for a helper-bot chat and for an assistant
+   that has phone tools. It opens Activity listing only that chat, steps open, with "Show everything". Assistant
+   turns are now recorded as runs from their first tool call (`LazyTurnRun`), so plain answers stay off the list;
+   an approval they wait on now also counts as "Waiting for you" there. Scheduled runs are not in this slice.
 
 **Files likely touched.** `app/.../ui/chat/ChatViewModel.kt`, `ChatScreen.kt`, `ChatTurn.kt` (queue-aware
 `afterTurn`), `core-activity/.../ActivityBoard.kt` (a chat-scoped filter), the Activity screen.

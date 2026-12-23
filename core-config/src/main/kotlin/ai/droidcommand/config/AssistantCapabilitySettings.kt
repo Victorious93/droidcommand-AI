@@ -41,6 +41,7 @@ enum class AssistantCapability(val wireName: String) {
     CLOUD_BACKUP_PROVIDER("cloudBackupProviderEnabled"),
     TALK_TO_PC("talkToPcEnabled"),
     FOLDED_THINKING("showFoldedThinkingEnabled"),
+    FASTER_ENGINE_TOOLS("fasterEngineToolsEnabled"),
 }
 
 data class AssistantCapabilitySettings(
@@ -70,6 +71,8 @@ data class AssistantCapabilitySettings(
     val cloudBackupProviderEnabled: Boolean = false,
     val talkToPcEnabled: Boolean = false,
     val showFoldedThinkingEnabled: Boolean = false,
+    /** Offer helper-bot tools to a faster-engine (LiteRT-LM) model, in the `<tool_call>` text format (plan R1 step 2). */
+    val fasterEngineToolsEnabled: Boolean = false,
 ) {
     fun isEnabled(capability: AssistantCapability): Boolean = when (capability) {
         AssistantCapability.MCP_CLIENT -> mcpClientEnabled
@@ -98,6 +101,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.CLOUD_BACKUP_PROVIDER -> cloudBackupProviderEnabled
         AssistantCapability.TALK_TO_PC -> talkToPcEnabled
         AssistantCapability.FOLDED_THINKING -> showFoldedThinkingEnabled
+        AssistantCapability.FASTER_ENGINE_TOOLS -> fasterEngineToolsEnabled
     }
 
     /**
@@ -133,6 +137,7 @@ data class AssistantCapabilitySettings(
             AssistantCapability.CLOUD_BACKUP_PROVIDER -> copy(cloudBackupProviderEnabled = enabled)
             AssistantCapability.TALK_TO_PC -> copy(talkToPcEnabled = enabled)
             AssistantCapability.FOLDED_THINKING -> copy(showFoldedThinkingEnabled = enabled)
+            AssistantCapability.FASTER_ENGINE_TOOLS -> copy(fasterEngineToolsEnabled = enabled)
         }
 
     /** Every [AssistantCapability] off. Used by settings-backup restore. */
@@ -185,6 +190,7 @@ data class AssistantCapabilitySettings(
                 cloudBackupProviderEnabled = reader.optionalBoolean(ConfigKeys.CLOUD_BACKUP_PROVIDER_ENABLED),
                 talkToPcEnabled = reader.optionalBoolean(ConfigKeys.TALK_TO_PC_ENABLED),
                 showFoldedThinkingEnabled = reader.optionalBoolean(ConfigKeys.FOLDED_THINKING_ENABLED),
+                fasterEngineToolsEnabled = reader.optionalBoolean(ConfigKeys.FASTER_ENGINE_TOOLS_ENABLED),
             )
         }
     }

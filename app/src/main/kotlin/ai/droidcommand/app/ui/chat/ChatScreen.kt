@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -113,7 +114,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
  * model field is still free text because model ids change and no list here was verified.
  */
 @Composable
-fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> Unit = {}, onOpenPcHosts: () -> Unit = {}) {
+fun ChatScreen(
+    viewModel: ChatViewModel = hiltViewModel(),
+    onOpenModels: () -> Unit = {},
+    onOpenPcHosts: () -> Unit = {},
+    onOpenActivity: (String) -> Unit = {},
+) {
     val state by viewModel.state.collectAsState()
     val quickCommands: QuickCommandViewModel = hiltViewModel()
     LaunchedEffect(Unit) {
@@ -204,6 +210,8 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel(), onOpenModels: () -> U
             newChatEnabled = !state.sending,
             libraryOpen = libraryOpen,
             onToggleLibrary = { libraryOpen = !libraryOpen },
+            activityActorId = state.activityActorId,
+            onOpenActivity = onOpenActivity,
         )
         if (state.assistantsEnabled && state.assistants.isNotEmpty()) {
             LazyRow(
@@ -392,6 +400,8 @@ private fun Header(
     newChatEnabled: Boolean,
     libraryOpen: Boolean,
     onToggleLibrary: () -> Unit,
+    activityActorId: String? = null,
+    onOpenActivity: (String) -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ScreenTitleWithHelp("AI Chat", ScreenHelpCatalog.CHAT)
@@ -419,6 +429,12 @@ private fun Header(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+            // This chat's steps on the Activity screen (plan R3 step 3): a helper bot, or an assistant that has phone tools.
+            if (activityActorId != null) {
+                DroidIconButton(onClick = { onOpenActivity(activityActorId) }, modifier = Modifier.testTag("chat_open_activity")) {
+                    Icon(Icons.Filled.Timeline, contentDescription = "Activity for this chat", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             DroidIconButton(onClick = onToggleLibrary) {
@@ -891,6 +907,10 @@ private fun MessageBubble(
                             // Long-press selects text, so a reply can be copied (there was no way to copy before).
                             SelectionContainer { Text(presentation.text, color = scheme.onSurface) }
                         }
+                    }
+                    // Steps that were declined, failed or only partly done, so the reply's wording cannot hide them.
+                    line.notDone.forEach { step ->
+                        Text(step, color = scheme.error, fontSize = 12.sp, modifier = Modifier.testTag("chat_not_done"))
                     }
                     if (line.documentPassages.isNotEmpty()) {
                         DocumentSources(line.documentPassages, documentNames)

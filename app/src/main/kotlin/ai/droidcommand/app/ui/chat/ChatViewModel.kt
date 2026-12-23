@@ -131,6 +131,8 @@ data class ChatLine(
     val text: String,
     val documentPassages: List<Chunk> = emptyList(),
     val reasoning: String? = null,
+    /** Tool steps of this reply that were declined, failed or only partly done ("Not done: …"); shown under it. */
+    val notDone: List<String> = emptyList(),
 ) {
     /** Speak mode / TTS uses the answer only. Reasoning is never spoken. */
     fun speechText(): String = text
@@ -254,6 +256,8 @@ data class ChatUiState(
     /** Helper bot from the Bot maker whose instructions are used instead of the skill while it runs. */
     val activeBotName: String? = null,
     val activeBotPrompt: String? = null,
+    /** This chat's row on the Activity screen (`bot:<id>` for a helper bot, `chat:assistant:<id>` for an assistant with tools); null when none. */
+    val activityActorId: String? = null,
     /** Custom assistants (off by default). Empty and Default when the switch is off so Chat looks like today. */
     val assistantsEnabled: Boolean = false,
     val assistants: List<CustomAssistant> = emptyList(),
@@ -374,6 +378,13 @@ class ChatViewModel @Inject constructor(
     /** The Activity-screen run for the helper bot's message being answered now; null between messages. Read from the model's thread. */
     @Volatile private var botRun: ActivityRun? = null
 
+    /**
+     * A chat assistant with tools gets an Activity run from its first tool call in a turn (plain answers are not listed),
+     * so the chat header can open its steps (plan R3 step 3). [assistantActor] is null when the assistant has no tools.
+     */
+    @Volatile private var assistantActor: ActivityActor? = null
+    private val assistantRun = LazyTurnRun()
+
     @Volatile private var handsFreeRound = false
 
     /** Chat is on screen and may run the wake-word listener if the user setting is on. */
@@ -490,6 +501,9 @@ class ChatViewModel @Inject constructor(
             }
         }
     }
+
+    /** How each tool of the current turn ended; read when the reply arrives. Cleared when a message is sent. */
+    private val turnOutcomes = java.util.Collections.synchronizedList(mutableListOf<ToolStepOutcome>())
 
     init {
         // The approval dialog is shared by the whole app; the header only says "Waiting for you" while one of this
@@ -627,11 +641,24 @@ class ChatViewModel @Inject constructor(
         val assistant = AssistantRuntime.active(assistantStore, featureOn)
         if (!featureOn || !AssistantToolPolicy.restricts(assistant)) {
             session.setToolAccess(null)
+            assistantActor = null
+            mutableState.update { it.copy(activityActorId = null) }
             return
         }
         val specs = toolRegistry.list()
         val allowed = AssistantToolPolicy.narrow(assistant.allowedTools, specs.map { it.name }.toSet())
-        session.setToolAccess(ChatStepToolRunner(NarrowingToolRunner(toolRunner, allowed), ::onToolStep), AssistantToolPolicy.offered(specs, allowed))
+        val actor = ActivityActor("chat:assistant:${assistant.id}", assistant.name.ifBlank { "Chat assistant" })
+        assistantActor = actor
+        mutableState.update { it.copy(activityActorId = actor.id) }
+        // Outer wrapper: header status and "not done" lines. Inner: the Activity run, started at the first tool call.
+        session.setToolAccess(
+            ChatStepToolRunner(
+                ActivityRecordingToolRunner(NarrowingToolRunner(toolRunner, allowed), assistantRun::current, activityLog),
+                onOutcome = ::onToolOutcome,
+                onStep = ::onToolStep,
+            ),
+            AssistantToolPolicy.offered(specs, allowed),
+        )
     }
 
     /**
@@ -962,6 +989,7 @@ class ChatViewModel @Inject constructor(
             )
         }
         sendJob?.cancel()
+        turnOutcomes.clear()
         val stop = AtomicBoolean(false)
         stopRequested = stop
         inFlightText = text
@@ -996,6 +1024,8 @@ class ChatViewModel @Inject constructor(
                 ActivityRun.start(ActivityActor("bot:${bot.id}", bot.name), "Working on a message", activityLog)
             }
             botRun = turnRun
+            assistantRun.end { it.cancel("Replaced by a newer message") }
+            assistantRun.open(if (activeBot == null) assistantActor else null, activityLog)
             // list() also registers the models with the repository before the first on-device turn.
             val route = ChatRoute.decide(
                 selectedLocalId = turn.activeLocalModelId,
@@ -1092,14 +1122,22 @@ class ChatViewModel @Inject constructor(
                 }
                 if (botRun === run) botRun = null
             }
+            assistantRun.end { run ->
+                when {
+                    cancelled -> run.cancel("Stopped")
+                    result is ChatResult.Failure -> run.fail(result.message)
+                    else -> run.finish("Replied")
+                }
+            }
             if (!cancelled) {
+                val outcomeLines = ChatStepOutcomes.lines(synchronized(turnOutcomes) { turnOutcomes.toList() })
                 val routeSummary = when (result) {
                     is ChatResult.Reply -> result.route?.summary()
                     is ChatResult.Failure -> result.route?.summary()
                 }
                 mutableState.update {
                     if (it.conversationId != current.conversationId) return@update it
-                    it.afterTurn(result, text, null, refreshedChats, current.documentSourceEpoch).copy(routeSummary = routeSummary)
+                    it.afterTurn(result, text, null, refreshedChats, current.documentSourceEpoch, notDone = outcomeLines).copy(routeSummary = routeSummary)
                 }
                 if (result is ChatResult.Reply) {
                     val spoken = ChatLine(false, result.text, reasoning = result.reasoning).speechText()
@@ -1616,7 +1654,7 @@ class ChatViewModel @Inject constructor(
         val allowed = mcpAllowed + botKit?.names.orEmpty()
         applyBotToolAccess(allowed)
         mutableState.update {
-            it.copy(activeBotName = bot.name, activeBotPrompt = botPrompt(bot, allowed), notice = "Running helper bot \"${bot.name}\".")
+            it.copy(activeBotName = bot.name, activeBotPrompt = botPrompt(bot, allowed), activityActorId = "bot:${bot.id}", notice = "Running helper bot \"${bot.name}\".")
         }
         applyChatSystemPrompt(mutableState.value)
         activeBot = bot
@@ -1667,7 +1705,8 @@ class ChatViewModel @Inject constructor(
             // The outer wrapper only tells the header which tool is running.
             ChatStepToolRunner(
                 ActivityRecordingToolRunner(HelperBotTools.scopedRunner(botRunner ?: toolRunner, allowed), { botRun }, activityLog),
-                ::onToolStep,
+                onOutcome = ::onToolOutcome,
+                onStep = ::onToolStep,
             ),
             HelperBotTools.offeredTools(toolRegistry, allowed) + kit?.specs.orEmpty(),
         )
@@ -1676,6 +1715,10 @@ class ChatViewModel @Inject constructor(
     /** Called on the model's thread when one of this chat's tools starts (its name) or ends (null). */
     private fun onToolStep(step: String?) {
         mutableState.update { it.copy(toolStep = step) }
+    }
+
+    private fun onToolOutcome(outcome: ToolStepOutcome) {
+        turnOutcomes += outcome
     }
 
     private fun botPrompt(bot: HelperBot, allowed: Set<String>): String {
@@ -1697,7 +1740,7 @@ class ChatViewModel @Inject constructor(
         botKit = null
         botRunner = null
         session.setToolAccess(null)
-        mutableState.update { it.copy(activeBotName = null, activeBotPrompt = null, notice = null, botToolStatus = null) }
+        mutableState.update { it.copy(activeBotName = null, activeBotPrompt = null, activityActorId = null, notice = null, botToolStatus = null) }
         applyAssistantToolsIfNoBot()
         applyChatSystemPrompt(mutableState.value)
     }
