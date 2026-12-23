@@ -395,3 +395,6 @@ Restore the emulator to a clean state after each run. Record exact app and
 fixture builds, API, instrumentation outcomes, and redacted counters. A passing
 same-UID test or a screenshot alone cannot substitute for this cross-UID test.
 
+## Planned: inactivity wipe and remote wipe
+
+Not built. The plan, the Android rules it depends on and what each tier (none, Shizuku, root) can and cannot do are in [DEVICE_WIPE_PLAN.md](DEVICE_WIPE_PLAN.md).
