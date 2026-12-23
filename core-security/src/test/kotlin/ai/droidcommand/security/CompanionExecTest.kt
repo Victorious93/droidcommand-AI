@@ -257,6 +257,62 @@ class CompanionExecTest {
     }
 
     @Test
+    fun `shizuku apk install takes package and sha256, gets the picked file only from DroidCommand, and runs only after Allow`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.apk.install"))
+        assertEquals(RiskTier.REVERSIBLE, cap.risk)
+        assertEquals(setOf("package", "sha256"), cap.allowedArgs)
+        assertEquals(setOf("apk_path"), cap.internalInputs)
+        assertEquals("shizuku_install_apk", cap.toolName)
+        val discovered = rig().broker.discover(caller)
+        assertTrue(discovered.contains("shizuku.apk.install"))
+        assertFalse(discovered.contains("apk_path"), "internal inputs are not advertised")
+
+        val install = object : Tool {
+            val inputs = mutableListOf<Map<String, String>>()
+            override val spec = ToolSpec(
+                name = "shizuku_install_apk",
+                description = "d",
+                securityLevel = SecurityLevel.SENSITIVE,
+                requiredInitiator = setOf(Initiator.REMOTE),
+            )
+            override fun execute(input: Map<String, String>): ToolResult {
+                inputs += input
+                return ToolResult.Success("Installed com.example.app")
+            }
+        }
+        val registry = ToolRegistry().apply { register(install) }
+        val sm = AgentStateMachine()
+        val audit = InMemoryAuditLog()
+        val secure = SecureToolExecutor(
+            registry,
+            ToolExecutor(registry, sm, sleep = { }),
+            sm,
+            SecurityPolicyEnforcer(SecurityPolicy(rootEnabled = false)),
+            ApprovalPrompt { true },
+            auditLog = audit,
+        )
+        val broker = ExecBroker(ExecCatalog.DEFAULT, secure, InMemoryExecReceiptStore(), audit, { now })
+        val sha = "a".repeat(64)
+        val args = ""","args":{"package":"com.example.app","sha256":"$sha"}"""
+
+        // A caller can never name the staged file itself.
+        assertIs<ExecPrepared.Rejected>(
+            broker.prepare(caller, parsed(exec(id = "req-0026-arg", cap = "shizuku.apk.install", extra = ""","args":{"package":"com.example.app","sha256":"$sha","apk_path":"/sdcard/x.apk"}"""))),
+        )
+        // Deny: nothing runs, even with a picked file.
+        val denied = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0027-den", cap = "shizuku.apk.install", extra = args))))
+        assertEquals(ExecOutcome.DENIED, broker.finish(denied.consent, allowed = false, internalInput = mapOf("apk_path" to "/staged/a.apk")).outcome)
+        assertTrue(install.inputs.isEmpty())
+        // Allow: the tool gets the caller's two arguments plus the staged path DroidCommand adds; any other key is dropped.
+        val allowed = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0028-ok", cap = "shizuku.apk.install", extra = args))))
+        val receipt = broker.finish(allowed.consent, allowed = true, internalInput = mapOf("apk_path" to "/staged/a.apk", "sha256" to "b".repeat(64), "cmd" to "id"))
+        assertEquals(ExecOutcome.EXECUTED, receipt.outcome)
+        assertEquals(listOf(mapOf("package" to "com.example.app", "sha256" to sha, "apk_path" to "/staged/a.apk")), install.inputs)
+        // A capability with no internal inputs never receives one.
+        assertTrue(assertNotNull(ExecCatalog.DEFAULT.get("shizuku.package.info")).internalInputs.isEmpty())
+    }
+
+    @Test
     fun `discover leaves tiers out when no tier report is wired`() {
         val json = Json.parseToJsonElement(rig().broker.discover(caller)).jsonObject
         assertNull(json["tiers"], "a build without a tier report must not invent one")

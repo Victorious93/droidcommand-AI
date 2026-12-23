@@ -28,7 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-/** Shows exactly what will run. [onAllow] is only reachable from the Allow tap; nothing auto-approves. */
+/**
+ * Shows exactly what will run. [onAllow] is only reachable from the Allow tap; nothing auto-approves.
+ * [apkPick] is non-null only for a capability that needs a file the owner picks (APK install): Allow stays disabled until
+ * the pick is [ExecApkStaging.Pick.Ready], meaning its SHA-256 and package name match the request.
+ */
 @Composable
 fun CompanionExecConsentScreen(
     consent: ExecConsent,
@@ -36,6 +40,8 @@ fun CompanionExecConsentScreen(
     onAllow: () -> Unit,
     onDeny: () -> Unit,
     onExpired: () -> Unit,
+    apkPick: ExecApkStaging.Pick? = null,
+    onPickApk: () -> Unit = {},
 ) {
     var remainingMs by remember { mutableLongStateOf(consent.expiresAtMs - System.currentTimeMillis()) }
     LaunchedEffect(consent.expiresAtMs) {
@@ -63,6 +69,24 @@ fun CompanionExecConsentScreen(
                     SectionLabel("Reason given by the caller (not verified)")
                     Text(consent.reason, style = MaterialTheme.typography.bodyMedium)
                 }
+                if (apkPick != null) {
+                    Spacer(Modifier.height(8.dp))
+                    SectionLabel("APK to install (you pick it)")
+                    Text(
+                        when (apkPick) {
+                            ExecApkStaging.Pick.None -> "No file picked yet. Allow stays off until you pick the APK and it matches."
+                            ExecApkStaging.Pick.Checking -> "Checking the file…"
+                            is ExecApkStaging.Pick.Ready ->
+                                "Matches: ${apkPick.packageName}, ${apkPick.bytes} bytes, SHA-256 ${apkPick.sha256}"
+                            is ExecApkStaging.Pick.Refused -> "Not usable: ${apkPick.reason}. Nothing will be installed."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    DroidSecondaryButton(onClick = onPickApk, enabled = !running && apkPick != ExecApkStaging.Pick.Checking) {
+                        Text(if (apkPick is ExecApkStaging.Pick.Ready) "Pick a different file" else "Pick the APK")
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Allow runs this one request and nothing else. It is not a standing permission. " +
@@ -73,7 +97,8 @@ fun CompanionExecConsentScreen(
             Spacer(Modifier.weight(1f))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 DroidSecondaryButton(onClick = onDeny, enabled = !running, modifier = Modifier.weight(1f)) { Text("Deny") }
-                DroidPrimaryButton(onClick = onAllow, enabled = !running && remainingMs > 0, modifier = Modifier.weight(1f)) { Text("Allow") }
+                val pickOk = apkPick == null || apkPick is ExecApkStaging.Pick.Ready
+                DroidPrimaryButton(onClick = onAllow, enabled = !running && remainingMs > 0 && pickOk, modifier = Modifier.weight(1f)) { Text("Allow") }
             }
         }
     }

@@ -38,6 +38,15 @@ class ExecShizukuCatalogTest {
     }
 
     @Test
+    fun `apk install capability maps to the registered Shizuku install tool`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.apk.install"))
+        assertEquals(ShizukuToolKind.APK_INSTALL.toolName, cap.toolName)
+        assertEquals(RiskTier.REVERSIBLE, cap.risk)
+        assertEquals(setOf("package", "sha256"), cap.allowedArgs)
+        assertEquals(setOf("apk_path"), cap.internalInputs)
+    }
+
+    @Test
     fun `no COMPANION_EXEC capability reaches the arbitrary Shizuku command or pm grant`() {
         val tools = ExecCatalog.DEFAULT.all().map { it.toolName }
         assertTrue(ShizukuToolKind.EXEC.toolName !in tools)
