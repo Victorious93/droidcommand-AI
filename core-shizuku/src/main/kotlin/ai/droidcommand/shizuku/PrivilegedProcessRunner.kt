@@ -107,6 +107,53 @@ object PrivilegedProcessRunner {
         return PrivilegedResult.Success(0, CrashLogSummary.from(packageName, result.stdout), "", timedOut = false)
     }
 
+    /** Where the user service stages an APK before `pm install`; the shell user can write here. */
+    const val INSTALL_STAGING_DIR = "/data/local/tmp"
+
+    /**
+     * Runs inside the Shizuku user service. Copies [apk] (read from the app's file descriptor) to a private
+     * staging file while hashing it, refuses a size, format or SHA-256 mismatch, then runs
+     * `pm install <staged file>` and always deletes the staged copy.
+     */
+    fun installApk(
+        apk: InputStream,
+        expectedSha256: String,
+        packageName: String,
+        stagingDir: java.io.File = java.io.File(INSTALL_STAGING_DIR),
+        maxBytes: Long = ApkInstallCheck.MAX_APK_BYTES,
+        install: (List<String>) -> PrivilegedResult = { run(it, 180_000) },
+    ): PrivilegedResult {
+        if (!PrivilegedNames.isSafeAndroidName(packageName)) return PrivilegedResult.Failure("Invalid package name")
+        if (!ApkInstallCheck.isSha256Hex(expectedSha256)) return PrivilegedResult.Failure("Invalid SHA-256")
+        val staged = try {
+            java.io.File.createTempFile("dca-install-", ".apk", stagingDir)
+        } catch (t: Throwable) {
+            return PrivilegedResult.Failure("Could not stage the APK", t)
+        }
+        try {
+            staged.setReadable(false, false)
+            staged.setReadable(true, true)
+            when (val copy = ApkInstallCheck.copyHashing(apk, staged, maxBytes)) {
+                is ApkInstallCheck.Copy.Refused -> return PrivilegedResult.Failure("${copy.reason}. Nothing was installed.")
+                is ApkInstallCheck.Copy.Ok -> if (copy.sha256 != expectedSha256) {
+                    return PrivilegedResult.Failure("The APK's SHA-256 does not match the one requested. Nothing was installed.")
+                }
+            }
+            val result = install(listOf("pm", "install", staged.absolutePath))
+            return when {
+                result !is PrivilegedResult.Success -> result
+                result.timedOut -> PrivilegedResult.Failure("pm install timed out; check the app list before trying again")
+                result.exitCode == 0 && result.stdout.lineSequence().any { it.trim().equals("Success", ignoreCase = true) } ->
+                    PrivilegedResult.Success(0, "Installed $packageName (SHA-256 $expectedSha256).", "", timedOut = false)
+                else -> PrivilegedResult.Failure(
+                    "pm install did not succeed: " + result.stderr.ifBlank { result.stdout }.trim().take(300).ifBlank { "exit code ${result.exitCode}" },
+                )
+            }
+        } finally {
+            staged.delete()
+        }
+    }
+
     fun pmGrant(packageName: String, permission: String): PrivilegedResult {
         if (!PrivilegedNames.isSafeAndroidName(packageName)) {
             return PrivilegedResult.Failure("Invalid package name")

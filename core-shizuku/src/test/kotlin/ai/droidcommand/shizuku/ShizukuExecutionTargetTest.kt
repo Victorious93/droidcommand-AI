@@ -27,6 +27,8 @@ private class TargetShell(
 
     override fun readCrashLines(packageName: String) = result
 
+    override fun installApk(apk: java.io.File, expectedSha256: String, packageName: String) = result
+
     override fun pmGrant(packageName: String, permission: String) = result
 }
 
