@@ -24,6 +24,12 @@ interface PrivilegedShell {
      */
     fun readPackageInfo(packageName: String): PrivilegedResult
 
+    /**
+     * The last few Java crashes of one package from the crash log buffer (`logcat -b crash -d`), bounded,
+     * after name validation. Read only. No crashes is a success with `crashes=0`.
+     */
+    fun readCrashLines(packageName: String): PrivilegedResult
+
     /** `pm grant <package> <permission>` after name validation. */
     fun pmGrant(packageName: String, permission: String): PrivilegedResult
 
