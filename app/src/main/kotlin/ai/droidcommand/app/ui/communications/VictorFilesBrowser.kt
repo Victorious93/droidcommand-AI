@@ -1,6 +1,7 @@
 package ai.droidcommand.app.ui.communications
 
 import ai.droidcommand.app.communications.CommsStores
+import ai.droidcommand.communications.OwnerMediaReview
 import ai.droidcommand.communications.VictorFilesMediaCheck
 import ai.droidcommand.fleet.messenger.ExternalNodeCatalog
 import ai.droidcommand.fleet.messenger.FleetMessengerController
@@ -29,7 +30,9 @@ import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -58,7 +61,12 @@ class VictorFilesBrowserViewModel @Inject constructor(
         return checkedMmsTarget(conversation, response.payload)
     }
 
-    internal suspend fun checkFile(page: FolderPage, choice: Pair<String, String>, mms: Boolean): String? =
+    internal suspend fun checkFile(
+        page: FolderPage,
+        choice: Pair<String, String>,
+        mms: Boolean,
+        review: OwnerMediaReview? = null,
+    ): Pair<String, OwnerMediaReview?>? =
         withContext(Dispatchers.IO) {
             val grant = page.grant ?: return@withContext null
             if (stopped || !page.selection) return@withContext null
@@ -77,9 +85,26 @@ class VictorFilesBrowserViewModel @Inject constructor(
             val file = VictorFilesMediaCheck.inspect(result.payload, choice.first, choice.second) ?: return@withContext null
             if (stopped) return@withContext null
             val info = "${file.mime} · ${file.size} bytes"
-            if (before == null) return@withContext "$info · Passed local media checks"
+            if (before == null) return@withContext "$info · Passed local media checks" to null
             if (file.size > before.limit || target(page.conversation) != before || stopped) return@withContext null
-            "$info · VictorSMS recipient ${before.recipient} · No draft created"
+            val scope = OwnerMediaReview.Scope(page.bot, page.conversation, grant, choice.first, choice.second, before.recipient, before.limit)
+            if (review == null) {
+                val ticket = OwnerMediaReview.bind(scope, result.payload) ?: return@withContext null
+                return@withContext "$info · VictorSMS recipient ${before.recipient} · Check valid for 60 seconds" to ticket
+            }
+            val params = review.consume(scope, result.payload) ?: return@withContext null
+            currentCoroutineContext().ensureActive()
+            if (stopped) return@withContext null
+            val receipt = controller.callApprovalGated(
+                ExternalNodeCatalog.VICTOR_SMS.id, ExternalNodeCatalog.VICTOR_SMS_DRAFT_FROM_ARCHIVE, params,
+            )
+            if (receipt is LiveCallResult.Success && receipt.payload["draftId"] == JsonPrimitive(review.draftId) &&
+                receipt.payload["state"] == JsonPrimitive("received")
+            ) {
+                "Draft received. Review it in VictorSMS before sending." to null
+            } else {
+                "Draft status uncertain. Check VictorSMS before trying again." to null
+            }
         }
 
     internal suspend fun read(page: FolderPage): JsonObject? = withContext(Dispatchers.IO) {
@@ -190,27 +215,35 @@ internal fun VictorFilesBrowser(onClose: () -> Unit, vm: VictorFilesBrowserViewM
                         picked?.let { choice ->
                             Text("Selected for review · ${choice.second}")
                             key(choice) {
+                                var ticket by remember { mutableStateOf<OwnerMediaReview?>(null) }
+                                var creating by remember { mutableStateOf(false) }
                                 var mms by remember { mutableStateOf(false) }
                                 var checking by remember { mutableStateOf(false) }
                                 var feedback by remember { mutableStateOf<String?>(null) }
                                 if (checking) {
                                     LaunchedEffect(choice) {
+                                        val attempt = if (creating) ticket else null
+                                        ticket = null
                                         val summary = try {
-                                            vm.checkFile(current, choice, mms)
+                                            vm.checkFile(current, choice, mms, attempt)
                                         } catch (cancelled: CancellationException) {
                                             throw cancelled
                                         } catch (_: Exception) {
                                             null
                                         }
-                                        feedback = summary ?: if (mms) {
+                                        ticket = summary?.second
+                                        feedback = summary?.first ?: if (creating) {
+                                            "Draft unconfirmed. Check VictorSMS before checking the file again."
+                                        } else if (mms) {
                                             "Could not verify a stable VictorSMS recipient and compatible file."
                                         } else {
                                             "Check access in VictorFiles, reselect the file and verify its type and size."
                                         }
+                                        creating = false
                                         checking = false
                                     }
                                 }
-                                Text("Reads up to 128 KiB for a local format check. No draft is created.")
+                                Text("Checks read up to 128 KiB. Creating a draft copies this file to VictorSMS for review.")
                                 TextButton(
                                     enabled = !checking,
                                     onClick = {
@@ -228,6 +261,12 @@ internal fun VictorFilesBrowser(onClose: () -> Unit, vm: VictorFilesBrowserViewM
                                     },
                                 ) { Text("Check MMS recipient") }
                                 feedback?.let { Text(it) }
+                                if (ticket != null && !checking) {
+                                    TextButton(onClick = {
+                                        creating = true
+                                        checking = true
+                                    }) { Text("Create MMS draft in VictorSMS") }
+                                }
                             }
                             TextButton(onClick = { picked = null }) { Text("Clear selection") }
                         }
