@@ -22,6 +22,14 @@ class ExecShizukuCatalogTest {
     }
 
     @Test
+    fun `package info capability maps to the registered fixed-purpose Shizuku tool`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.package.info"))
+        assertEquals(ShizukuToolKind.PACKAGE_INFO.toolName, cap.toolName)
+        assertEquals(RiskTier.READ_ONLY, cap.risk)
+        assertEquals(setOf("package"), cap.allowedArgs)
+    }
+
+    @Test
     fun `no COMPANION_EXEC capability reaches the arbitrary Shizuku command or pm grant`() {
         val tools = ExecCatalog.DEFAULT.all().map { it.toolName }
         assertTrue(ShizukuToolKind.EXEC.toolName !in tools)

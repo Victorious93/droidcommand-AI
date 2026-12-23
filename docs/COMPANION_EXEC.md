@@ -54,11 +54,19 @@ later, in that order, each as its own named capability.
 | Capability | Tool | Risk | Args | Status |
 |---|---|---|---|---|
 | `shizuku.device.state` | `shizuku_read_device_state` | `READ_ONLY` | none | built (JVM-tested; never run on a phone) |
-| app info for a named package (versions, install and update times, granted permissions) | new fixed-purpose tool | `READ_ONLY` | `package` | planned next |
-| crash lines for a named package from the crash log buffer, bounded | new fixed-purpose tool | `READ_ONLY` | `package` | planned |
+| `shizuku.package.info` | `shizuku_read_package_info` | `READ_ONLY` | `package` | built (JVM-tested; never run on a phone) |
+| crash lines for a named package from the crash log buffer, bounded | new fixed-purpose tool | `READ_ONLY` | `package` | planned next |
 | install an APK the owner picked from a job artifact whose SHA-256 matched | new tool | `REVERSIBLE` | artifact ref | planned after diagnostics |
 | grant or revoke a runtime permission for a named package | existing `shizuku_pm_grant` plus a revoke | `REVERSIBLE` | `package`, `permission` | planned last |
 
+* `shizuku.package.info` runs `dumpsys package <name>` in the Shizuku user service after the name passes
+  `PrivilegedNames.isSafeAndroidName`, and returns only these lines from the package's own block
+  (`PackageInfoSummary`): `package=`, `versionCode=` (with `minSdk`/`targetSdk`), `versionName=`,
+  `firstInstallTime=`, `lastUpdateTime=`, `installerPackageName=`, and per user `installed`, `hidden`,
+  `suspended`, `stopped`, `enabled`. Permissions, signatures, file paths and component tables are left out, so
+  the earlier plan's "granted permissions" is not part of this capability. A package that is not installed gives
+  `failed` with "is not installed". The dump may read up to 1 MiB inside the user service; only the summary
+  leaves it.
 * Each capability maps to a fixed-purpose tool; no capability reaches `run_shizuku_command` (`ExecShizukuCatalogTest` in `:app`).
 * The Shizuku tools are `SENSITIVE`, so `SecureToolExecutor` asks the owner again after the COMPANION_EXEC Allow tap.
 * With Shizuku not running or not granted the tool fails and the receipt is `failed`; nothing else runs. The `tiers`

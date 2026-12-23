@@ -26,6 +26,11 @@ enum class ShizukuToolKind(val toolName: String, val description: String) {
         "shizuku_read_device_state",
         "Reads a small device-state snapshot via Shizuku (uid and a few build props). Always confirmed.",
     ),
+    PACKAGE_INFO(
+        "shizuku_read_package_info",
+        "Reads a short summary of one installed app via Shizuku (version, SDK levels, install and update " +
+            "times, installer, per-user state). Input 'package'. Read only. Always confirmed.",
+    ),
     PM_GRANT(
         "shizuku_pm_grant",
         "Grants a runtime permission to a package via pm grant over Shizuku. Always confirmed.",
@@ -58,6 +63,10 @@ class ShizukuTool(
                 shell.exec(listOf(executable) + args, timeoutMs)
             }
             ShizukuToolKind.DEVICE_STATE -> shell.readDeviceState()
+            ShizukuToolKind.PACKAGE_INFO -> {
+                val pkg = input["package"] ?: return ToolResult.Failure("Missing required input 'package'")
+                shell.readPackageInfo(pkg)
+            }
             ShizukuToolKind.PM_GRANT -> {
                 val pkg = input["package"] ?: return ToolResult.Failure("Missing required input 'package'")
                 val permission = input["permission"] ?: return ToolResult.Failure("Missing required input 'permission'")
