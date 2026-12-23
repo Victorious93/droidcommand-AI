@@ -18,6 +18,12 @@ interface PrivilegedShell {
     /** Small, fixed device-state snapshot (build props + `id`). No caller-supplied command. */
     fun readDeviceState(): PrivilegedResult
 
+    /**
+     * A short summary of one installed package (version, SDK levels, install and update times,
+     * installer, per-user state) read with `dumpsys package <name>` after name validation. Read only.
+     */
+    fun readPackageInfo(packageName: String): PrivilegedResult
+
     /** `pm grant <package> <permission>` after name validation. */
     fun pmGrant(packageName: String, permission: String): PrivilegedResult
 

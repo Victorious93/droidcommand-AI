@@ -15,6 +15,9 @@ class NullPrivilegedShell : PrivilegedShell {
     override fun readDeviceState() =
         PrivilegedResult.Failure("${ShizukuCopy.UNAVAILABLE_FAILURE} (NullPrivilegedShell)")
 
+    override fun readPackageInfo(packageName: String) =
+        unavailable("dumpsys package")
+
     override fun pmGrant(packageName: String, permission: String) =
         unavailable("pm grant")
 
