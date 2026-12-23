@@ -89,7 +89,7 @@ class VictorFilesBrowserViewModel @Inject constructor(
             if (file.size > before.limit || target(page.conversation) != before || stopped) return@withContext null
             val scope = OwnerMediaReview.Scope(page.bot, page.conversation, grant, choice.first, choice.second, before.recipient, before.limit)
             if (review == null) {
-                val ticket = OwnerMediaReview.bind(scope, result.payload) ?: return@withContext null
+                val ticket = OwnerMediaReview.bind(scope, result.payload, android.os.SystemClock::elapsedRealtime) ?: return@withContext null
                 return@withContext "$info · VictorSMS recipient ${before.recipient} · Check valid for 60 seconds" to ticket
             }
             val params = review.consume(scope, result.payload) ?: return@withContext null

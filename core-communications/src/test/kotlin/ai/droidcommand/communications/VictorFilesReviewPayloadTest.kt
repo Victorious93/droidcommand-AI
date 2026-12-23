@@ -115,4 +115,32 @@ class VictorFilesReviewPayloadTest {
         now += 60_000
         assertNull(expired.consume(scope, reply()))
     }
+
+    @Test
+    fun expiryDuringPreparationDiscardsDraftAndConsumesTicket() {
+        var reads = 0
+        val ticket = assertNotNull(
+            OwnerMediaReview.bind(scope, reply()) {
+                when (++reads) {
+                    1 -> 0L
+                    2 -> 59_999L
+                    else -> 60_000L
+                }
+            },
+        )
+        assertNull(ticket.consume(scope, reply()))
+        assertEquals(3, reads)
+        assertNull(ticket.consume(scope, reply()))
+    }
+
+    @Test
+    fun reviewWindowIncludesElapsedTimeWhileSuspended() {
+        var elapsed = 100L
+        val ticket = assertNotNull(OwnerMediaReview.bind(scope, reply()) { elapsed })
+        elapsed += 90_000L
+        assertNull(ticket.consume(scope, reply()))
+        val next = assertNotNull(OwnerMediaReview.bind(scope, reply()) { elapsed })
+        elapsed += 59_999L
+        assertNotNull(next.consume(scope, reply()))
+    }
 }

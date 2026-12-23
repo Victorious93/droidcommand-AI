@@ -29,8 +29,10 @@ class OwnerMediaReview private constructor(
     private val used = AtomicBoolean()
     val draftId = MediaDraftIds.of("owner", scope.bot, UUID.randomUUID().toString())
 
+    private fun fresh(): Boolean = clock() - created in 0L until 60_000L
+
     fun consume(current: Scope, payload: JsonObject): JsonObject? {
-        if (!used.compareAndSet(false, true) || current != scope || clock() - created !in 0L until 60_000L) return null
+        if (!used.compareAndSet(false, true) || current != scope || !fresh()) return null
         val file = VictorFilesReviewPayload.decode(payload, scope.handle, scope.name, scope.limit) ?: return null
         return try {
             if (!MessageDigest.isEqual(fingerprint, digest(file))) return null
@@ -39,7 +41,7 @@ class OwnerMediaReview private constructor(
                 put("mime", file.mime)
                 put("data_b64", Base64.getEncoder().encodeToString(file.bytes))
             }
-            buildJsonObject {
+            val params = buildJsonObject {
                 put("draftId", draftId)
                 put("conversation", scope.conversation)
                 put("expected_recipient", scope.recipient)
@@ -47,6 +49,7 @@ class OwnerMediaReview private constructor(
                 put("body", "")
                 put("attachments", JsonArray(listOf(attachment)))
             }
+            params.takeIf { fresh() }
         } finally {
             file.bytes.fill(0)
         }
