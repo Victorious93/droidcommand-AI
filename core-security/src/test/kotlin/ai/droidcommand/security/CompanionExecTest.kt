@@ -213,6 +213,50 @@ class CompanionExecTest {
     }
 
     @Test
+    fun `shizuku crash lines takes only a package and runs only after the owner allows it`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.crash.lines"))
+        assertEquals(RiskTier.READ_ONLY, cap.risk)
+        assertEquals(setOf("package"), cap.allowedArgs)
+        assertEquals("shizuku_read_crash_lines", cap.toolName)
+        assertTrue(rig().broker.discover(caller).contains("shizuku.crash.lines"))
+
+        val info = object : Tool {
+            val inputs = mutableListOf<Map<String, String>>()
+            override val spec = ToolSpec(name = "shizuku_read_crash_lines", description = "d", securityLevel = SecurityLevel.SENSITIVE)
+            override fun execute(input: Map<String, String>): ToolResult {
+                inputs += input
+                return ToolResult.Success("package=com.example.app\ncrashes=0")
+            }
+        }
+        val registry = ToolRegistry().apply { register(info) }
+        val sm = AgentStateMachine()
+        val audit = InMemoryAuditLog()
+        val secure = SecureToolExecutor(
+            registry,
+            ToolExecutor(registry, sm, sleep = { }),
+            sm,
+            SecurityPolicyEnforcer(SecurityPolicy(rootEnabled = false)),
+            ApprovalPrompt { true },
+            auditLog = audit,
+        )
+        val broker = ExecBroker(ExecCatalog.DEFAULT, secure, InMemoryExecReceiptStore(), audit, { now })
+        val pkgArg = ""","args":{"package":"com.example.app"}"""
+
+        // Any argument other than 'package' is refused before a consent screen.
+        assertIs<ExecPrepared.Rejected>(
+            broker.prepare(caller, parsed(exec(id = "req-0016-arg", cap = "shizuku.crash.lines", extra = ""","args":{"package":"com.example.app","cmd":"id"}"""))),
+        )
+        val denied = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0017-den", cap = "shizuku.crash.lines", extra = pkgArg))))
+        assertEquals(ExecOutcome.DENIED, broker.finish(denied.consent, allowed = false).outcome)
+        assertTrue(info.inputs.isEmpty())
+        val allowed = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0018-ok", cap = "shizuku.crash.lines", extra = pkgArg))))
+        val receipt = broker.finish(allowed.consent, allowed = true)
+        assertEquals(ExecOutcome.EXECUTED, receipt.outcome)
+        assertEquals(listOf(mapOf("package" to "com.example.app")), info.inputs)
+        assertTrue(receipt.output.contains("crashes=0"))
+    }
+
+    @Test
     fun `discover leaves tiers out when no tier report is wired`() {
         val json = Json.parseToJsonElement(rig().broker.discover(caller)).jsonObject
         assertNull(json["tiers"], "a build without a tier report must not invent one")

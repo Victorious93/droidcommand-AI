@@ -43,6 +43,7 @@ class MainTest {
                 "run_shizuku_command",
                 "shizuku_read_device_state",
                 "shizuku_read_package_info",
+                "shizuku_read_crash_lines",
                 "shizuku_pm_grant",
                 "victorsuite_capabilities",
                 "victorsuite_build_readiness",

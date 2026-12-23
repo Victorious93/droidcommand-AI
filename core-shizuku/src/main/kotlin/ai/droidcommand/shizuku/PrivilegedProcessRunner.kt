@@ -96,6 +96,17 @@ object PrivilegedProcessRunner {
         }
     }
 
+    fun readCrashLines(packageName: String): PrivilegedResult {
+        if (!PrivilegedNames.isSafeAndroidName(packageName)) {
+            return PrivilegedResult.Failure("Invalid package name")
+        }
+        val result = run(listOf("logcat", "-b", "crash", "-d"), 20_000, PACKAGE_DUMP_MAX_BYTES)
+        if (result !is PrivilegedResult.Success) return result
+        if (result.timedOut) return PrivilegedResult.Failure("Reading the crash log timed out")
+        if (result.exitCode != 0) return PrivilegedResult.Failure("logcat exited with code ${result.exitCode}")
+        return PrivilegedResult.Success(0, CrashLogSummary.from(packageName, result.stdout), "", timedOut = false)
+    }
+
     fun pmGrant(packageName: String, permission: String): PrivilegedResult {
         if (!PrivilegedNames.isSafeAndroidName(packageName)) {
             return PrivilegedResult.Failure("Invalid package name")
