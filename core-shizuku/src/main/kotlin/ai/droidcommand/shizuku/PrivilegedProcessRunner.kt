@@ -12,7 +12,10 @@ import java.util.concurrent.TimeUnit
 object PrivilegedProcessRunner {
     const val MAX_OUTPUT_BYTES = 64 * 1024
 
-    fun run(argv: List<String>, timeoutMs: Long): PrivilegedResult {
+    /** `dumpsys package <name>` prints resolver tables before the package block, so it gets more room. */
+    const val PACKAGE_DUMP_MAX_BYTES = 1024 * 1024
+
+    fun run(argv: List<String>, timeoutMs: Long, maxOutputBytes: Int = MAX_OUTPUT_BYTES): PrivilegedResult {
         if (argv.isEmpty()) {
             return PrivilegedResult.Failure("argv must contain at least one element (the executable)")
         }
@@ -27,8 +30,9 @@ object PrivilegedProcessRunner {
         } catch (t: Throwable) {
             return PrivilegedResult.Failure("Failed to start '${argv.first()}'", t)
         }
-        val outThread = drain(process.inputStream, stdout)
-        val errThread = drain(process.errorStream, stderr)
+        val cap = maxOutputBytes.coerceIn(1, PACKAGE_DUMP_MAX_BYTES)
+        val outThread = drain(process.inputStream, stdout, cap)
+        val errThread = drain(process.errorStream, stderr, MAX_OUTPUT_BYTES)
         return try {
             val finished = process.waitFor(timeout, TimeUnit.MILLISECONDS)
             if (!finished) {
@@ -75,6 +79,34 @@ object PrivilegedProcessRunner {
         )
     }
 
+    fun readPackageInfo(packageName: String): PrivilegedResult {
+        if (!PrivilegedNames.isSafeAndroidName(packageName)) {
+            return PrivilegedResult.Failure("Invalid package name")
+        }
+        val result = run(listOf("dumpsys", "package", packageName), 20_000, PACKAGE_DUMP_MAX_BYTES)
+        if (result !is PrivilegedResult.Success) return result
+        if (result.timedOut) return PrivilegedResult.Failure("Reading package info timed out")
+        val summary = PackageInfoSummary.from(packageName, result.stdout)
+        return when {
+            summary != null -> PrivilegedResult.Success(0, summary, "", timedOut = false)
+            result.stdout.toByteArray(Charsets.UTF_8).size >= PACKAGE_DUMP_MAX_BYTES ->
+                PrivilegedResult.Failure("Package info was too long to read")
+            result.exitCode != 0 -> PrivilegedResult.Failure("dumpsys exited with code ${result.exitCode}")
+            else -> PrivilegedResult.Failure("Package $packageName is not installed")
+        }
+    }
+
+    fun readCrashLines(packageName: String): PrivilegedResult {
+        if (!PrivilegedNames.isSafeAndroidName(packageName)) {
+            return PrivilegedResult.Failure("Invalid package name")
+        }
+        val result = run(listOf("logcat", "-b", "crash", "-d"), 20_000, PACKAGE_DUMP_MAX_BYTES)
+        if (result !is PrivilegedResult.Success) return result
+        if (result.timedOut) return PrivilegedResult.Failure("Reading the crash log timed out")
+        if (result.exitCode != 0) return PrivilegedResult.Failure("logcat exited with code ${result.exitCode}")
+        return PrivilegedResult.Success(0, CrashLogSummary.from(packageName, result.stdout), "", timedOut = false)
+    }
+
     fun pmGrant(packageName: String, permission: String): PrivilegedResult {
         if (!PrivilegedNames.isSafeAndroidName(packageName)) {
             return PrivilegedResult.Failure("Invalid package name")
@@ -92,7 +124,7 @@ object PrivilegedProcessRunner {
         listOf("getprop", "ro.product.device"),
     )
 
-    private fun drain(stream: InputStream, sink: ByteArrayOutputStream): Thread =
+    private fun drain(stream: InputStream, sink: ByteArrayOutputStream, cap: Int): Thread =
         Thread({
             val buf = ByteArray(4096)
             while (true) {
@@ -103,7 +135,7 @@ object PrivilegedProcessRunner {
                 }
                 if (n <= 0) break
                 synchronized(sink) {
-                    val room = MAX_OUTPUT_BYTES - sink.size()
+                    val room = cap - sink.size()
                     if (room > 0) sink.write(buf, 0, minOf(n, room))
                 }
             }

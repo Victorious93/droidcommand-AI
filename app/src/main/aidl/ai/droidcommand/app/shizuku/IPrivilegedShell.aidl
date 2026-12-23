@@ -10,4 +10,8 @@ interface IPrivilegedShell {
     String readDeviceState() = 2;
 
     String pmGrant(String packageName, String permission) = 3;
+
+    String readPackageInfo(String packageName) = 4;
+
+    String readCrashLines(String packageName) = 5;
 }

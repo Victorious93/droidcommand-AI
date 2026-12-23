@@ -1,6 +1,9 @@
 package ai.droidcommand.security
 
+import ai.droidcommand.agent.AgentMode
 import ai.droidcommand.agent.AgentStateMachine
+import ai.droidcommand.agent.Initiator
+import ai.droidcommand.agent.RetryPolicy
 import ai.droidcommand.agent.SecurityLevel
 import ai.droidcommand.agent.Tool
 import ai.droidcommand.agent.ToolExecutor
@@ -8,9 +11,13 @@ import ai.droidcommand.agent.ToolRegistry
 import ai.droidcommand.agent.ToolResult
 import ai.droidcommand.agent.ToolRunner
 import ai.droidcommand.agent.ToolSpec
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -113,7 +120,202 @@ class CompanionExecTest {
             assertEquals(RiskTier.REVERSIBLE, byId.getValue(id).risk, id)
             assertTrue("confirmId" in byId.getValue(id).allowedArgs, id)
         }
-        assertEquals(1 + BrowserExecCapabilities.ALL.size, ExecCatalog.DEFAULT.all().size)
+        assertEquals(1 + BrowserExecCapabilities.ALL.size + ShizukuExecCapabilities.ALL.size, ExecCatalog.DEFAULT.all().size)
+    }
+
+    @Test
+    fun `shizuku device state is read only, takes no arguments and runs only after the owner allows it`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.device.state"))
+        assertEquals(RiskTier.READ_ONLY, cap.risk)
+        assertTrue(cap.allowedArgs.isEmpty())
+        assertEquals("shizuku_read_device_state", cap.toolName)
+        assertTrue(rig().broker.discover(caller).contains("shizuku.device.state"))
+        assertFalse(rig().broker.discover(caller).contains("shizuku_read_device_state"), "internal tool names are not exposed")
+
+        val state = object : Tool {
+            var runs = 0
+            override val spec = ToolSpec(name = "shizuku_read_device_state", description = "d", securityLevel = SecurityLevel.SENSITIVE)
+            override fun execute(input: Map<String, String>): ToolResult {
+                runs++
+                return ToolResult.Success("id\nuid=2000(shell)")
+            }
+        }
+        val registry = ToolRegistry().apply { register(state) }
+        val sm = AgentStateMachine()
+        val audit = InMemoryAuditLog()
+        val secure = SecureToolExecutor(
+            registry,
+            ToolExecutor(registry, sm, sleep = { }),
+            sm,
+            SecurityPolicyEnforcer(SecurityPolicy(rootEnabled = false)),
+            ApprovalPrompt { true },
+            auditLog = audit,
+        )
+        val broker = ExecBroker(ExecCatalog.DEFAULT, secure, InMemoryExecReceiptStore(), audit, { now })
+
+        // An argument is refused before any consent screen.
+        assertIs<ExecPrepared.Rejected>(broker.prepare(caller, parsed(exec(id = "req-0003-arg", cap = "shizuku.device.state", extra = ""","args":{"cmd":"id"}"""))))
+        // Deny: nothing runs.
+        val denied = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0004-den", cap = "shizuku.device.state"))))
+        assertEquals(ExecOutcome.DENIED, broker.finish(denied.consent, allowed = false).outcome)
+        assertEquals(0, state.runs)
+        // Allow: runs once, and a repeat of the same request id returns the stored receipt.
+        val allowed = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0005-ok", cap = "shizuku.device.state"))))
+        val receipt = broker.finish(allowed.consent, allowed = true)
+        assertEquals(ExecOutcome.EXECUTED, receipt.outcome)
+        assertTrue(receipt.output.contains("uid=2000"))
+        assertIs<ExecPrepared.Done>(broker.prepare(caller, parsed(exec(id = "req-0005-ok", cap = "shizuku.device.state"))))
+        assertEquals(1, state.runs)
+    }
+
+    @Test
+    fun `shizuku package info takes only a package and runs only after the owner allows it`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.package.info"))
+        assertEquals(RiskTier.READ_ONLY, cap.risk)
+        assertEquals(setOf("package"), cap.allowedArgs)
+        assertEquals("shizuku_read_package_info", cap.toolName)
+        assertTrue(rig().broker.discover(caller).contains("shizuku.package.info"))
+
+        val info = object : Tool {
+            val inputs = mutableListOf<Map<String, String>>()
+            override val spec = ToolSpec(name = "shizuku_read_package_info", description = "d", securityLevel = SecurityLevel.SENSITIVE)
+            override fun execute(input: Map<String, String>): ToolResult {
+                inputs += input
+                return ToolResult.Success("package=com.example.app\nversionName=1.0")
+            }
+        }
+        val registry = ToolRegistry().apply { register(info) }
+        val sm = AgentStateMachine()
+        val audit = InMemoryAuditLog()
+        val secure = SecureToolExecutor(
+            registry,
+            ToolExecutor(registry, sm, sleep = { }),
+            sm,
+            SecurityPolicyEnforcer(SecurityPolicy(rootEnabled = false)),
+            ApprovalPrompt { true },
+            auditLog = audit,
+        )
+        val broker = ExecBroker(ExecCatalog.DEFAULT, secure, InMemoryExecReceiptStore(), audit, { now })
+        val pkgArg = ""","args":{"package":"com.example.app"}"""
+
+        // Any argument other than 'package' is refused before a consent screen.
+        assertIs<ExecPrepared.Rejected>(
+            broker.prepare(caller, parsed(exec(id = "req-0006-arg", cap = "shizuku.package.info", extra = ""","args":{"package":"com.example.app","cmd":"id"}"""))),
+        )
+        val denied = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0007-den", cap = "shizuku.package.info", extra = pkgArg))))
+        assertEquals(ExecOutcome.DENIED, broker.finish(denied.consent, allowed = false).outcome)
+        assertTrue(info.inputs.isEmpty())
+        val allowed = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0008-ok", cap = "shizuku.package.info", extra = pkgArg))))
+        val receipt = broker.finish(allowed.consent, allowed = true)
+        assertEquals(ExecOutcome.EXECUTED, receipt.outcome)
+        assertEquals(listOf(mapOf("package" to "com.example.app")), info.inputs)
+        assertTrue(receipt.output.contains("versionName=1.0"))
+    }
+
+    @Test
+    fun `shizuku crash lines takes only a package and runs only after the owner allows it`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.crash.lines"))
+        assertEquals(RiskTier.READ_ONLY, cap.risk)
+        assertEquals(setOf("package"), cap.allowedArgs)
+        assertEquals("shizuku_read_crash_lines", cap.toolName)
+        assertTrue(rig().broker.discover(caller).contains("shizuku.crash.lines"))
+
+        val info = object : Tool {
+            val inputs = mutableListOf<Map<String, String>>()
+            override val spec = ToolSpec(name = "shizuku_read_crash_lines", description = "d", securityLevel = SecurityLevel.SENSITIVE)
+            override fun execute(input: Map<String, String>): ToolResult {
+                inputs += input
+                return ToolResult.Success("package=com.example.app\ncrashes=0")
+            }
+        }
+        val registry = ToolRegistry().apply { register(info) }
+        val sm = AgentStateMachine()
+        val audit = InMemoryAuditLog()
+        val secure = SecureToolExecutor(
+            registry,
+            ToolExecutor(registry, sm, sleep = { }),
+            sm,
+            SecurityPolicyEnforcer(SecurityPolicy(rootEnabled = false)),
+            ApprovalPrompt { true },
+            auditLog = audit,
+        )
+        val broker = ExecBroker(ExecCatalog.DEFAULT, secure, InMemoryExecReceiptStore(), audit, { now })
+        val pkgArg = ""","args":{"package":"com.example.app"}"""
+
+        // Any argument other than 'package' is refused before a consent screen.
+        assertIs<ExecPrepared.Rejected>(
+            broker.prepare(caller, parsed(exec(id = "req-0016-arg", cap = "shizuku.crash.lines", extra = ""","args":{"package":"com.example.app","cmd":"id"}"""))),
+        )
+        val denied = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0017-den", cap = "shizuku.crash.lines", extra = pkgArg))))
+        assertEquals(ExecOutcome.DENIED, broker.finish(denied.consent, allowed = false).outcome)
+        assertTrue(info.inputs.isEmpty())
+        val allowed = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-0018-ok", cap = "shizuku.crash.lines", extra = pkgArg))))
+        val receipt = broker.finish(allowed.consent, allowed = true)
+        assertEquals(ExecOutcome.EXECUTED, receipt.outcome)
+        assertEquals(listOf(mapOf("package" to "com.example.app")), info.inputs)
+        assertTrue(receipt.output.contains("crashes=0"))
+    }
+
+    @Test
+    fun `discover leaves tiers out when no tier report is wired`() {
+        val json = Json.parseToJsonElement(rig().broker.discover(caller)).jsonObject
+        assertNull(json["tiers"], "a build without a tier report must not invent one")
+        assertEquals("true", json.getValue("ok").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `discover reports each tier as available or unavailable and still runs nothing`() {
+        val r = rig()
+        var reads = 0
+        for ((shizuku, root) in listOf(true to false, false to true, false to false, true to true)) {
+            val broker = tierBroker(audit = r.audit) {
+                reads++
+                ExecTiers(shizukuAvailable = shizuku, rootAvailable = root)
+            }
+            val tiers = Json.parseToJsonElement(broker.discover(caller)).jsonObject.getValue("tiers").jsonObject
+            assertEquals(if (shizuku) "available" else "unavailable", tiers.getValue("shizuku").jsonPrimitive.content)
+            assertEquals(if (root) "available" else "unavailable", tiers.getValue("root").jsonPrimitive.content)
+            assertEquals(setOf("shizuku", "root"), tiers.keys)
+        }
+        assertEquals(4, reads)
+        assertEquals(0, r.tool.runs)
+        assertEquals(0, r.danger.runs)
+    }
+
+    @Test
+    fun `a failing tier report leaves tiers out and discover still answers`() {
+        val broker = tierBroker { error("Shizuku binder went away") }
+        val json = Json.parseToJsonElement(broker.discover(caller)).jsonObject
+        assertNull(json["tiers"])
+        assertEquals("true", json.getValue("ok").jsonPrimitive.content)
+        assertTrue(json.getValue("capabilities").toString().contains("device.apps.list"))
+    }
+
+    @Test
+    fun `discover with tiers still refuses a blank caller`() {
+        val broker = tierBroker { ExecTiers(shizukuAvailable = true, rootAvailable = true) }
+        assertFailsWith<IllegalArgumentException> { broker.discover("") }
+    }
+
+    private fun tierBroker(audit: AuditLog? = null, tiers: () -> ExecTiers): ExecBroker = ExecBroker(
+        catalog = ExecCatalog.DEFAULT,
+        runner = failIfRun(),
+        receipts = InMemoryExecReceiptStore(),
+        auditLog = audit,
+        clock = { now },
+        tiers = tiers,
+    )
+
+    private fun failIfRun(): ToolRunner = object : ToolRunner {
+        override fun run(
+            toolName: String,
+            input: Map<String, String>,
+            retryPolicy: RetryPolicy,
+            isCancelled: () -> Boolean,
+            mode: AgentMode?,
+            initiator: Initiator?,
+            grantId: String?,
+        ): ToolResult = error("discover must not run a tool")
     }
 
     @Test

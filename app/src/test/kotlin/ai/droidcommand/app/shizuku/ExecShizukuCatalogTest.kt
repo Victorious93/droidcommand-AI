@@ -1,0 +1,46 @@
+package ai.droidcommand.app.shizuku
+
+import ai.droidcommand.security.ExecCatalog
+import ai.droidcommand.security.RiskTier
+import ai.droidcommand.shizuku.ShizukuToolKind
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * COMPANION_EXEC's Shizuku capabilities name tools in core-shizuku by string (core-security does not depend on it).
+ * This pins that each one names a fixed-purpose tool the app registers, never the arbitrary-command kind.
+ */
+class ExecShizukuCatalogTest {
+    @Test
+    fun `device state capability maps to the registered fixed-purpose Shizuku tool`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.device.state"))
+        assertEquals(ShizukuToolKind.DEVICE_STATE.toolName, cap.toolName)
+        assertEquals(RiskTier.READ_ONLY, cap.risk)
+        assertTrue(cap.allowedArgs.isEmpty())
+    }
+
+    @Test
+    fun `package info capability maps to the registered fixed-purpose Shizuku tool`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.package.info"))
+        assertEquals(ShizukuToolKind.PACKAGE_INFO.toolName, cap.toolName)
+        assertEquals(RiskTier.READ_ONLY, cap.risk)
+        assertEquals(setOf("package"), cap.allowedArgs)
+    }
+
+    @Test
+    fun `crash lines capability maps to the registered fixed-purpose Shizuku tool`() {
+        val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.crash.lines"))
+        assertEquals(ShizukuToolKind.CRASH_LINES.toolName, cap.toolName)
+        assertEquals(RiskTier.READ_ONLY, cap.risk)
+        assertEquals(setOf("package"), cap.allowedArgs)
+    }
+
+    @Test
+    fun `no COMPANION_EXEC capability reaches the arbitrary Shizuku command or pm grant`() {
+        val tools = ExecCatalog.DEFAULT.all().map { it.toolName }
+        assertTrue(ShizukuToolKind.EXEC.toolName !in tools)
+        assertTrue(ShizukuToolKind.PM_GRANT.toolName !in tools)
+    }
+}

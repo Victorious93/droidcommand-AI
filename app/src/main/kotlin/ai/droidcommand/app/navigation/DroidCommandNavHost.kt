@@ -114,6 +114,8 @@ object Routes {
     const val FLEET_PAIRING = "fleet/pairing"
     const val FLEET_ORCHESTRATOR = "fleet/orchestrator"
     const val ACTIVITY = "fleet/activity"
+    /** Activity opened from one chat: only that chat's row (plan R3 step 3). The actor id is URL-encoded. */
+    const val ACTIVITY_FOR_CHAT = "fleet/activity/chat/{actor}"
     const val CONNECT_DEVICE = "fleet/connect"
     const val HELP = "help"
     const val MODELS = "models"
@@ -238,7 +240,11 @@ fun DroidCommandNavHost(
             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
         ) {
             composable(Routes.CHAT) {
-                ChatScreen(onOpenModels = { navController.navigate(Routes.MODELS) }, onOpenPcHosts = { navController.navigate(Routes.PC_HOSTS) })
+                ChatScreen(
+                    onOpenModels = { navController.navigate(Routes.MODELS) },
+                    onOpenPcHosts = { navController.navigate(Routes.PC_HOSTS) },
+                    onOpenActivity = { actor -> navController.navigate("fleet/activity/chat/" + android.net.Uri.encode(actor)) },
+                )
             }
             composable(Routes.PILOT) { PilotScreen() }
             composable(Routes.PLAN) { PlanScreen() }
@@ -334,6 +340,10 @@ fun DroidCommandNavHost(
                 )
             }
             composable(Routes.ACTIVITY) { ActivityScreen() }
+            composable(
+                Routes.ACTIVITY_FOR_CHAT,
+                arguments = listOf(androidx.navigation.navArgument("actor") { type = androidx.navigation.NavType.StringType }),
+            ) { entry -> ActivityScreen(initialActorId = entry.arguments?.getString("actor")?.takeIf { it.isNotBlank() }) }
             composable(Routes.FLEET_PAIRING) { FleetScreen() }
             composable(Routes.FLEET_ORCHESTRATOR) { FleetOrchestratorScreen() }
             composable(Routes.CONNECT_DEVICE) { ConnectDeviceScreen() }
