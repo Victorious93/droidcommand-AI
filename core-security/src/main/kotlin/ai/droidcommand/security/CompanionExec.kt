@@ -146,7 +146,7 @@ class ExecCatalog(private val entries: List<ExecCapability>) {
 
     companion object {
         /**
-         * v1 catalogue: `device.apps.list` plus Victorious Browser page-read / page-control.
+         * v1 catalogue: `device.apps.list`, Victorious Browser page-read / page-control, and read-only Shizuku diagnostics.
          * Click/type/submit are [RiskTier.REVERSIBLE] and confirmation-gated by the browser
          * (`requires_confirm`); this catalog never auto-confirms them. Nothing else is reachable
          * through arguments.
@@ -154,7 +154,7 @@ class ExecCatalog(private val entries: List<ExecCapability>) {
         val DEFAULT = ExecCatalog(
             listOf(
                 ExecCapability("device.apps.list", "list_installed_apps", "List installed apps (names and package ids)", RiskTier.READ_ONLY),
-            ) + BrowserExecCapabilities.ALL,
+            ) + BrowserExecCapabilities.ALL + ShizukuExecCapabilities.ALL,
         )
     }
 }
@@ -174,6 +174,27 @@ data class ExecTiers(val shizukuAvailable: Boolean, val rootAvailable: Boolean) 
         const val AVAILABLE = "available"
         const val UNAVAILABLE = "unavailable"
     }
+}
+
+/**
+ * COMPANION_EXEC names for read-only diagnostics that droidcommand-AI runs through its own Shizuku user service
+ * (Victorious's pick on 22 Dec 2026: read-only diagnostics first; installing an APK and changing permissions come later).
+ * Each maps to a fixed-purpose `core-shizuku.ShizukuTool` that takes no command from the caller. The tool is
+ * `SENSITIVE`, so `SecureToolExecutor` asks the owner again on top of the COMPANION_EXEC Allow tap. When Shizuku is
+ * not running or not granted, the tool fails and the receipt says `failed`; nothing else runs.
+ */
+internal object ShizukuExecCapabilities {
+    /** Must equal `ShizukuToolKind.DEVICE_STATE.toolName` in core-shizuku (pinned by a test in :app). */
+    const val DEVICE_STATE_TOOL = "shizuku_read_device_state"
+
+    val ALL: List<ExecCapability> = listOf(
+        ExecCapability(
+            "shizuku.device.state",
+            DEVICE_STATE_TOOL,
+            "Read a small device snapshot through Shizuku: the privileged user id, Android version, model and device name. Read only, no arguments.",
+            RiskTier.READ_ONLY,
+        ),
+    )
 }
 
 /**
