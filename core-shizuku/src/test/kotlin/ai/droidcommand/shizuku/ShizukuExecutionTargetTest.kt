@@ -25,6 +25,8 @@ private class TargetShell(
 
     override fun readPackageInfo(packageName: String) = result
 
+    override fun readCrashLines(packageName: String) = result
+
     override fun pmGrant(packageName: String, permission: String) = result
 }
 

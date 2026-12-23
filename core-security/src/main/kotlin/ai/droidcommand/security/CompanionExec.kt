@@ -190,6 +190,9 @@ internal object ShizukuExecCapabilities {
     /** Must equal `ShizukuToolKind.PACKAGE_INFO.toolName` in core-shizuku (pinned by a test in :app). */
     const val PACKAGE_INFO_TOOL = "shizuku_read_package_info"
 
+    /** Must equal `ShizukuToolKind.CRASH_LINES.toolName` in core-shizuku (pinned by a test in :app). */
+    const val CRASH_LINES_TOOL = "shizuku_read_crash_lines"
+
     val ALL: List<ExecCapability> = listOf(
         ExecCapability(
             "shizuku.device.state",
@@ -202,6 +205,14 @@ internal object ShizukuExecCapabilities {
             PACKAGE_INFO_TOOL,
             "Read a short summary of one installed app through Shizuku: version, SDK levels, install and update times, installer and per-user state. " +
                 "Argument 'package' (an Android package name). Read only; no permissions, signatures or file paths are returned.",
+            RiskTier.READ_ONLY,
+            allowedArgs = setOf("package"),
+        ),
+        ExecCapability(
+            "shizuku.crash.lines",
+            CRASH_LINES_TOOL,
+            "Read the last few Java crashes of one installed app from the crash log through Shizuku (at most 3 crashes, 40 lines each). " +
+                "Argument 'package' (an Android package name). Read only; other apps' crashes are not returned. Crash messages can contain app data.",
             RiskTier.READ_ONLY,
             allowedArgs = setOf("package"),
         ),

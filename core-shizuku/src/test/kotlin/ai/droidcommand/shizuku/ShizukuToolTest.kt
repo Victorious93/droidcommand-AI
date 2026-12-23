@@ -17,6 +17,7 @@ private class RecordingShell(
     var lastGrant: Pair<String, String>? = null
     var deviceStateCalls = 0
     var lastPackageInfo: String? = null
+    var lastCrashLines: String? = null
 
     override fun isAvailable(): Boolean = available
 
@@ -33,6 +34,11 @@ private class RecordingShell(
 
     override fun readPackageInfo(packageName: String): PrivilegedResult {
         lastPackageInfo = packageName
+        return result
+    }
+
+    override fun readCrashLines(packageName: String): PrivilegedResult {
+        lastCrashLines = packageName
         return result
     }
 
@@ -121,8 +127,21 @@ class ShizukuToolTest {
     }
 
     @Test
+    fun `crash lines is read only, needs a package and passes only that name`() {
+        val shell = RecordingShell()
+        val tool = ShizukuTool(shell, ShizukuToolKind.CRASH_LINES)
+        assertEquals("shizuku_read_crash_lines", tool.spec.name)
+        assertTrue(tool.spec.requiresConfirmation)
+        assertIs<ToolResult.Failure>(tool.execute(emptyMap()))
+        assertEquals(null, shell.lastCrashLines)
+        assertIs<ToolResult.Success>(tool.execute(mapOf("package" to "com.example.app")))
+        assertEquals("com.example.app", shell.lastCrashLines)
+        assertEquals(null, shell.lastExec)
+    }
+
+    @Test
     fun `fixedPurpose never includes the arbitrary-command kind`() {
         val names = ShizukuTool.fixedPurpose(NullPrivilegedShell()).map { it.spec.name }
-        assertEquals(listOf("shizuku_read_device_state", "shizuku_read_package_info", "shizuku_pm_grant"), names)
+        assertEquals(listOf("shizuku_read_device_state", "shizuku_read_package_info", "shizuku_read_crash_lines", "shizuku_pm_grant"), names)
     }
 }
