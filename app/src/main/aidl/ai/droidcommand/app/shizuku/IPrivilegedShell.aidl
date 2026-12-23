@@ -2,6 +2,8 @@
 // destroy() MUST use transaction 16777114 — Shizuku calls it when unbinding.
 package ai.droidcommand.app.shizuku;
 
+import android.os.ParcelFileDescriptor;
+
 interface IPrivilegedShell {
     void destroy() = 16777114;
 
@@ -14,4 +16,6 @@ interface IPrivilegedShell {
     String readPackageInfo(String packageName) = 4;
 
     String readCrashLines(String packageName) = 5;
+
+    String installApk(in ParcelFileDescriptor apk, String expectedSha256, String packageName) = 6;
 }

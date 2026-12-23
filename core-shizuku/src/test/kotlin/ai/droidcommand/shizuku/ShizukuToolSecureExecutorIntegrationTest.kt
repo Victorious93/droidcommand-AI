@@ -40,6 +40,11 @@ private class CountingShell : PrivilegedShell {
         return PrivilegedResult.Success(0, "nope", "", false)
     }
 
+    override fun installApk(apk: java.io.File, expectedSha256: String, packageName: String): PrivilegedResult {
+        execCount++
+        return PrivilegedResult.Success(0, "nope", "", false)
+    }
+
     override fun pmGrant(packageName: String, permission: String): PrivilegedResult {
         execCount++
         return PrivilegedResult.Success(0, "nope", "", false)

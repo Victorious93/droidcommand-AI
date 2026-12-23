@@ -138,6 +138,12 @@ data class ExecCapability(
     val description: String,
     val risk: RiskTier,
     val allowedArgs: Set<String> = emptySet(),
+    /**
+     * Tool inputs that only DroidCommand itself supplies after the owner acts on the consent screen (for example the
+     * staged path of an APK the owner picked). A caller can never send these: they are not in [allowedArgs], so a
+     * request naming one is refused in `prepare`.
+     */
+    val internalInputs: Set<String> = emptySet(),
 )
 
 class ExecCatalog(private val entries: List<ExecCapability>) {
@@ -193,6 +199,9 @@ internal object ShizukuExecCapabilities {
     /** Must equal `ShizukuToolKind.CRASH_LINES.toolName` in core-shizuku (pinned by a test in :app). */
     const val CRASH_LINES_TOOL = "shizuku_read_crash_lines"
 
+    /** Must equal `ShizukuToolKind.APK_INSTALL.toolName` in core-shizuku (pinned by a test in :app). */
+    const val APK_INSTALL_TOOL = "shizuku_install_apk"
+
     val ALL: List<ExecCapability> = listOf(
         ExecCapability(
             "shizuku.device.state",
@@ -215,6 +224,15 @@ internal object ShizukuExecCapabilities {
                 "Argument 'package' (an Android package name). Read only; other apps' crashes are not returned. Crash messages can contain app data.",
             RiskTier.READ_ONLY,
             allowedArgs = setOf("package"),
+        ),
+        ExecCapability(
+            "shizuku.apk.install",
+            APK_INSTALL_TOOL,
+            "Install an APK through Shizuku. Arguments 'package' and 'sha256' (lower-case hex). The owner picks the APK file on this " +
+                "screen; Allow works only when the picked file's SHA-256 and package name match the request. Nothing installs without Allow.",
+            RiskTier.REVERSIBLE,
+            allowedArgs = setOf("package", "sha256"),
+            internalInputs = setOf("apk_path"),
         ),
     )
 }
@@ -451,7 +469,16 @@ class ExecBroker(
     }
 
     /** Called after the owner's decision on the consent screen. [allowed] is false for Deny/back. */
-    fun finish(consent: ExecConsent, allowed: Boolean, isCancelled: () -> Boolean = { false }): ExecReceipt {
+    /**
+     * [internalInput] carries inputs DroidCommand adds after the owner acted on the consent screen. Only keys the capability
+     * lists in [ExecCapability.internalInputs] (and never one of its caller arguments) are passed to the tool; others are dropped.
+     */
+    fun finish(
+        consent: ExecConsent,
+        allowed: Boolean,
+        isCancelled: () -> Boolean = { false },
+        internalInput: Map<String, String> = emptyMap(),
+    ): ExecReceipt {
         val req = consent.request
         receipts.get(consent.caller, req.requestId)?.let { return it }
         if (!allowed) {
@@ -466,7 +493,7 @@ class ExecBroker(
         val result = try {
             runner.run(
                 toolName = consent.capability.toolName,
-                input = consent.args,
+                input = consent.args + internalInput.filterKeys { it in consent.capability.internalInputs && it !in consent.capability.allowedArgs },
                 isCancelled = isCancelled,
                 mode = null,
                 initiator = Initiator.REMOTE,
