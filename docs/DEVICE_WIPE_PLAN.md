@@ -87,3 +87,14 @@ lock-screen notice says when Island was erased.
    Victorious's explicit OK.
 
 Every phase stays off by default, and nothing here runs from a model's text or a fleet app's COMPANION_EXEC request.
+
+## Rooted whole-phone wipe (built 24 Dec 2026, off by default, not tried on a phone)
+
+Victorious said "Start it" to the whole-phone wipe for rooted phones. Settings → **Whole-phone wipe, rooted phones only**
+asks VictorLaunch's `phone.wipe.set` (approval-gated; Allow on VictorLaunch; it needs VictorLaunch's Dev panel → Allow root
+and `su` giving uid 0). With **On, with timer**, the inactivity deadline resets the phone too. A coordinator wipe with scope
+`phone` (`victor-fleet wipe phone DEVICE --confirm DEVICE --erase-everything`, VictorLinux) is checked like an Island wipe
+(pinned key, signature over this phone's id and the scope, expiry) and goes only to `VictorLaunchPhoneWipe` → VictorLaunch
+`phone.wipe` (wrapped, `destructive: true`). A phone-scope wipe is never turned into an Island wipe here; VictorLaunch itself
+erases Island when root fails. The worker reports `phone.wipe.remote` from the last switch state the Settings card read.
+

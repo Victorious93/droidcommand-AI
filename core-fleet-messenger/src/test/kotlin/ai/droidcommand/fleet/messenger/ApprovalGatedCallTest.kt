@@ -46,6 +46,7 @@ class ApprovalGatedCallTest {
                 ExternalNodeCatalog.VICTOR_LAUNCH_REMOTE_WIPE_SET,
                 ExternalNodeCatalog.VICTOR_LAUNCH_ISLAND_APP_SET,
                 ExternalNodeCatalog.VICTOR_LAUNCH_ISLAND_APP_PERMISSION,
+                ExternalNodeCatalog.VICTOR_LAUNCH_PHONE_WIPE_SET,
             ),
             ExternalNodeCatalog.VICTOR_LAUNCH.approvalGatedOperations,
         )
