@@ -12,7 +12,8 @@ object ToolBackendNotes {
         "run_termux_command" ->
             "VictorSuite RUN_COMMAND uses RUN_COMMAND_PENDING_INTENT (ClientBackedTermuxExecutor). " +
                 "On-device round-trip is UNVERIFIED; allow-external-apps=true and the RUN_COMMAND permission are required."
-        "run_shizuku_command", "shizuku_read_device_state", "shizuku_read_package_info", "shizuku_read_crash_lines", "shizuku_install_apk", "shizuku_pm_grant" ->
+        "run_shizuku_command", "shizuku_read_device_state", "shizuku_read_package_info", "shizuku_read_crash_lines", "shizuku_install_apk", "shizuku_pm_grant",
+        "shizuku_grant_runtime_permission", "shizuku_revoke_runtime_permission" ->
             "Shizuku/Sui UserService (BoundPrivilegedShell), including the built-in server on Advanced. " +
                 "Each run still asks for confirmation. Without Shizuku the rest of the app still works. " +
                 "On-device round-trip is UNVERIFIED."

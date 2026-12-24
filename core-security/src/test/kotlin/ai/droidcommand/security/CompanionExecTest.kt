@@ -213,6 +213,53 @@ class CompanionExecTest {
     }
 
     @Test
+    fun `shizuku permission grant and revoke take only package and permission and run only after Allow`() {
+        listOf("shizuku.permission.grant" to "shizuku_grant_runtime_permission", "shizuku.permission.revoke" to "shizuku_revoke_runtime_permission")
+            .forEachIndexed { i, (capId, toolName) ->
+                val cap = assertNotNull(ExecCatalog.DEFAULT.get(capId))
+                assertEquals(RiskTier.REVERSIBLE, cap.risk)
+                assertEquals(setOf("package", "permission"), cap.allowedArgs)
+                assertEquals(toolName, cap.toolName)
+                assertTrue(rig().broker.discover(caller).contains(capId))
+
+                val tool = object : Tool {
+                    val inputs = mutableListOf<Map<String, String>>()
+                    override val spec = ToolSpec(name = toolName, description = "d", securityLevel = SecurityLevel.SENSITIVE)
+                    override fun execute(input: Map<String, String>): ToolResult {
+                        inputs += input
+                        return ToolResult.Success("changed")
+                    }
+                }
+                val registry = ToolRegistry().apply { register(tool) }
+                val sm = AgentStateMachine()
+                val audit = InMemoryAuditLog()
+                val secure = SecureToolExecutor(
+                    registry,
+                    ToolExecutor(registry, sm, sleep = { }),
+                    sm,
+                    SecurityPolicyEnforcer(SecurityPolicy(rootEnabled = false)),
+                    ApprovalPrompt { true },
+                    auditLog = audit,
+                )
+                val broker = ExecBroker(ExecCatalog.DEFAULT, secure, InMemoryExecReceiptStore(), audit, { now })
+                val args = ""","args":{"package":"com.example.app","permission":"android.permission.CAMERA"}"""
+
+                assertIs<ExecPrepared.Rejected>(
+                    broker.prepare(
+                        caller,
+                        parsed(exec(id = "req-009$i-arg", cap = capId, extra = ""","args":{"package":"com.example.app","permission":"android.permission.CAMERA","user":"10"}""")),
+                    ),
+                )
+                val denied = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-009$i-den", cap = capId, extra = args))))
+                assertEquals(ExecOutcome.DENIED, broker.finish(denied.consent, allowed = false).outcome)
+                assertTrue(tool.inputs.isEmpty())
+                val allowed = assertIs<ExecPrepared.NeedsConsent>(broker.prepare(caller, parsed(exec(id = "req-009$i-yes", cap = capId, extra = args))))
+                assertEquals(ExecOutcome.EXECUTED, broker.finish(allowed.consent, allowed = true).outcome)
+                assertEquals(listOf(mapOf("package" to "com.example.app", "permission" to "android.permission.CAMERA")), tool.inputs)
+            }
+    }
+
+    @Test
     fun `shizuku crash lines takes only a package and runs only after the owner allows it`() {
         val cap = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.crash.lines"))
         assertEquals(RiskTier.READ_ONLY, cap.risk)

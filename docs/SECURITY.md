@@ -199,7 +199,7 @@ JVM-only core modules now:
   adds a 120 s timeout the screen-only path does not have; not exercised
   with a real microphone.
 - **Shizuku / Sui (CAP-018 first slice, 2026-10-19e).** Privileged ADB-shell
-  ops (`run_shizuku_command`, `shizuku_read_device_state`, `shizuku_read_package_info`, `shizuku_read_crash_lines`, `shizuku_install_apk`, `shizuku_pm_grant`)
+  ops (`run_shizuku_command`, `shizuku_read_device_state`, `shizuku_read_package_info`, `shizuku_read_crash_lines`, `shizuku_install_apk`, `shizuku_pm_grant`, `shizuku_grant_runtime_permission`, `shizuku_revoke_runtime_permission`)
   never auto-run. They are `SENSITIVE` / `DEVICE_CONTROL`, always go through
   `SecureToolExecutor` → `ApprovalPrompt`, and their names contain `shizuku`
   so `ActionRiskClassifier` hard-gates them. YOLO may waive Shizuku the same

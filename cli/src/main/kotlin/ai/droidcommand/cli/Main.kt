@@ -166,7 +166,8 @@ private fun messengerOnlyNodeTool(
  * `DROIDCOMMAND_CLI_ADB`, off by default): then it reaches the adb-connected phone's Termux or
  * VictorSuite through `ai.droidcommand.termux.AdbTermuxExecutor` (`IMPLEMENTED — NOT RUNTIME
  * VERIFIED`), still behind the same approval gate ([termuxExecutorFor]);
- * `run_shizuku_command` / `shizuku_read_device_state` / `shizuku_read_package_info` / `shizuku_read_crash_lines` / `shizuku_install_apk` / `shizuku_pm_grant` are registered against
+ * `run_shizuku_command` / `shizuku_read_device_state` / `shizuku_read_package_info` / `shizuku_read_crash_lines` / `shizuku_install_apk` / `shizuku_pm_grant` /
+ * `shizuku_grant_runtime_permission` / `shizuku_revoke_runtime_permission` are registered against
  * `NullPrivilegedShell` here (this CLI has no Shizuku binder) and still go through the same
  * `SecureToolExecutor` confirmation gate — Kali/pentest authorization is unchanged;
  * `build_project` uses [LocalProcessBuildExecutor], the same real, allow-listed

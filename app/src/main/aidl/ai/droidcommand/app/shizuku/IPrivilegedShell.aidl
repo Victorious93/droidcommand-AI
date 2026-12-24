@@ -18,4 +18,6 @@ interface IPrivilegedShell {
     String readCrashLines(String packageName) = 5;
 
     String installApk(in ParcelFileDescriptor apk, String expectedSha256, String packageName) = 6;
+
+    String pmRevoke(String packageName, String permission) = 7;
 }
