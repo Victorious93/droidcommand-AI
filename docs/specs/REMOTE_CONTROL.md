@@ -541,7 +541,13 @@ WIPE/POWER_OFF/LOCK/CUSTOM). Live RustDesk is a stub.
    see §1). Remaining: on-device Android Keystore wrap and live bind
    (JVM crypto / test double are unit-tested; no network).
 10. Exported controller `ai.droidcommand.app.action.BRIDGE` receiver (live
-    inbound). Constant is named; the receiver is **not** shipped.
+    inbound). **Read-only part shipped 2026-12-24:** `ControllerBridgeService`
+    (`:app`) + `ControllerStatusBridge` (`core-remotecontrol`, JVM-tested)
+    answer `node.status.get` (the status tray as `{snapshots:[…]}`) and
+    `capabilities.get` for callers whose package + signing cert match a pin
+    (today only VictorLaunch's debug key). Nonce/timestamp/ttl replay checks
+    apply; every other operation is `unsupported_op`. Inbound
+    `remote.command` is still **not** shipped. No phone result yet.
 
 ---
 
