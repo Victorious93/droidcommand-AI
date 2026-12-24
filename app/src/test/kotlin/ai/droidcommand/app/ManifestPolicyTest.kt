@@ -271,6 +271,7 @@ class ManifestPolicyTest {
                 ".companionassist.CompanionAssistActivity",
                 ".companionexec.CompanionExecActivity",
                 ".communications.CompanionCommsService",
+                ".fleet.ControllerBridgeService",
                 ".triggers.TriggerListenerService",
                 ".quickcommands.QuickCommandTileService",
                 ".automation.VictorTaskerPluginReceiver",
@@ -404,6 +405,16 @@ class ManifestPolicyTest {
         assertTrue(service.androidAttr("foregroundServiceType").isNullOrEmpty(), "a bound service, never a foreground one")
         val filter = service.children("intent-filter").single()
         assertEquals(listOf("ai.droidcommand.action.COMPANION_COMMS"), filter.children("action").map { it.androidAttr("name") })
+        assertTrue(filter.children("data").isEmpty() && filter.children("category").isEmpty())
+    }
+
+    @Test
+    fun `controller BRIDGE is a bound service with exactly its own action, no foreground type and no other filter`() {
+        val service = application.children("service").single { it.androidAttr("name") == ".fleet.ControllerBridgeService" }
+        assertEquals("true", service.androidAttr("exported"))
+        assertTrue(service.androidAttr("foregroundServiceType").isNullOrEmpty(), "a bound service, never a foreground one")
+        val filter = service.children("intent-filter").single()
+        assertEquals(listOf("ai.droidcommand.app.action.BRIDGE"), filter.children("action").map { it.androidAttr("name") })
         assertTrue(filter.children("data").isEmpty() && filter.children("category").isEmpty())
     }
 
