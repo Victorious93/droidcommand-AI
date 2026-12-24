@@ -202,6 +202,15 @@ object ExternalNodeCatalog {
     /** VictorLaunch: erase Island now, for a checked remote wipe. No prompt; refused while the remote wipe is off. */
     const val VICTOR_LAUNCH_ISLAND_WIPE = "island.wipe"
 
+    /** VictorLaunch: list Island's launchable apps and whether each is frozen. Pinned controller only. */
+    const val VICTOR_LAUNCH_ISLAND_APPS_LIST = "island.apps.list"
+
+    /** VictorLaunch: freeze, unfreeze, hide or unhide one app inside Island. Waits for Allow on the phone. */
+    const val VICTOR_LAUNCH_ISLAND_APP_SET = "island.app.set"
+
+    /** VictorLaunch: set one runtime permission of one app inside Island. Waits for Allow on the phone. */
+    const val VICTOR_LAUNCH_ISLAND_APP_PERMISSION = "island.app.permission"
+
     val VICTOR_LAUNCH = ExternalNodeSpec(
         id = "victorlaunch",
         displayName = "VictorLaunch",
@@ -211,8 +220,14 @@ object ExternalNodeCatalog {
         statusOperation = "node.status.get",
         // The Island inactivity wipe: VictorLaunch answers these for DroidCommand's pinned certificate only, and every
         // change waits for Allow on VictorLaunch's own screen (VictorLaunch docs/INACTIVITY_WIPE.md).
-        approvalGatedOperations = setOf(VICTOR_LAUNCH_WIPE_TIMER_SET, VICTOR_LAUNCH_REMOTE_WIPE_SET),
-        ownerGrantedReadOperations = setOf(VICTOR_LAUNCH_WIPE_TIMER_GET),
+        // Island app control (apps inside Island only) uses the same pinned-certificate channel; every change waits for Allow.
+        approvalGatedOperations = setOf(
+            VICTOR_LAUNCH_WIPE_TIMER_SET,
+            VICTOR_LAUNCH_REMOTE_WIPE_SET,
+            VICTOR_LAUNCH_ISLAND_APP_SET,
+            VICTOR_LAUNCH_ISLAND_APP_PERMISSION,
+        ),
+        ownerGrantedReadOperations = setOf(VICTOR_LAUNCH_WIPE_TIMER_GET, VICTOR_LAUNCH_ISLAND_APPS_LIST),
         islandWipeOperation = VICTOR_LAUNCH_ISLAND_WIPE,
         notes = "EXTERNAL_NODE. Planned action com.victorious.launch.action.BRIDGE, " +
             "protocol_major 1, what=1 request / what=2 reply. Package com.victorious.launch. " +
