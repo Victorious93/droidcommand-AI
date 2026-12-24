@@ -88,6 +88,7 @@ Real in this check: both APKs, the binder, VictorSuite's package + certificate p
 ### P2 — Root provider detection in the app (TO BUILD)
 
 - [x] `core-root` `SuClientDetector` tells Magisk, KernelSU (and KernelSU Next) and APatch apart from `su -v` ([#535](https://github.com/Victorious93/droidcommand-AI/pull/535), ported from Victorious93/VictorRoot). JVM-tested with fake `su` scripts only.
+- **2026-12-24 (branch `auto/next-1224`):** `core-root` `DetectRootClientTool` (`detect_root_client`) exposes the detector as a read-only tool behind the existing root gate (`requiresRoot`, ROOT level, so it is denied unless root is switched on and the owner approves each run; takes no input). Not registered in the CLI or the app yet, and no screen. 8 JVM tests with fake `su` scripts, including the real `SecureToolExecutor` gate (root off, owner denial: `su` never runs). Not run on a device. The two items below stay open.
 - [ ] Hook it into a screen or tool: show the detected root manager in the app's root/device diagnostics on an explicit tap, and/or expose it as a read-only tool behind the existing root gate. It must never run from an automatic health check, because `su` can show the manager's prompt.
 - [ ] Verify on a rooted phone with each manager available to the owner (Magisk, KernelSU, APatch).
 
