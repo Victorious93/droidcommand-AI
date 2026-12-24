@@ -184,7 +184,7 @@ data class ExecTiers(val shizukuAvailable: Boolean, val rootAvailable: Boolean) 
 
 /**
  * COMPANION_EXEC names for read-only diagnostics that droidcommand-AI runs through its own Shizuku user service
- * (Victorious's pick on 22 Dec 2026: read-only diagnostics first; installing an APK and changing permissions come later).
+ * (Victorious's pick on 22 Dec 2026: read-only diagnostics first, then installing an APK, then changing runtime permissions).
  * Each maps to a fixed-purpose `core-shizuku.ShizukuTool` that takes no command from the caller. The tool is
  * `SENSITIVE`, so `SecureToolExecutor` asks the owner again on top of the COMPANION_EXEC Allow tap. When Shizuku is
  * not running or not granted, the tool fails and the receipt says `failed`; nothing else runs.
@@ -201,6 +201,12 @@ internal object ShizukuExecCapabilities {
 
     /** Must equal `ShizukuToolKind.APK_INSTALL.toolName` in core-shizuku (pinned by a test in :app). */
     const val APK_INSTALL_TOOL = "shizuku_install_apk"
+
+    /** Must equal `ShizukuToolKind.PERMISSION_GRANT.toolName` in core-shizuku (pinned by a test in :app). */
+    const val PERMISSION_GRANT_TOOL = "shizuku_grant_runtime_permission"
+
+    /** Must equal `ShizukuToolKind.PERMISSION_REVOKE.toolName` in core-shizuku (pinned by a test in :app). */
+    const val PERMISSION_REVOKE_TOOL = "shizuku_revoke_runtime_permission"
 
     val ALL: List<ExecCapability> = listOf(
         ExecCapability(
@@ -233,6 +239,22 @@ internal object ShizukuExecCapabilities {
             RiskTier.REVERSIBLE,
             allowedArgs = setOf("package", "sha256"),
             internalInputs = setOf("apk_path"),
+        ),
+        ExecCapability(
+            "shizuku.permission.grant",
+            PERMISSION_GRANT_TOOL,
+            "Grant one runtime permission to one app through Shizuku. Arguments 'package' and 'permission' (a full name such as " +
+                "android.permission.CAMERA). Only the permissions Android asks about in its own Allow dialog; anything else is refused.",
+            RiskTier.REVERSIBLE,
+            allowedArgs = setOf("package", "permission"),
+        ),
+        ExecCapability(
+            "shizuku.permission.revoke",
+            PERMISSION_REVOKE_TOOL,
+            "Revoke one runtime permission from one app through Shizuku. Arguments 'package' and 'permission' (a full name such as " +
+                "android.permission.CAMERA). Android stops the app if it is running. Only runtime permissions; anything else is refused.",
+            RiskTier.REVERSIBLE,
+            allowedArgs = setOf("package", "permission"),
         ),
     )
 }
