@@ -39,6 +39,12 @@ data class ExternalNodeSpec(
      * other app confirmation-gates (`requires_confirm`) belong in [approvalGatedOperations], not here.
      */
     val ownerGrantedReadOperations: Set<String> = emptySet(),
+    /**
+     * VictorLaunch only: the op that erases its Island work profile for a remote wipe this phone already checked (the
+     * coordinator's signature over this phone's id, against the pinned key). Reachable only through
+     * [FleetMessengerController.callIslandWipe]; VictorLaunch refuses it unless its owner turned the remote wipe on.
+     */
+    val islandWipeOperation: String? = null,
     val notes: String = "",
 ) {
     init {
@@ -49,6 +55,7 @@ data class ExternalNodeSpec(
         upOperation?.let { require(NodeOperations.isFireAndForget(it)) { "upOperation must be a *.up name, not $it" } }
         val others = readOnlyOperations() + approvalGatedOperations + setOfNotNull(upOperation)
         require(ownerGrantedReadOperations.none { it in others }) { "ownerGrantedReadOperations of $id overlap another operation list" }
+        require(islandWipeOperation == null || islandWipeOperation !in others + ownerGrantedReadOperations) { "islandWipeOperation of $id overlaps another operation list" }
     }
 
     val primaryPackage: String get() = packages.first()
@@ -189,6 +196,12 @@ object ExternalNodeCatalog {
     /** VictorLaunch: turn the Island inactivity wipe on or off, or change its length. Waits for Allow on the phone. */
     const val VICTOR_LAUNCH_WIPE_TIMER_SET = "island.wipe_timer.set"
 
+    /** VictorLaunch: turn the Island remote wipe on or off. Waits for Allow on the phone. */
+    const val VICTOR_LAUNCH_REMOTE_WIPE_SET = "island.remote_wipe.set"
+
+    /** VictorLaunch: erase Island now, for a checked remote wipe. No prompt; refused while the remote wipe is off. */
+    const val VICTOR_LAUNCH_ISLAND_WIPE = "island.wipe"
+
     val VICTOR_LAUNCH = ExternalNodeSpec(
         id = "victorlaunch",
         displayName = "VictorLaunch",
@@ -198,8 +211,9 @@ object ExternalNodeCatalog {
         statusOperation = "node.status.get",
         // The Island inactivity wipe: VictorLaunch answers these for DroidCommand's pinned certificate only, and every
         // change waits for Allow on VictorLaunch's own screen (VictorLaunch docs/INACTIVITY_WIPE.md).
-        approvalGatedOperations = setOf(VICTOR_LAUNCH_WIPE_TIMER_SET),
+        approvalGatedOperations = setOf(VICTOR_LAUNCH_WIPE_TIMER_SET, VICTOR_LAUNCH_REMOTE_WIPE_SET),
         ownerGrantedReadOperations = setOf(VICTOR_LAUNCH_WIPE_TIMER_GET),
+        islandWipeOperation = VICTOR_LAUNCH_ISLAND_WIPE,
         notes = "EXTERNAL_NODE. Planned action com.victorious.launch.action.BRIDGE, " +
             "protocol_major 1, what=1 request / what=2 reply. Package com.victorious.launch. " +
             "Node-id prefix ^victorlaunch-[0-9a-f]{32}$. Status-tray consumer AND bridge node. " +

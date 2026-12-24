@@ -47,6 +47,28 @@ alarms, the erase) and #190 (bridge ops `island.wipe_timer.get` / `.set`, DroidC
 every change); DroidCommand's card in Settings → **Island inactivity wipe** reads the state, sends the change and keeps a
 log of requests on this phone. Details of how the countdown works are in VictorLaunch's `docs/INACTIVITY_WIPE.md`.
 
+Correction (24 Dec 2026): as first merged, the card couldn't reach VictorLaunch. DroidCommand's bridge frame has no nonce
+and names VictorLaunch by its catalog id `victorlaunch`, which VictorLaunch refused, and VictorLaunch's replies had no
+`node_id`, which `BridgeResponseValidator` refuses. VictorLaunch #198 (`ControllerWire`) now reads DroidCommand's frame
+and names itself in replies. Not yet tried on a phone.
+
+**Phase 2 status (24 Dec 2026, not tried on a phone):** Victorious picked the VictorLinux coordinator as the channel.
+VictorLinux #207 adds `victor-fleet wipe island DEVICE --confirm DEVICE` (protocol 1.3): a `wipe_request` signed
+SHA256withECDSA by the coordinator's TLS key over `victorfleet-wipe-v1\n[wipe_id, device_id, scope, issued_ms, expires_ms]`,
+carrying the key's SPKI, sent through the durable outbox so an offline phone gets it later; one open wipe per phone, 3 a
+day, 1 hour to 30 days to pick up. VictorLaunch #193 adds `island.remote_wipe.set` (Allow on the phone) and
+`island.wipe` (no prompt, DroidCommand's pinned certificate only, refused while the switch is off, `destructive: true`
+required). DroidCommand's fleet worker (`LiveProtocol.checkWipeRequest`) acts only when the SPKI matches the one pinned
+at pairing, the signature verifies over this phone's own device id, and the request hasn't expired; a redelivered
+request is acted on once. It then calls `FleetMessengerController.callIslandWipe` (the wrapped envelope, the only form
+VictorLaunch takes for `island.wipe`) and reports `wipe_status`. Settings → **Island remote wipe** turns VictorLaunch's
+switch on or off, and the shared log records each remote wipe and how it ended.
+
+Limits found while building it: once the phone has acknowledged a request, a failure (VictorLaunch not answering, say)
+is reported once and the request isn't retried; send a new one. A `wipe_status` the phone couldn't deliver within a
+minute is dropped, so the coordinator can show `queued` or `received` for a wipe that did run; VictorLaunch's own
+lock-screen notice says when Island was erased.
+
 ## Phases
 
 1. **Inactivity wipe, work profile only.** Off by default. Opt-in screen that says exactly what is erased. Default 72 hours
@@ -57,7 +79,8 @@ log of requests on this phone. Details of how the countdown works are in VictorL
    unlock. Tests: clock set back and forward, reboot mid-countdown, deadline passed while powered off, cancel, warnings.
 2. **Remote wipe.** Only a signed, authenticated command: the paired fleet bridge (existing pairing trust) or a coded SMS
    carrying a secret, never a plain trigger word. Rate-limited, logged, and refused when the opt-in is off. Tests: forged
-   signature, replay, wrong sender, rate limit.
+   signature, replay, wrong sender, rate limit. Built over the VictorLinux coordinator (status above); the coded SMS
+   channel is not built.
 3. **Root tier: whole-phone wipe.** Separate phase, separate opt-in screen, separate review. Not started without
    Victorious's explicit OK for full-device scope.
 4. **Device owner (whole phone without root).** Needs device owner set over ADB on a phone with no accounts. Later, only on
