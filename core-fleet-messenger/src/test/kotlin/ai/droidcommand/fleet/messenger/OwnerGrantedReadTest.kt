@@ -41,9 +41,10 @@ class OwnerGrantedReadTest {
             ExternalNodeCatalog.VICTOR_SMS.ownerGrantedReadOperations,
         )
         assertTrue(
-            ExternalNodeCatalog.all.filter { it.id !in setOf("victorsms", "browser", "file-manager") }
+            ExternalNodeCatalog.all.filter { it.id !in setOf("victorsms", "browser", "file-manager", "victorlaunch") }
                 .all { it.ownerGrantedReadOperations.isEmpty() },
         )
+        assertEquals(setOf(ExternalNodeCatalog.VICTOR_LAUNCH_WIPE_TIMER_GET), ExternalNodeCatalog.VICTOR_LAUNCH.ownerGrantedReadOperations)
         assertEquals(
             setOf(ExternalNodeCatalog.FILE_MANAGER_GRANT_DISCOVERY, ExternalNodeCatalog.FILE_MANAGER_FOLDER_LIST, ExternalNodeCatalog.FILE_MANAGER_REVIEW),
             ExternalNodeCatalog.FILE_MANAGER.ownerGrantedReadOperations,

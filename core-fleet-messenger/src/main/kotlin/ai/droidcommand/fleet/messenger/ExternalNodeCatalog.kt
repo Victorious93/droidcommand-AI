@@ -183,6 +183,12 @@ object ExternalNodeCatalog {
             "the Linux SSH core-flash node (vf- prefix).",
     )
 
+    /** VictorLaunch: read the Island inactivity wipe's settings and countdown. */
+    const val VICTOR_LAUNCH_WIPE_TIMER_GET = "island.wipe_timer.get"
+
+    /** VictorLaunch: turn the Island inactivity wipe on or off, or change its length. Waits for Allow on the phone. */
+    const val VICTOR_LAUNCH_WIPE_TIMER_SET = "island.wipe_timer.set"
+
     val VICTOR_LAUNCH = ExternalNodeSpec(
         id = "victorlaunch",
         displayName = "VictorLaunch",
@@ -190,6 +196,10 @@ object ExternalNodeCatalog {
         packages = listOf("com.victorious.launch"),
         capabilitiesOperation = "capabilities.get",
         statusOperation = "node.status.get",
+        // The Island inactivity wipe: VictorLaunch answers these for DroidCommand's pinned certificate only, and every
+        // change waits for Allow on VictorLaunch's own screen (VictorLaunch docs/INACTIVITY_WIPE.md).
+        approvalGatedOperations = setOf(VICTOR_LAUNCH_WIPE_TIMER_SET),
+        ownerGrantedReadOperations = setOf(VICTOR_LAUNCH_WIPE_TIMER_GET),
         notes = "EXTERNAL_NODE. Planned action com.victorious.launch.action.BRIDGE, " +
             "protocol_major 1, what=1 request / what=2 reply. Package com.victorious.launch. " +
             "Node-id prefix ^victorlaunch-[0-9a-f]{32}$. Status-tray consumer AND bridge node. " +

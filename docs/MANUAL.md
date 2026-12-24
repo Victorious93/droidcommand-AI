@@ -359,6 +359,16 @@ EXTERNAL_NODE members.
 Tools → Fleet Orchestrator is a stub overview of node reachability and
 last command. Send command still asks first.
 
+**Island inactivity wipe** (Settings, off by default, not tried on a phone):
+the control panel for VictorLaunch's inactivity wipe. If the phone isn't
+unlocked for the hours you set (2 to 720, default 72), VictorLaunch erases
+its Island work profile; your personal apps and VictorLaunch stay. Tap
+**Turn on**, **Change time** or **Turn off**, then **Allow** on VictorLaunch's
+own screen. **Refresh** reads the current state and what still needs fixing
+(a screen lock, an Island profile, VictorLaunch as the home app, notification
+permission for the warnings). VictorLaunch must be paired here first. The
+card lists the last requests sent from this phone and how each ended.
+
 ---
 
 ## Remote control (controller)
