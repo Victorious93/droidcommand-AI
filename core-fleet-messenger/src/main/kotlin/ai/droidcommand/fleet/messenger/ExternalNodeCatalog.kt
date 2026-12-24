@@ -45,6 +45,12 @@ data class ExternalNodeSpec(
      * [FleetMessengerController.callIslandWipe]; VictorLaunch refuses it unless its owner turned the remote wipe on.
      */
     val islandWipeOperation: String? = null,
+    /**
+     * VictorLaunch only: the op that factory-resets a rooted phone for a checked remote wipe with scope `phone`. Reachable
+     * only through [FleetMessengerController.callPhoneWipe]; VictorLaunch refuses it unless its owner turned the
+     * whole-phone wipe on, and erases Island instead when root fails.
+     */
+    val phoneWipeOperation: String? = null,
     val notes: String = "",
 ) {
     init {
@@ -56,6 +62,9 @@ data class ExternalNodeSpec(
         val others = readOnlyOperations() + approvalGatedOperations + setOfNotNull(upOperation)
         require(ownerGrantedReadOperations.none { it in others }) { "ownerGrantedReadOperations of $id overlap another operation list" }
         require(islandWipeOperation == null || islandWipeOperation !in others + ownerGrantedReadOperations) { "islandWipeOperation of $id overlaps another operation list" }
+        require(phoneWipeOperation == null || phoneWipeOperation !in others + ownerGrantedReadOperations + setOfNotNull(islandWipeOperation)) {
+            "phoneWipeOperation of $id overlaps another operation list"
+        }
     }
 
     val primaryPackage: String get() = packages.first()
@@ -202,6 +211,12 @@ object ExternalNodeCatalog {
     /** VictorLaunch: erase Island now, for a checked remote wipe. No prompt; refused while the remote wipe is off. */
     const val VICTOR_LAUNCH_ISLAND_WIPE = "island.wipe"
 
+    /** VictorLaunch: turn the rooted whole-phone wipe on or off (`enabled`, optional `timer`). Waits for Allow on the phone. */
+    const val VICTOR_LAUNCH_PHONE_WIPE_SET = "phone.wipe.set"
+
+    /** VictorLaunch: factory-reset the phone for a checked remote wipe. No prompt; refused while the whole-phone wipe is off. */
+    const val VICTOR_LAUNCH_PHONE_WIPE = "phone.wipe"
+
     /** VictorLaunch: list Island's launchable apps and whether each is frozen. Pinned controller only. */
     const val VICTOR_LAUNCH_ISLAND_APPS_LIST = "island.apps.list"
 
@@ -226,9 +241,11 @@ object ExternalNodeCatalog {
             VICTOR_LAUNCH_REMOTE_WIPE_SET,
             VICTOR_LAUNCH_ISLAND_APP_SET,
             VICTOR_LAUNCH_ISLAND_APP_PERMISSION,
+            VICTOR_LAUNCH_PHONE_WIPE_SET,
         ),
         ownerGrantedReadOperations = setOf(VICTOR_LAUNCH_WIPE_TIMER_GET, VICTOR_LAUNCH_ISLAND_APPS_LIST),
         islandWipeOperation = VICTOR_LAUNCH_ISLAND_WIPE,
+        phoneWipeOperation = VICTOR_LAUNCH_PHONE_WIPE,
         notes = "EXTERNAL_NODE. Planned action com.victorious.launch.action.BRIDGE, " +
             "protocol_major 1, what=1 request / what=2 reply. Package com.victorious.launch. " +
             "Node-id prefix ^victorlaunch-[0-9a-f]{32}$. Status-tray consumer AND bridge node. " +

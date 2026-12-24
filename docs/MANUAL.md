@@ -378,6 +378,12 @@ then VictorLaunch erases Island without asking, because a lost phone can't
 answer. Only Island is erased. The fleet worker must be paired and on for the
 wipe to arrive. Each remote wipe and how it ended is in the same log.
 
+**Whole-phone wipe, rooted phones only** (Settings, off by default, not tried on a phone): turns on VictorLaunch's
+factory reset through root, after **Allow** on VictorLaunch's screen; your root manager asks you to grant VictorLaunch
+first, and VictorLaunch's Dev panel → **Allow root** must be on. Then `victor-fleet wipe phone DEVICE_ID --confirm
+DEVICE_ID --erase-everything` from your coordinator erases everything on this phone. **On, with timer** makes the
+inactivity wipe reset the whole phone too. This can't be undone. If root fails, VictorLaunch erases Island instead.
+
 **Island app control** (not tried on a phone): a paired companion such as
 VictorBots can ask, through COMPANION_EXEC, to list the apps inside VictorLaunch's
 Island, freeze, unfreeze, hide or unhide one, or set one of its runtime
