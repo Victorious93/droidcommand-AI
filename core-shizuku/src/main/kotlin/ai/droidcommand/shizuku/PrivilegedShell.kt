@@ -40,6 +40,10 @@ interface PrivilegedShell {
     /** `pm grant <package> <permission>` after name validation. */
     fun pmGrant(packageName: String, permission: String): PrivilegedResult
 
+    /** `pm revoke <package> <permission>` after name validation. Shells that can't revoke refuse. */
+    fun pmRevoke(packageName: String, permission: String): PrivilegedResult =
+        PrivilegedResult.Failure("Revoking a permission is not available here")
+
     companion object {
         const val DEFAULT_TIMEOUT_MS = 30_000L
     }

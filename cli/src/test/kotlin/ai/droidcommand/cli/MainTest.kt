@@ -46,6 +46,8 @@ class MainTest {
                 "shizuku_read_crash_lines",
                 "shizuku_install_apk",
                 "shizuku_pm_grant",
+                "shizuku_grant_runtime_permission",
+                "shizuku_revoke_runtime_permission",
                 "victorsuite_capabilities",
                 "victorsuite_build_readiness",
                 "build_project",

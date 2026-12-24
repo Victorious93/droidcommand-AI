@@ -164,6 +164,16 @@ object PrivilegedProcessRunner {
         return run(listOf("pm", "grant", packageName, permission), 15_000)
     }
 
+    fun pmRevoke(packageName: String, permission: String): PrivilegedResult {
+        if (!PrivilegedNames.isSafeAndroidName(packageName)) {
+            return PrivilegedResult.Failure("Invalid package name")
+        }
+        if (!PrivilegedNames.isSafeAndroidName(permission)) {
+            return PrivilegedResult.Failure("Invalid permission name")
+        }
+        return run(listOf("pm", "revoke", packageName, permission), 15_000)
+    }
+
     private val DEVICE_STATE_COMMANDS = listOf(
         listOf("id"),
         listOf("getprop", "ro.build.version.release"),
