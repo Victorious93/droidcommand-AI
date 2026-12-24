@@ -143,4 +143,40 @@ class VictorFilesReviewPayloadTest {
         elapsed += 59_999L
         assertNotNull(next.consume(scope, reply()))
     }
+
+    @Test
+    fun restartWithRotatedHandlesOnlyLooksUpOriginalDraft() {
+        val dir = java.nio.file.Files.createTempDirectory("owner-review").toFile()
+        try {
+            val first = assertNotNull(OwnerMediaReview.bind(scope, reply()))
+            val original = OwnerDraftReservations(dir)
+            assertEquals(OwnerDraftReservations.Attempt(first.draftId, true), original.reserve(first))
+            val nextHandle = "11111111-2222-3333-4444-555555555555"
+            val next = assertNotNull(OwnerMediaReview.bind(scope.copy(grant = "new", handle = nextHandle), reply(selected = nextHandle)))
+            val restored = OwnerDraftReservations(dir)
+            assertEquals(OwnerDraftReservations.Attempt(first.draftId, false), restored.reserve(next))
+            assertEquals(true, restored.release(next, first.draftId))
+            assertEquals(OwnerDraftReservations.Attempt(next.draftId, true), restored.reserve(next))
+            assertEquals(false, original.release(first, first.draftId))
+            assertEquals(OwnerDraftReservations.Attempt(next.draftId, false), restored.reserve(first))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun corruptedReservationBlocksRecreationAndOtherConversationsRemainIndependent() {
+        val dir = java.nio.file.Files.createTempDirectory("owner-review").toFile()
+        try {
+            val review = assertNotNull(OwnerMediaReview.bind(scope, reply()))
+            val store = OwnerDraftReservations(dir)
+            assertNotNull(store.reserve(review))
+            dir.listFiles()!!.single().writeText("partial")
+            assertNull(OwnerDraftReservations(dir).reserve(review))
+            val other = assertNotNull(OwnerMediaReview.bind(scope.copy(conversation = "b".repeat(32)), reply()))
+            assertEquals(true, store.reserve(other)?.create)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
