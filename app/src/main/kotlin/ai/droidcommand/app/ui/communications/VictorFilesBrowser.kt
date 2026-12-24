@@ -1,11 +1,13 @@
 package ai.droidcommand.app.ui.communications
 
 import ai.droidcommand.app.communications.CommsStores
+import ai.droidcommand.communications.OwnerDraftReservations
 import ai.droidcommand.communications.OwnerMediaReview
 import ai.droidcommand.communications.VictorFilesMediaCheck
 import ai.droidcommand.fleet.messenger.ExternalNodeCatalog
 import ai.droidcommand.fleet.messenger.FleetMessengerController
 import ai.droidcommand.fleet.messenger.LiveCallResult
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,11 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -48,6 +52,7 @@ import javax.inject.Inject
 class VictorFilesBrowserViewModel @Inject constructor(
     private val controller: FleetMessengerController,
     private val stores: CommsStores,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val stopped: Boolean get() = stores.kill.engaged
 
@@ -95,16 +100,35 @@ class VictorFilesBrowserViewModel @Inject constructor(
             val params = review.consume(scope, result.payload) ?: return@withContext null
             currentCoroutineContext().ensureActive()
             if (stopped) return@withContext null
-            val receipt = controller.callApprovalGated(
-                ExternalNodeCatalog.VICTOR_SMS.id, ExternalNodeCatalog.VICTOR_SMS_DRAFT_FROM_ARCHIVE, params,
-            )
-            if (receipt is LiveCallResult.Success && receipt.payload["draftId"] == JsonPrimitive(review.draftId) &&
-                receipt.payload["state"] == JsonPrimitive("received")
-            ) {
-                "Draft received. Review it in VictorSMS before sending." to null
-            } else {
-                "Draft status uncertain. Check VictorSMS before trying again." to null
+            val reservations = OwnerDraftReservations(context.noBackupFilesDir.resolve("owner-media-attempts"))
+            val attempt = reservations.reserve(review)
+                ?: return@withContext "Cannot verify prior drafts. No new draft created." to null
+            if (!currentCoroutineContext().isActive || stopped || !review.isCurrent()) {
+                if (attempt.create) reservations.release(review, attempt.id)
+                return@withContext null
             }
+            val receipt = if (attempt.create) {
+                controller.callApprovalGated(
+                    ExternalNodeCatalog.VICTOR_SMS.id, ExternalNodeCatalog.VICTOR_SMS_DRAFT_FROM_ARCHIVE, params,
+                )
+            } else {
+                controller.callApprovalGated(
+                    ExternalNodeCatalog.VICTOR_SMS.id, ExternalNodeCatalog.VICTOR_SMS_DRAFT_STATUS,
+                    buildJsonObject { put("draftId", attempt.id) },
+                )
+            }
+            val data = (receipt as? LiveCallResult.Success)?.payload
+            val state = (data?.get("state") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val message = when {
+                data?.get("draftId") != JsonPrimitive(attempt.id) -> "Status uncertain. Check VictorSMS. Repeat attempts only check status."
+                state == "received" -> "Draft already in VictorSMS. Review it there before sending."
+                state in setOf("submitted", "declined", "failed") -> {
+                    reservations.release(review, attempt.id)
+                    "VictorSMS reports $state. Check its inbox before starting another draft."
+                }
+                else -> "Draft status uncertain. Check VictorSMS before trying again."
+            }
+            message to null
         }
 
     internal suspend fun read(page: FolderPage): JsonObject? = withContext(Dispatchers.IO) {
