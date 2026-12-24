@@ -146,4 +146,28 @@ class VoicePreviewReviewExpiryTest {
     fun `a non-positive lifetime is rejected`() {
         assertTrue(runCatching { VoicePreviewReview(binding, ttlMs = 0) }.isFailure)
     }
+
+    @Test
+    fun `a clock reading before generation permanently invalidates approval`() {
+        val review = ready()
+        review.approve()
+        now -= 1
+        assertEquals(VoicePreviewPhase.EXPIRED, review.state.phase)
+        now += 2
+        assertFalse(review.isApprovedFor(binding))
+        assertNull(review.playablePreview())
+    }
+
+    @Test
+    fun `preview parser rejects truncated padded and inconsistent PCM snapshots`() {
+        val wav = preview().copyWavBytes()
+        assertNotNull(WavHeader.parse(wav))
+        assertNull(WavHeader.parse(wav.copyOf(wav.size - 2)))
+        assertNull(WavHeader.parse(wav.copyOf(wav.size + 2)))
+        for (offset in listOf(4, 12, 16, 28, 32, 36, 40)) {
+            val changed = wav.copyOf()
+            changed[offset] = (changed[offset].toInt() xor 1).toByte()
+            assertNull(WavHeader.parse(changed), "header offset $offset")
+        }
+    }
 }
