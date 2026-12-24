@@ -80,7 +80,7 @@ class VoicePreviewReview(
 
     private fun expireIfDue() {
         val expiresAt = current.expiresAtMs ?: return
-        if (current.phase == VoicePreviewPhase.READY && clock() >= expiresAt) {
+        if (current.phase == VoicePreviewPhase.READY && clock() !in (expiresAt - ttlMs) until expiresAt) {
             current = current.copy(
                 phase = VoicePreviewPhase.EXPIRED,
                 preview = null,
@@ -239,7 +239,11 @@ object WavHeader {
         val rate = le32(24)
         val declared = le32(40)
         val available = wav.size - 44
-        if (rate <= 0 || declared < 0) return null
-        return WavInfo(rate, minOf(declared, available))
+        // Only the fixed, mono PCM layout emitted by LocalVoicePreviewBuilder is supported.
+        if (String(wav, 12, 4, Charsets.US_ASCII) != "fmt " || String(wav, 36, 4, Charsets.US_ASCII) != "data") return null
+        if (le32(4) != wav.size - 8 || le32(16) != 16 || le16(32) != 2) return null
+        if (rate !in 1..(Int.MAX_VALUE / 2) || le32(28) != rate * 2) return null
+        if (declared <= 0 || declared != available || declared % 2 != 0) return null
+        return WavInfo(rate, declared)
     }
 }
