@@ -33,7 +33,13 @@ class RemoteWipeTest {
     private val sent = CopyOnWriteArrayList<Pair<String, JsonObject>>()
     private val wiped = CopyOnWriteArrayList<String>()
 
-    private fun live(client: IslandWipeClient? = IslandWipeClient { wiped += it; IslandWipeOutcome("wiping") }, pinned: String? = pin) =
+    private val recording =
+        IslandWipeClient {
+            wiped += it
+            IslandWipeOutcome("wiping")
+        }
+
+    private fun live(client: IslandWipeClient? = recording, pinned: String? = pin) =
         LiveFeatures(
             { dev }, null, null, null, { t, m -> sent += t to m }, { now }, { it.run() },
             islandWipe = client, coordinatorSpki = { pinned },
@@ -85,6 +91,11 @@ class RemoteWipeTest {
         live().onInbound("wipe_request", JsonObject(p + ("wipe_personal" to JsonPrimitive(true))))
         assertTrue(sent.isEmpty())
         assertTrue(wiped.isEmpty())
-        assertFailsWith<FleetProtocolException> { LiveProtocol.validateWipeStatus(buildJsonObject { put("wipe_id", "w-1"); put("state", "erased") }) }
+        val unknown =
+            buildJsonObject {
+                put("wipe_id", "w-1")
+                put("state", "erased")
+            }
+        assertFailsWith<FleetProtocolException> { LiveProtocol.validateWipeStatus(unknown) }
     }
 }

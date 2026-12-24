@@ -155,6 +155,7 @@ object LiveProtocol {
     }
 
     // ---------------------------------------------------------------------------------------------------------------- 1.3 remote wipe
+
     /** Operation the phone reports for the signed remote wipe of VictorLaunch's Island work profile. */
     const val OP_REMOTE_WIPE = "island.wipe.remote"
     val WIPE_SCOPES = setOf("island")
@@ -185,11 +186,10 @@ object LiveProtocol {
     }
 
     /** Byte-identical to `wipe_signing_message` in Python: "victorfleet-wipe-v1\n" + compact ASCII JSON list. */
-    fun wipeSigningMessage(wipeId: String, deviceId: String, scope: String, issuedMs: Long, expiresMs: Long): ByteArray =
-        (
-            "victorfleet-wipe-v1\n" +
-                pyJson(JsonArray(listOf(JsonPrimitive(wipeId), JsonPrimitive(deviceId), JsonPrimitive(scope), JsonPrimitive(issuedMs), JsonPrimitive(expiresMs))), false)
-            ).toByteArray(Charsets.UTF_8)
+    fun wipeSigningMessage(wipeId: String, deviceId: String, scope: String, issuedMs: Long, expiresMs: Long): ByteArray {
+        val fields = JsonArray(listOf(JsonPrimitive(wipeId), JsonPrimitive(deviceId), JsonPrimitive(scope), JsonPrimitive(issuedMs), JsonPrimitive(expiresMs)))
+        return ("victorfleet-wipe-v1\n" + pyJson(fields, false)).toByteArray(Charsets.UTF_8)
+    }
 
     /**
      * Whether a structurally valid `wipe_request` may be acted on by this phone: the key it carries must be the coordinator

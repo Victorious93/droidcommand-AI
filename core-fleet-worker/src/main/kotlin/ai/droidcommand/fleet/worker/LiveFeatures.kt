@@ -60,6 +60,7 @@ interface DraftHandoffClient {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- remote wipe (VictorLaunch)
+
 /** What the Island wipe on this phone did: `wiping`, `refused` or `failed`, with a reason for the owner. */
 data class IslandWipeOutcome(val state: String, val detail: String? = null)
 
