@@ -36,6 +36,13 @@ object IslandWipeTimer {
     /** Parameters for `island.remote_wipe.set`: `enabled` and nothing else. */
     fun remoteWipeParameters(enabled: Boolean): JsonObject = buildJsonObject { put("enabled", enabled) }
 
+    /** Parameters for `phone.wipe.set`: `enabled`, and `timer` only while enabled. */
+    fun phoneWipeParameters(enabled: Boolean, timer: Boolean): JsonObject =
+        buildJsonObject {
+            put("enabled", enabled)
+            if (enabled) put("timer", timer)
+        }
+
     private val WIPE_ID = Regex("^[A-Za-z0-9-]{8,64}$")
     private val random = SecureRandom()
 
@@ -43,13 +50,14 @@ object IslandWipeTimer {
      * The `parameters` for `island.wipe`: VictorLaunch's wrapped envelope (it takes this op only with `destructive: true`,
      * which DroidCommand's plain frame can't carry), naming the controller target and a fresh 128-bit nonce.
      */
-    fun wipeEnvelope(wipeId: String, nowMs: Long): Result<JsonObject> {
+    fun wipeEnvelope(wipeId: String, nowMs: Long, op: String = "island.wipe"): Result<JsonObject> {
+        require(op == "island.wipe" || op == "phone.wipe") { "not a wipe op" }
         if (!WIPE_ID.matches(wipeId)) return Result.failure(IllegalArgumentException("wipe id must be 8 to 64 letters, digits or -"))
         val nonce = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
         return Result.success(
             buildJsonObject {
                 put("targetNodeRef", "controller")
-                put("op", "island.wipe")
+                put("op", op)
                 putJsonObject("params") { put("wipe_id", wipeId) }
                 put("nonce", nonce)
                 put("timestampMs", nowMs)
@@ -76,6 +84,8 @@ object IslandWipeTimer {
             warningsCanShow = bool("warnings_can_show") ?: false,
             wipePending = bool("wipe_pending") ?: false,
             remoteWipeEnabled = bool("remote_wipe_enabled") ?: false,
+            phoneWipeEnabled = bool("phone_wipe_enabled") ?: false,
+            phoneWipeOnTimer = bool("phone_wipe_on_timer") ?: false,
         )
     }
 }
@@ -91,6 +101,8 @@ data class IslandWipeState(
     val warningsCanShow: Boolean = false,
     val wipePending: Boolean = false,
     val remoteWipeEnabled: Boolean = false,
+    val phoneWipeEnabled: Boolean = false,
+    val phoneWipeOnTimer: Boolean = false,
 ) {
     /** Plain words for the settings screen: what needs fixing before the wipe can work, empty when nothing does. */
     fun problems(): List<String> = buildList {

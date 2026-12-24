@@ -158,7 +158,10 @@ object LiveProtocol {
 
     /** Operation the phone reports for the signed remote wipe of VictorLaunch's Island work profile. */
     const val OP_REMOTE_WIPE = "island.wipe.remote"
-    val WIPE_SCOPES = setOf("island")
+    val WIPE_SCOPES = setOf("island", "phone")
+
+    /** The rooted whole-phone wipe (scope `phone`), reported separately so the coordinator can show its readiness. */
+    const val OP_REMOTE_PHONE_WIPE = "phone.wipe.remote"
     val WIPE_WORKER_STATES = setOf("received", "wiping", "done", "refused", "failed")
     const val WIPE_MAX_LIFETIME_MS = 30L * 24 * 3600 * 1000
     private val B64 = Regex("^[A-Za-z0-9+/]+={0,2}$")
@@ -168,7 +171,7 @@ object LiveProtocol {
     fun validateWipeRequest(p: JsonObject) {
         val id = p.s("wipe_id", 96)!!
         if (!FleetProtocol.ID_RE.matches(id)) bad("'wipe_id' is not a valid identifier")
-        if (p.s("scope", 16) !in WIPE_SCOPES) bad("wipe_request.scope must be island")
+        if (p.s("scope", 16) !in WIPE_SCOPES) bad("wipe_request.scope must be island or phone")
         val issued = p.l("issued_ms")
         val expires = p.l("expires_ms")
         if (!(0 < issued && issued < expires)) bad("wipe_request needs issued_ms < expires_ms")

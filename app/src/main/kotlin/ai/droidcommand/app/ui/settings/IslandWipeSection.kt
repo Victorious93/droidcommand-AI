@@ -102,6 +102,44 @@ fun IslandWipeSection(viewModel: IslandWipeViewModel = hiltViewModel()) {
         }
     }
 
+    SectionLabel("Whole-phone wipe, rooted phones only (optional)")
+    DroidCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Note(
+                "Off by default. When on, a remote wipe sent with `victor-fleet wipe phone` factory-resets this whole phone " +
+                    "through root, erasing everything on it, personal apps and files included. This can't be undone. With " +
+                    "the timer option, the inactivity wipe resets the phone too instead of erasing only Island. It needs " +
+                    "Allow root in VictorLaunch's Dev panel, and VictorLaunch asks Allow before any change. If root fails, " +
+                    "Island is erased instead.",
+            )
+            when {
+                s == null -> Note("Not read yet. Tap Refresh above.")
+                !s.available -> Unit
+                else -> Text(
+                    when {
+                        !s.phoneWipeEnabled -> "Off."
+                        s.phoneWipeOnTimer -> "On: remote wipes and the inactivity timer reset the whole phone."
+                        else -> "On: remote wipes reset the whole phone. The timer still erases only Island."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("phone_wipe_status"),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DroidPrimaryButton(
+                    onClick = { viewModel.phoneWipeOn(timer = false) },
+                    enabled = !ui.busy && s != null && s.available && (!s.phoneWipeEnabled || s.phoneWipeOnTimer),
+                    modifier = Modifier.testTag("phone_wipe_on"),
+                ) { Text("Turn on") }
+                DroidSecondaryButton(
+                    onClick = { viewModel.phoneWipeOn(timer = true) },
+                    enabled = !ui.busy && s != null && s.available && !s.phoneWipeOnTimer,
+                ) { Text("On, with timer") }
+                DroidSecondaryButton(onClick = viewModel::phoneWipeOff, enabled = !ui.busy && s?.phoneWipeEnabled == true) { Text("Turn off") }
+            }
+        }
+    }
+
     if (ui.log.isNotEmpty()) {
         DroidCard {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
