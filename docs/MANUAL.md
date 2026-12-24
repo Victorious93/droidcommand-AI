@@ -378,6 +378,17 @@ then VictorLaunch erases Island without asking, because a lost phone can't
 answer. Only Island is erased. The fleet worker must be paired and on for the
 wipe to arrive. Each remote wipe and how it ended is in the same log.
 
+**Island app control** (not tried on a phone): a paired companion such as
+VictorBots can ask, through COMPANION_EXEC, to list the apps inside VictorLaunch's
+Island, freeze, unfreeze, hide or unhide one, or set one of its runtime
+permissions (granted, denied or back to the app's own prompt). You tap **Allow**
+here first, then VictorLaunch asks again with the exact change. Only apps inside
+Island can be reached; your personal apps stay on Shizuku. VictorLaunch doesn't
+hear back from Island, so a freeze is checked by listing the apps again. Since
+Android 12 a work profile can deny but may not grant sensor permissions
+(location, camera, microphone, body sensors). Each request and its outcome is in
+the COMPANION_EXEC receipts.
+
 ---
 
 ## Remote control (controller)
