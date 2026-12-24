@@ -33,6 +33,7 @@ class FleetFixturesTest {
             if (type == "terminal_open") LiveProtocol.validateTerminalOpen(payload)
             if (type == "draft_deliver") LiveProtocol.validateDraftDeliver(payload)
             if (type == "mic_offer") LiveProtocol.validateMicOffer(payload)
+            if (type == "wipe_request") LiveProtocol.validateWipeRequest(payload)
         }
     }
 
@@ -49,6 +50,7 @@ class FleetFixturesTest {
                 if (type == "terminal_open") LiveProtocol.validateTerminalOpen(e["payload"] as JsonObject)
                 if (type == "draft_deliver") LiveProtocol.validateDraftDeliver(e["payload"] as JsonObject)
                 if (type == "mic_offer") LiveProtocol.validateMicOffer(e["payload"] as JsonObject)
+                if (type == "wipe_request") LiveProtocol.validateWipeRequest(e["payload"] as JsonObject)
             }
             assertEquals(expected, ex.code, f)
         }

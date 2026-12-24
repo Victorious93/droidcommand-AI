@@ -73,6 +73,35 @@ fun IslandWipeSection(viewModel: IslandWipeViewModel = hiltViewModel()) {
         }
     }
 
+    SectionLabel("Island remote wipe (optional)")
+    DroidCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Note(
+                "Off by default. When on, your paired VictorLinux coordinator can erase Island if you lose this phone: " +
+                    "`victor-fleet wipe island`. DroidCommand checks the coordinator's signature and that the wipe names this " +
+                    "phone, then VictorLaunch erases Island without asking, because a lost phone can't answer. Only Island is " +
+                    "erased. Turning it on or off asks Allow on VictorLaunch's screen. It needs the fleet worker paired and on.",
+            )
+            when {
+                s == null -> Note("Not read yet. Tap Refresh above.")
+                !s.available -> Unit
+                else -> Text(
+                    if (s.remoteWipeEnabled) "On: the coordinator can erase Island." else "Off.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("island_remote_wipe_status"),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DroidPrimaryButton(
+                    onClick = viewModel::remoteWipeOn,
+                    enabled = !ui.busy && s != null && s.available && !s.remoteWipeEnabled,
+                    modifier = Modifier.testTag("island_remote_wipe_on"),
+                ) { Text("Turn on") }
+                DroidSecondaryButton(onClick = viewModel::remoteWipeOff, enabled = !ui.busy && s?.remoteWipeEnabled == true) { Text("Turn off") }
+            }
+        }
+    }
+
     if (ui.log.isNotEmpty()) {
         DroidCard {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

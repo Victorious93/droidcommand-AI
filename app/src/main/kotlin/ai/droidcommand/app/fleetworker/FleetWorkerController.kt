@@ -17,7 +17,12 @@ import ai.droidcommand.app.victoriousos.VictoriousOsBinderClient
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.fleet.worker.HashFilesOperation
 import ai.droidcommand.fleet.worker.HttpsFleetTransport
+import ai.droidcommand.fleet.messenger.FleetMessengerController
+import ai.droidcommand.fleet.messenger.MutablePairedNodeStore
+import ai.droidcommand.fleet.messenger.PackageIdentityResolver
+import ai.droidcommand.fleet.messenger.PairedNodeGateway
 import ai.droidcommand.fleet.worker.LiveFeatures
+import ai.droidcommand.fleet.worker.LiveProtocol
 import ai.droidcommand.fleet.worker.PairingPayload
 import ai.droidcommand.security.ApprovalPrompt
 import ai.droidcommand.security.JsonFileAuditLog
@@ -55,11 +60,18 @@ class FleetWorkerController @Inject constructor(
     // Provider: the app's tool runner is only needed when an owner-offered workflow actually runs.
     private val toolRunner: Provider<ToolRunner>,
     private val advanced: AdvancedPrefs,
+    // The VictorLaunch bridge, used only when a checked remote wipe of Island arrives.
+    private val pairedStore: Provider<MutablePairedNodeStore>,
+    private val identities: Provider<PackageIdentityResolver>,
+    private val gateway: Provider<PairedNodeGateway>,
 ) {
     val identity: KeystoreWorkerIdentity by lazy { KeystoreWorkerIdentity() }
     private val stateStore by lazy { VaultWorkerStateStore(vault) }
     private val shellBroker by lazy { VictorSuiteBrokerClient(context) }
     private val automationDir by lazy { File(context.filesDir, "automation") }
+    private val islandWipe by lazy {
+        VictorLaunchIslandWipe({ FleetMessengerController(pairedStore.get(), identities.get(), gateway.get()) }, IslandWipeLog(context))
+    }
 
     private fun offeredSettings() = VictorTaskerFleetSettings.load(context)
     private fun savedWorkflows() = runCatching { VictorTaskerWorkflowRegistry(automationDir).load() }.getOrDefault(emptyList())
@@ -91,7 +103,10 @@ class FleetWorkerController @Inject constructor(
             store = stateStore,
             identity = identity,
             probe = AndroidCapabilityProbe(context, { settings.workerEnabled.value }, shellBroker) {
-                mapOf(VictorTaskerFleetDispatch.OP to VictorTaskerFleetDispatch.operationState(offeredSettings(), savedWorkflows(), savedKeys()))
+                mapOf(
+                    VictorTaskerFleetDispatch.OP to VictorTaskerFleetDispatch.operationState(offeredSettings(), savedWorkflows(), savedKeys()),
+                    LiveProtocol.OP_REMOTE_WIPE to islandWipe.operationState(),
+                )
             },
             transportFor = { url, spki -> HttpsFleetTransport(url, spki) },
             appPrompt = appPrompt,
@@ -110,6 +125,8 @@ class FleetWorkerController @Inject constructor(
                     drafts = null,
                     relay = relay,
                     sendStatus = send,
+                    islandWipe = islandWipe,
+                    coordinatorSpki = { stateStore.load().coordinatorSpkiSha256 },
                 )
             },
             vosResources = { if (settings.workerEnabled.value) victoriousOs.fleetResourcesOrNull() else null },

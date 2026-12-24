@@ -369,6 +369,15 @@ own screen. **Refresh** reads the current state and what still needs fixing
 permission for the warnings). VictorLaunch must be paired here first. The
 card lists the last requests sent from this phone and how each ended.
 
+**Island remote wipe** (Settings, off by default, not tried on a phone): lets
+your paired VictorLinux coordinator erase Island if you lose this phone. Tap
+**Turn on**, then **Allow** on VictorLaunch's screen. From the coordinator, run
+`victor-fleet wipe island DEVICE_ID --confirm DEVICE_ID`. This phone checks that
+the wipe is signed by the coordinator it paired with and names this phone,
+then VictorLaunch erases Island without asking, because a lost phone can't
+answer. Only Island is erased. The fleet worker must be paired and on for the
+wipe to arrive. Each remote wipe and how it ended is in the same log.
+
 ---
 
 ## Remote control (controller)

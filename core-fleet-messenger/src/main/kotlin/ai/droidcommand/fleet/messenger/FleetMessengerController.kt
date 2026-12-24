@@ -265,16 +265,37 @@ class FleetMessengerController(
         return mapResult(operation, gateway.call(spec.nodeId, operation, parameters, timeoutMs, ReplyExpectation.RESULT))
     }
 
+    /**
+     * Asks VictorLaunch to erase its Island work profile for remote wipe [wipeId], which the fleet worker has already
+     * checked (pinned coordinator key, signature over this phone's id, expiry). Same trust check as every live call. Sent as
+     * the wrapped envelope with `destructive: true`, the only form VictorLaunch takes for it; VictorLaunch still refuses
+     * unless its owner turned the remote wipe on.
+     */
+    fun callIslandWipe(wipeId: String, nowMs: Long = System.currentTimeMillis()): LiveCallResult {
+        val spec = ExternalNodeCatalog.VICTOR_LAUNCH
+        val operation = spec.islandWipeOperation ?: return LiveCallResult.Gated("island.wipe", "VictorLaunch has no Island wipe")
+        val parameters = IslandWipeTimer.wipeEnvelope(wipeId, nowMs).getOrElse { return LiveCallResult.Gated(operation, it.message ?: "bad wipe id") }
+        prepareLive(spec, operation, islandWipe = true)?.let { return it }
+        return mapResult(operation, gateway.call(spec.nodeId, operation, parameters, timeoutMs, ReplyExpectation.RESULT))
+    }
+
     private fun callAllowed(spec: ExternalNodeSpec, operation: String): LiveCallResult {
         prepareLive(spec, operation)?.let { return it }
         return mapResult(operation, gateway.call(spec.nodeId, operation, NodeOperations.EMPTY_PARAMETERS, timeoutMs))
     }
 
     /** Null means go ahead and call the gateway. */
-    private fun prepareLive(spec: ExternalNodeSpec, operation: String, gated: Boolean = false, ownerGrantedRead: Boolean = false): LiveCallResult? {
+    private fun prepareLive(
+        spec: ExternalNodeSpec,
+        operation: String,
+        gated: Boolean = false,
+        ownerGrantedRead: Boolean = false,
+        islandWipe: Boolean = false,
+    ): LiveCallResult? {
         if (!spec.isLiveAllowed(operation) &&
             !(gated && operation in spec.approvalGatedOperations) &&
-            !(ownerGrantedRead && operation in spec.ownerGrantedReadOperations)
+            !(ownerGrantedRead && operation in spec.ownerGrantedReadOperations) &&
+            !(islandWipe && operation == spec.islandWipeOperation)
         ) {
             return LiveCallResult.Gated(
                 operation,

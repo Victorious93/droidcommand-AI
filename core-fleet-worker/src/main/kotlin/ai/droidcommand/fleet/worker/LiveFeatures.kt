@@ -59,6 +59,19 @@ interface DraftHandoffClient {
     fun setOutcomeListener(l: (draftId: String, state: DraftState) -> Unit)
 }
 
+// ---------------------------------------------------------------------------------------------------------------- remote wipe (VictorLaunch)
+/** What the Island wipe on this phone did: `wiping`, `refused` or `failed`, with a reason for the owner. */
+data class IslandWipeOutcome(val state: String, val detail: String? = null)
+
+/**
+ * Erases VictorLaunch's Island work profile for one checked remote wipe. Android implementation: VictorLaunch's
+ * `island.wipe` over the pinned-certificate bridge, which VictorLaunch refuses unless its owner turned the remote wipe on.
+ * Called off the network thread; it may block on the bridge.
+ */
+fun interface IslandWipeClient {
+    fun wipe(wipeId: String): IslandWipeOutcome
+}
+
 /**
  * Terminal / one-shot / draft handling for protocol 1.1. Runs inside [FleetWorker]. It never executes anything and never decides
  * approval: shells go to VictorSuite's broker (owner dialog there), drafts go to VictorSMS (owner Send button there). Messages from the
@@ -76,7 +89,12 @@ class LiveFeatures(
     private val graceMs: Long = 8_000,
     /** Protocol 1.2 microphone offers. Null = this build does not take them (it then reports no mic capability). */
     private val mics: MicOfferSink? = null,
+    /** Protocol 1.3 remote wipe. Null = this build does not take them (the request is refused with the reason). */
+    private val islandWipe: IslandWipeClient? = null,
+    /** The coordinator SPKI SHA-256 (hex) this phone pinned at pairing; a wipe signed by any other key is refused. */
+    private val coordinatorSpki: () -> String? = { null },
 ) {
+    private val seenWipes = LinkedHashSet<String>()
     private val seenSessions = LinkedHashSet<String>()
     private val sessions = ConcurrentHashMap<String, Session>()
 
@@ -109,6 +127,7 @@ class LiveFeatures(
             "terminal_close" -> (p["session_id"] as? JsonPrimitive)?.contentOrNull?.let { sessions[it]?.endFromCoordinator("closed by the desktop") }
             "draft_deliver" -> runCatching { onDraft(p) }
             "mic_offer" -> runCatching { onMicOffer(p) }
+            "wipe_request" -> runCatching { onWipeRequest(p) }
         }
     }
 
@@ -328,6 +347,45 @@ class LiveFeatures(
         if ((p["expires_ms"] as JsonPrimitive).content.toLong() <= clock()) return st("failed", "the draft had expired")
         val r = d.deliver(IncomingDraft(id, ch, p["draft"] as JsonObject, hash, (p["origin"] as JsonPrimitive).content))
         st(r.state, r.detail)
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------- remote wipe (1.3)
+    private fun wipeStatus(id: String, state: String, detail: String? = null) =
+        sendStatus(
+            "wipe_status",
+            buildJsonObject {
+                put("wipe_id", id)
+                put("state", state)
+                detail?.let { put("detail", it.take(200)) }
+            },
+        )
+
+    /**
+     * Pinned key, signature, this phone's own id and expiry first; only then VictorLaunch, whose own switch decides. A
+     * request seen before (the coordinator redelivers until acknowledged) is never acted on twice.
+     */
+    private fun onWipeRequest(p: JsonObject) {
+        LiveProtocol.validateWipeRequest(p)
+        val id = (p["wipe_id"] as JsonPrimitive).content
+        val dev = deviceId() ?: return
+        synchronized(seenWipes) {
+            if (!seenWipes.add(id)) return
+            if (seenWipes.size > 64) seenWipes.remove(seenWipes.first())
+        }
+        wipeStatus(id, "received")
+        LiveProtocol.checkWipeRequest(p, dev, coordinatorSpki(), clock())?.let {
+            wipeStatus(id, "refused", it)
+            return
+        }
+        val client = islandWipe ?: run {
+            wipeStatus(id, "refused", "this DroidCommand build can't pass a remote wipe to VictorLaunch")
+            return
+        }
+        executor.execute {
+            val out = runCatching { client.wipe(id) }.getOrElse { IslandWipeOutcome("failed", it.message ?: "VictorLaunch could not be reached") }
+            val state = out.state.takeIf { it in setOf("wiping", "refused", "failed") } ?: "failed"
+            wipeStatus(id, state, out.detail)
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------------- mic offers (1.2)
