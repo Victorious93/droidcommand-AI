@@ -279,6 +279,19 @@ class FleetMessengerController(
         return mapResult(operation, gateway.call(spec.nodeId, operation, parameters, timeoutMs, ReplyExpectation.RESULT))
     }
 
+    /**
+     * Asks VictorLaunch to factory-reset this rooted phone for remote wipe [wipeId] (scope `phone`), already checked by the
+     * fleet worker. Same wrapped, `destructive: true` envelope as [callIslandWipe]; VictorLaunch refuses unless its owner
+     * turned the whole-phone wipe on.
+     */
+    fun callPhoneWipe(wipeId: String, nowMs: Long = System.currentTimeMillis()): LiveCallResult {
+        val spec = ExternalNodeCatalog.VICTOR_LAUNCH
+        val operation = spec.phoneWipeOperation ?: return LiveCallResult.Gated("phone.wipe", "VictorLaunch has no whole-phone wipe")
+        val parameters = IslandWipeTimer.wipeEnvelope(wipeId, nowMs, operation).getOrElse { return LiveCallResult.Gated(operation, it.message ?: "bad wipe id") }
+        prepareLive(spec, operation, islandWipe = true)?.let { return it }
+        return mapResult(operation, gateway.call(spec.nodeId, operation, parameters, timeoutMs, ReplyExpectation.RESULT))
+    }
+
     private fun callAllowed(spec: ExternalNodeSpec, operation: String): LiveCallResult {
         prepareLive(spec, operation)?.let { return it }
         return mapResult(operation, gateway.call(spec.nodeId, operation, NodeOperations.EMPTY_PARAMETERS, timeoutMs))
@@ -295,7 +308,7 @@ class FleetMessengerController(
         if (!spec.isLiveAllowed(operation) &&
             !(gated && operation in spec.approvalGatedOperations) &&
             !(ownerGrantedRead && operation in spec.ownerGrantedReadOperations) &&
-            !(islandWipe && operation == spec.islandWipeOperation)
+            !(islandWipe && (operation == spec.islandWipeOperation || operation == spec.phoneWipeOperation))
         ) {
             return LiveCallResult.Gated(
                 operation,

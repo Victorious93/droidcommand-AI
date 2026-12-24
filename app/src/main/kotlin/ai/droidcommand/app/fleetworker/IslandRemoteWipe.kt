@@ -44,9 +44,17 @@ class IslandWipeLog(context: Context) {
         prefs.edit().putBoolean(KEY_REMOTE, enabled).apply()
     }
 
+    /** What VictorLaunch last said about its whole-phone wipe switch; null if never read. */
+    fun lastKnownPhoneWipe(): Boolean? = if (prefs.contains(KEY_PHONE)) prefs.getBoolean(KEY_PHONE, false) else null
+
+    fun rememberPhoneWipe(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PHONE, enabled).apply()
+    }
+
     private companion object {
         const val KEY_LOG = "log"
         const val KEY_REMOTE = "remote_wipe_enabled"
+        const val KEY_PHONE = "phone_wipe_enabled"
     }
 }
 
@@ -95,6 +103,51 @@ class VictorLaunchIslandWipe(
                 available = false, granted = false, status = "permission_needed",
                 reason = "the remote wipe hasn't been set up",
                 detail = "Open the Island wipe card in DroidCommand Settings",
+            )
+        }
+}
+
+/**
+ * Passes a checked remote wipe with scope `phone` to VictorLaunch's `phone.wipe`, which factory-resets a rooted phone
+ * only if its owner turned the whole-phone wipe on there, and erases Island instead when root fails.
+ */
+class VictorLaunchPhoneWipe(
+    private val controller: () -> FleetMessengerController,
+    private val log: IslandWipeLog,
+) : IslandWipeClient {
+    override fun wipe(wipeId: String): IslandWipeOutcome {
+        val out =
+            when (val r = controller().callPhoneWipe(wipeId)) {
+                is LiveCallResult.Success ->
+                    when ((r.payload["state"] as? JsonPrimitive)?.content) {
+                        "resetting" -> IslandWipeOutcome("wiping", "factory reset asked through root")
+                        "island_instead" -> IslandWipeOutcome("wiping", "root failed, so Island is being erased instead")
+                        "no_island" -> IslandWipeOutcome("failed", "root failed and there is no Island to erase instead")
+                        else -> IslandWipeOutcome("failed", "VictorLaunch gave an answer this DroidCommand doesn't know")
+                    }
+                is LiveCallResult.RemoteError ->
+                    when (r.category) {
+                        "capability_off" -> IslandWipeOutcome("refused", "the whole-phone wipe is off on this phone")
+                        "unauthorized" -> IslandWipeOutcome("refused", "VictorLaunch doesn't trust this DroidCommand")
+                        "unsupported_op" -> IslandWipeOutcome("refused", "this VictorLaunch doesn't have the whole-phone wipe yet")
+                        else -> IslandWipeOutcome("failed", r.message)
+                    }
+                is LiveCallResult.Untrusted -> IslandWipeOutcome("refused", "VictorLaunch isn't paired or its signature doesn't match")
+                is LiveCallResult.Timeout -> IslandWipeOutcome("failed", "no answer from VictorLaunch")
+                else -> IslandWipeOutcome("failed", r.summary())
+            }
+        log.add("Whole-phone wipe from the coordinator ($wipeId)", out.state + (out.detail?.let { ": $it" } ?: ""))
+        return out
+    }
+
+    /** What the fleet worker reports for `phone.wipe.remote`. */
+    fun operationState(): OperationState =
+        when (log.lastKnownPhoneWipe()) {
+            true -> OperationState(available = true, granted = true, detail = "VictorLaunch's whole-phone wipe is on")
+            else -> OperationState(
+                available = false, granted = false, status = "permission_needed",
+                reason = "the whole-phone wipe is off in VictorLaunch",
+                detail = "Rooted phones only: turn it on in DroidCommand Settings and Allow it on the phone",
             )
         }
 }
