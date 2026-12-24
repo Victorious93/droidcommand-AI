@@ -61,6 +61,7 @@ class VoicePreviewReviewViewModel @Inject constructor(
         viewModelScope.launch {
             val s = VoicePreviewReviewSession(
                 draftId = id,
+                clock = android.os.SystemClock::elapsedRealtime,
                 currentBinding = ::currentBinding,
                 localSnapshot = ::localSnapshot,
                 conversationAllowed = { conversation -> conversation in drafts.inbox.enabledAt() },
