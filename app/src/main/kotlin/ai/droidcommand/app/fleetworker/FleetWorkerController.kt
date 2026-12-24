@@ -72,6 +72,9 @@ class FleetWorkerController @Inject constructor(
     private val islandWipe by lazy {
         VictorLaunchIslandWipe({ FleetMessengerController(pairedStore.get(), identities.get(), gateway.get()) }, IslandWipeLog(context))
     }
+    private val phoneWipe by lazy {
+        VictorLaunchPhoneWipe({ FleetMessengerController(pairedStore.get(), identities.get(), gateway.get()) }, IslandWipeLog(context))
+    }
 
     private fun offeredSettings() = VictorTaskerFleetSettings.load(context)
     private fun savedWorkflows() = runCatching { VictorTaskerWorkflowRegistry(automationDir).load() }.getOrDefault(emptyList())
@@ -106,6 +109,7 @@ class FleetWorkerController @Inject constructor(
                 mapOf(
                     VictorTaskerFleetDispatch.OP to VictorTaskerFleetDispatch.operationState(offeredSettings(), savedWorkflows(), savedKeys()),
                     LiveProtocol.OP_REMOTE_WIPE to islandWipe.operationState(),
+                    LiveProtocol.OP_REMOTE_PHONE_WIPE to phoneWipe.operationState(),
                 )
             },
             transportFor = { url, spki -> HttpsFleetTransport(url, spki) },
@@ -127,6 +131,7 @@ class FleetWorkerController @Inject constructor(
                     sendStatus = send,
                     islandWipe = islandWipe,
                     coordinatorSpki = { stateStore.load().coordinatorSpkiSha256 },
+                    phoneWipe = phoneWipe,
                 )
             },
             vosResources = { if (settings.workerEnabled.value) victoriousOs.fleetResourcesOrNull() else null },

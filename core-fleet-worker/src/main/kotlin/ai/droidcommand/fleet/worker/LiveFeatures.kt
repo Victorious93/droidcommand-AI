@@ -94,6 +94,8 @@ class LiveFeatures(
     private val islandWipe: IslandWipeClient? = null,
     /** The coordinator SPKI SHA-256 (hex) this phone pinned at pairing; a wipe signed by any other key is refused. */
     private val coordinatorSpki: () -> String? = { null },
+    /** Scope `phone`: VictorLaunch's rooted whole-phone wipe. Null = this build refuses whole-phone wipes. */
+    private val phoneWipe: IslandWipeClient? = null,
 ) {
     private val seenWipes = LinkedHashSet<String>()
     private val seenSessions = LinkedHashSet<String>()
@@ -378,8 +380,9 @@ class LiveFeatures(
             wipeStatus(id, "refused", it)
             return
         }
-        val client = islandWipe ?: run {
-            wipeStatus(id, "refused", "this DroidCommand build can't pass a remote wipe to VictorLaunch")
+        val phone = (p["scope"] as JsonPrimitive).content == "phone"
+        val client = (if (phone) phoneWipe else islandWipe) ?: run {
+            wipeStatus(id, "refused", if (phone) "this DroidCommand build can't pass a whole-phone wipe on" else "this DroidCommand build can't pass a remote wipe to VictorLaunch")
             return
         }
         executor.execute {
