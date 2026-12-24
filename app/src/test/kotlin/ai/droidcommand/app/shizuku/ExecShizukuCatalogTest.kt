@@ -47,6 +47,19 @@ class ExecShizukuCatalogTest {
     }
 
     @Test
+    fun `runtime permission capabilities map to the allowlisted grant and revoke tools, not pm grant`() {
+        val grant = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.permission.grant"))
+        val revoke = assertNotNull(ExecCatalog.DEFAULT.get("shizuku.permission.revoke"))
+        assertEquals(ShizukuToolKind.PERMISSION_GRANT.toolName, grant.toolName)
+        assertEquals(ShizukuToolKind.PERMISSION_REVOKE.toolName, revoke.toolName)
+        listOf(grant, revoke).forEach {
+            assertEquals(RiskTier.REVERSIBLE, it.risk)
+            assertEquals(setOf("package", "permission"), it.allowedArgs)
+            assertTrue(it.internalInputs.isEmpty())
+        }
+    }
+
+    @Test
     fun `no COMPANION_EXEC capability reaches the arbitrary Shizuku command or pm grant`() {
         val tools = ExecCatalog.DEFAULT.all().map { it.toolName }
         assertTrue(ShizukuToolKind.EXEC.toolName !in tools)

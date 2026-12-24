@@ -27,6 +27,9 @@ class NullPrivilegedShell : PrivilegedShell {
     override fun pmGrant(packageName: String, permission: String) =
         unavailable("pm grant")
 
+    override fun pmRevoke(packageName: String, permission: String) =
+        unavailable("pm revoke")
+
     private fun unavailable(what: String) = PrivilegedResult.Failure(
         "Cannot run '$what' via Shizuku: ${ShizukuCopy.UNAVAILABLE_FAILURE} (NullPrivilegedShell)",
     )

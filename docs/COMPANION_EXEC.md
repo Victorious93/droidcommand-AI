@@ -48,8 +48,8 @@ receipts and the contract version are unchanged.
 ### Read-only Shizuku diagnostics (added 2026-12-22)
 
 Victorious's pick (22 December 2026): the first privileged phone actions a fleet app can ask for are read-only
-diagnostics, run by droidcommand-AI's own Shizuku user service. Installing an APK and changing app permissions come
-later, in that order, each as its own named capability.
+diagnostics, run by droidcommand-AI's own Shizuku user service, then installing an APK, then changing runtime app
+permissions, each as its own named capability. All three steps are built.
 
 | Capability | Tool | Risk | Args | Status |
 |---|---|---|---|---|
@@ -57,7 +57,8 @@ later, in that order, each as its own named capability.
 | `shizuku.package.info` | `shizuku_read_package_info` | `READ_ONLY` | `package` | built (JVM-tested; never run on a phone) |
 | `shizuku.crash.lines` | `shizuku_read_crash_lines` | `READ_ONLY` | `package` | built (JVM-tested; never run on a phone) |
 | `shizuku.apk.install` | `shizuku_install_apk` | `REVERSIBLE` | `package`, `sha256` | built (JVM-tested; never run on a phone) |
-| grant or revoke a runtime permission for a named package | existing `shizuku_pm_grant` plus a revoke | `REVERSIBLE` | `package`, `permission` | planned next |
+| `shizuku.permission.grant` | `shizuku_grant_runtime_permission` | `REVERSIBLE` | `package`, `permission` | built (JVM-tested; never run on a phone) |
+| `shizuku.permission.revoke` | `shizuku_revoke_runtime_permission` | `REVERSIBLE` | `package`, `permission` | built (JVM-tested; never run on a phone) |
 
 * `shizuku.package.info` runs `dumpsys package <name>` in the Shizuku user service after the name passes
   `PrivilegedNames.isSafeAndroidName`, and returns only these lines from the package's own block
@@ -89,7 +90,15 @@ later, in that order, each as its own named capability.
   The staging folder is emptied when the consent screen opens and when it ends. A request expires in at most 2 minutes, so
   the APK has to be on the phone already (for example in Downloads). How it gets there is not part of this capability.
   Android still refuses an update signed by a different key than the installed app.
-* Each capability maps to a fixed-purpose tool; no capability reaches `run_shizuku_command` (`ExecShizukuCatalogTest` in `:app`).
+* `shizuku.permission.grant` and `shizuku.permission.revoke` run `pm grant` or `pm revoke <package> <permission>` in the
+  Shizuku user service. The permission must be one of the runtime ("dangerous") permissions Android itself shows an Allow
+  dialog for (`RuntimePermissions.ALLOWED` in core-shizuku: camera, microphone, location, contacts, calendar, phone, call log,
+  SMS, sensors, activity recognition, storage and media, notifications, nearby devices). Anything else is refused before the
+  shell runs, including `pm grant`'s "development" permissions such as `WRITE_SECURE_SETTINGS`, `READ_LOGS` and `DUMP`, which
+  stay a one-time `adb` step for the owner. Any argument other than `package` and `permission` is refused in `prepare`.
+  Android stops an app when one of its permissions is revoked. Neither capability reaches the older, unrestricted
+  `shizuku_pm_grant` tool. User service version 4 → 5 (AIDL op 7, `pmRevoke`).
+* Each capability maps to a fixed-purpose tool; no capability reaches `run_shizuku_command` or `shizuku_pm_grant` (`ExecShizukuCatalogTest` in `:app`).
 * The Shizuku tools are `SENSITIVE`, so `SecureToolExecutor` asks the owner again after the COMPANION_EXEC Allow tap.
 * With Shizuku not running or not granted the tool fails and the receipt is `failed`; nothing else runs. The `tiers`
   report above tells the caller beforehand whether Shizuku is usable.
