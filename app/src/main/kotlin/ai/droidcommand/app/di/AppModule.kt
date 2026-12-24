@@ -61,8 +61,10 @@ import ai.droidcommand.fleet.messenger.PairedNodeStore
 import ai.droidcommand.fleet.tools.BotSmsAccess
 import ai.droidcommand.fleet.tools.BrowserPageTools
 import ai.droidcommand.fleet.tools.ControllerBrowserBridge
+import ai.droidcommand.fleet.tools.ControllerIslandAppBridge
 import ai.droidcommand.fleet.tools.ControllerSmsBridge
 import ai.droidcommand.fleet.tools.GatedSmsBridge
+import ai.droidcommand.fleet.tools.IslandAppTools
 import ai.droidcommand.fleet.tools.VictorSmsSendStatusTool
 import ai.droidcommand.fleet.tools.VictorSmsSendTool
 import ai.droidcommand.hackerai.HackerAiTool
@@ -342,6 +344,9 @@ object AppModule {
         // Victorious Browser page-read / page-control. Scoped to Initiator.REMOTE (COMPANION_EXEC).
         // Click/type/submit never auto-confirm: the node returns requires_confirm until the owner Approves in the browser.
         BrowserPageTools.all(ControllerBrowserBridge(messenger)).forEach { register(it) }
+        // VictorLaunch Island app control: apps inside Island only, scoped to Initiator.REMOTE (COMPANION_EXEC), and every
+        // change waits for Allow on VictorLaunch's screen too. Main-profile app control stays on Shizuku.
+        IslandAppTools.all(ControllerIslandAppBridge(messenger)).forEach { register(it) }
         val settingsAiEnabled = { systemSettings.prefs.config().assistantEnabled }
         register(SystemSettingsReadTool(systemSettings.engine, systemSettings::profiles, systemSettings.profileService, systemSettings::device, settingsAiEnabled))
         register(SystemSettingsChangeTool(systemSettings.engine, systemSettings::profiles, systemSettings.profileService, systemSettings::device, settingsAiEnabled))
