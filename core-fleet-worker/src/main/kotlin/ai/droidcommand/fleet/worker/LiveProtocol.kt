@@ -7,7 +7,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import java.security.KeyFactory
 import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
 /**
@@ -149,6 +152,71 @@ object LiveProtocol {
         p.s("offer_id", 96)
         if (p.s("state", 16) !in MIC_WORKER_STATES) bad("mic_status.state invalid")
         p.s("detail", 256, true)
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------- 1.3 remote wipe
+
+    /** Operation the phone reports for the signed remote wipe of VictorLaunch's Island work profile. */
+    const val OP_REMOTE_WIPE = "island.wipe.remote"
+    val WIPE_SCOPES = setOf("island")
+    val WIPE_WORKER_STATES = setOf("received", "wiping", "done", "refused", "failed")
+    const val WIPE_MAX_LIFETIME_MS = 30L * 24 * 3600 * 1000
+    private val B64 = Regex("^[A-Za-z0-9+/]+={0,2}$")
+    private val WIPE_FIELDS = setOf("wipe_id", "scope", "issued_ms", "expires_ms", "coordinator_key", "signature")
+
+    /** Twin of `validate_wipe_request` in victorfleet/protocol.py. Structure only; [checkWipeRequest] does the trust checks. */
+    fun validateWipeRequest(p: JsonObject) {
+        val id = p.s("wipe_id", 96)!!
+        if (!FleetProtocol.ID_RE.matches(id)) bad("'wipe_id' is not a valid identifier")
+        if (p.s("scope", 16) !in WIPE_SCOPES) bad("wipe_request.scope must be island")
+        val issued = p.l("issued_ms")
+        val expires = p.l("expires_ms")
+        if (!(0 < issued && issued < expires)) bad("wipe_request needs issued_ms < expires_ms")
+        if (expires - issued > WIPE_MAX_LIFETIME_MS) bad("wipe_request may last 30 days at most")
+        if (!B64.matches(p.s("coordinator_key", 512)!!)) bad("wipe_request.coordinator_key must be base64")
+        if (!B64.matches(p.s("signature", 256)!!)) bad("wipe_request.signature must be base64")
+        (p.keys - WIPE_FIELDS).takeIf { it.isNotEmpty() }?.let { bad("unknown wipe_request fields: ${it.sorted()}") }
+    }
+
+    fun validateWipeStatus(p: JsonObject) {
+        val id = p.s("wipe_id", 96)!!
+        if (!FleetProtocol.ID_RE.matches(id)) bad("'wipe_id' is not a valid identifier")
+        if (p.s("state", 16) !in WIPE_WORKER_STATES) bad("wipe_status.state invalid")
+        p.s("detail", 256, true)
+    }
+
+    /** Byte-identical to `wipe_signing_message` in Python: "victorfleet-wipe-v1\n" + compact ASCII JSON list. */
+    fun wipeSigningMessage(wipeId: String, deviceId: String, scope: String, issuedMs: Long, expiresMs: Long): ByteArray {
+        val fields = JsonArray(listOf(JsonPrimitive(wipeId), JsonPrimitive(deviceId), JsonPrimitive(scope), JsonPrimitive(issuedMs), JsonPrimitive(expiresMs)))
+        return ("victorfleet-wipe-v1\n" + pyJson(fields, false)).toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Whether a structurally valid `wipe_request` may be acted on by this phone: the key it carries must be the coordinator
+     * key this phone pinned at pairing ([pinnedSpkiSha256], hex), the signature must verify over this phone's own
+     * [deviceId], and it must not have expired by this phone's clock. Returns null when it may, else the reason.
+     */
+    fun checkWipeRequest(p: JsonObject, deviceId: String, pinnedSpkiSha256: String?, nowMs: Long): String? {
+        if (pinnedSpkiSha256.isNullOrBlank()) return "this phone has no pinned coordinator key"
+        val key = runCatching { Base64.getDecoder().decode(p.s("coordinator_key")) }.getOrElse { return "the coordinator key is not base64" }
+        val keyHash = MessageDigest.getInstance("SHA-256").digest(key).joinToString("") { "%02x".format(it) }
+        if (!MessageDigest.isEqual(keyHash.toByteArray(), pinnedSpkiSha256.lowercase().toByteArray())) {
+            return "the key is not the paired coordinator's"
+        }
+        val sig = runCatching { Base64.getDecoder().decode(p.s("signature")) }.getOrElse { return "the signature is not base64" }
+        val msg = wipeSigningMessage(p.s("wipe_id")!!, deviceId, p.s("scope")!!, p.l("issued_ms"), p.l("expires_ms"))
+        val ok =
+            runCatching {
+                val pub = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(key))
+                Signature.getInstance("SHA256withECDSA").run {
+                    initVerify(pub)
+                    update(msg)
+                    verify(sig)
+                }
+            }.getOrDefault(false)
+        if (!ok) return "bad signature"
+        if (p.l("expires_ms") < nowMs) return "the wipe request expired"
+        return null
     }
 
     fun validateChunk(c: JsonObject) {
