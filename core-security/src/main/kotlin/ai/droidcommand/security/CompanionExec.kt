@@ -160,7 +160,7 @@ class ExecCatalog(private val entries: List<ExecCapability>) {
         val DEFAULT = ExecCatalog(
             listOf(
                 ExecCapability("device.apps.list", "list_installed_apps", "List installed apps (names and package ids)", RiskTier.READ_ONLY),
-            ) + BrowserExecCapabilities.ALL + ShizukuExecCapabilities.ALL,
+            ) + BrowserExecCapabilities.ALL + ShizukuExecCapabilities.ALL + IslandExecCapabilities.ALL,
         )
     }
 }
@@ -309,6 +309,38 @@ internal object BrowserExecCapabilities {
             "Submit a form via a page element (ref el-<n>). Without confirmId the browser returns requires_confirm. Never auto-confirmed.",
             RiskTier.REVERSIBLE,
             setOf("ref", "tabId", "confirmId"),
+        ),
+    )
+}
+
+/**
+ * COMPANION_EXEC names for app control inside VictorLaunch's Island (Victorious, 24 Dec 2026). Tool names match
+ * `core-fleet-tools.IslandAppTools`. Island apps only: VictorLaunch uses its profile-owner powers and refuses anything
+ * outside Island. The two changes are [RiskTier.REVERSIBLE] and VictorLaunch asks for Allow again for each one.
+ */
+internal object IslandExecCapabilities {
+    val ALL: List<ExecCapability> = listOf(
+        ExecCapability(
+            "island.apps.list",
+            "island_apps_list",
+            "List the apps inside VictorLaunch's Island work profile and whether each is frozen. Read only, no arguments.",
+            RiskTier.READ_ONLY,
+        ),
+        ExecCapability(
+            "island.app.set",
+            "island_app_set",
+            "Freeze, unfreeze, hide or unhide one app inside Island. Arguments 'package' and 'action' (freeze, unfreeze, hide, " +
+                "unhide). VictorLaunch asks for Allow again on the phone. Island apps only.",
+            RiskTier.REVERSIBLE,
+            allowedArgs = setOf("package", "action"),
+        ),
+        ExecCapability(
+            "island.app.permission",
+            "island_app_permission",
+            "Set one runtime permission of one app inside Island. Arguments 'package', 'permission' (a full name such as " +
+                "android.permission.CAMERA) and 'state' (granted, denied, default). VictorLaunch asks for Allow again on the phone.",
+            RiskTier.REVERSIBLE,
+            allowedArgs = setOf("package", "permission", "state"),
         ),
     )
 }

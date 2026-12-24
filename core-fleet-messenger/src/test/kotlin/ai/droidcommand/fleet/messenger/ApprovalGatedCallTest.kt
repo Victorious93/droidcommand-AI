@@ -40,7 +40,15 @@ class ApprovalGatedCallTest {
         assertTrue(
             ExternalNodeCatalog.all.filter { it.id !in setOf("victorsms", "browser", "victorlaunch") }.all { it.approvalGatedOperations.isEmpty() },
         )
-        assertEquals(setOf(ExternalNodeCatalog.VICTOR_LAUNCH_WIPE_TIMER_SET, ExternalNodeCatalog.VICTOR_LAUNCH_REMOTE_WIPE_SET), ExternalNodeCatalog.VICTOR_LAUNCH.approvalGatedOperations)
+        assertEquals(
+            setOf(
+                ExternalNodeCatalog.VICTOR_LAUNCH_WIPE_TIMER_SET,
+                ExternalNodeCatalog.VICTOR_LAUNCH_REMOTE_WIPE_SET,
+                ExternalNodeCatalog.VICTOR_LAUNCH_ISLAND_APP_SET,
+                ExternalNodeCatalog.VICTOR_LAUNCH_ISLAND_APP_PERMISSION,
+            ),
+            ExternalNodeCatalog.VICTOR_LAUNCH.approvalGatedOperations,
+        )
         assertEquals(BrowserBridgeOps.CONFIRM_GATED, ExternalNodeCatalog.BROWSER.approvalGatedOperations)
     }
 

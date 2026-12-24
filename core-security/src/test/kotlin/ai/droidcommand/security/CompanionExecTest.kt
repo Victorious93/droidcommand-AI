@@ -120,7 +120,7 @@ class CompanionExecTest {
             assertEquals(RiskTier.REVERSIBLE, byId.getValue(id).risk, id)
             assertTrue("confirmId" in byId.getValue(id).allowedArgs, id)
         }
-        assertEquals(1 + BrowserExecCapabilities.ALL.size + ShizukuExecCapabilities.ALL.size, ExecCatalog.DEFAULT.all().size)
+        assertEquals(1 + BrowserExecCapabilities.ALL.size + ShizukuExecCapabilities.ALL.size + IslandExecCapabilities.ALL.size, ExecCatalog.DEFAULT.all().size)
     }
 
     @Test
