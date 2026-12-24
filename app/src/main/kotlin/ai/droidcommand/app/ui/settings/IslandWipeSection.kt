@@ -1,0 +1,88 @@
+package ai.droidcommand.app.ui.settings
+
+import ai.droidcommand.app.ui.components.DroidCard
+import ai.droidcommand.app.ui.components.SectionLabel
+import ai.droidcommand.app.ui.theme.DroidPrimaryButton
+import ai.droidcommand.app.ui.theme.DroidSecondaryButton
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import java.text.DateFormat
+import java.util.Date
+
+/**
+ * Control panel for VictorLaunch's Island inactivity wipe. VictorLaunch does the counting and the erasing, and asks
+ * Allow on its own screen for every change; this card only shows the state, sends the request and keeps a log.
+ */
+@Composable
+fun IslandWipeSection(viewModel: IslandWipeViewModel = hiltViewModel()) {
+    val ui by viewModel.state.collectAsState()
+    val s = ui.state
+    SectionLabel("Island inactivity wipe (optional)")
+
+    DroidCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Note(
+                "Off by default. When on, VictorLaunch erases its Island work profile if this phone isn't unlocked for the " +
+                    "time you set. The time keeps counting while the phone is off. Your personal apps and VictorLaunch stay. " +
+                    "VictorLaunch asks Allow on its own screen before any change.",
+            )
+            when {
+                s == null -> Note("Not read yet. Tap Refresh.")
+                !s.available -> Unit
+                s.enabled -> {
+                    val left = s.remainingMinutes?.let { m -> " About ${m / 60} h ${m % 60} min left." }.orEmpty()
+                    Text(
+                        "On: erases Island after ${s.timeoutHours} hours without an unlock.$left",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.testTag("island_wipe_status"),
+                    )
+                    if (s.wipePending) Note("VictorLaunch has asked Island to erase and is waiting for it to finish.")
+                }
+                else -> Text("Off.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("island_wipe_status"))
+            }
+            s?.problems()?.forEach { Note(it) }
+            OutlinedTextField(
+                value = ui.hoursText,
+                onValueChange = viewModel::onHoursChanged,
+                label = { Text("Hours without an unlock (2 to 720)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.testTag("island_wipe_hours"),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DroidPrimaryButton(onClick = viewModel::turnOn, enabled = !ui.busy, modifier = Modifier.testTag("island_wipe_on")) {
+                    Text(if (s?.enabled == true) "Change time" else "Turn on")
+                }
+                DroidSecondaryButton(onClick = viewModel::turnOff, enabled = !ui.busy && s?.enabled == true) { Text("Turn off") }
+                DroidSecondaryButton(onClick = viewModel::refresh, enabled = !ui.busy) { Text("Refresh") }
+            }
+            ui.note?.let { Note(it) }
+        }
+    }
+
+    if (ui.log.isNotEmpty()) {
+        DroidCard {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Requests sent from this phone", style = MaterialTheme.typography.titleMedium)
+                val fmt = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                ui.log.take(10).forEach { e -> Note("${fmt.format(Date(e.atMs))}: ${e.action}, ${e.outcome}") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
