@@ -32,12 +32,20 @@ quote the Android Javadoc), and https://developer.android.com/training/articles/
 Root today: DroidCommand's root tool is bound to `NullRootExecutor` and the tier report says root is unavailable on every
 build, so the root phase needs its own design and review before any code.
 
-## Open decision (asked 23 Dec 2026)
+## Decision (24 Dec 2026)
 
-Which work profile does the non-root wipe erase?
-1. **DroidCommand's own work profile** (my pick): DroidCommand provisions its own managed profile and becomes its profile
-   owner. Works after a reboot without Shizuku or root. Replaces Island's profile, since a phone holds one.
-2. **Island's profile through Shizuku**: keeps Island, but only works while Shizuku is running.
+Victorious picked **VictorLaunch's Island profile**, and agreed the split: DroidCommand is the control panel (settings,
+timer length, remote wipe, logs); VictorLaunch, which made and owns the Island work profile, counts down and runs the
+erase. Correction to the earlier question: Island's profile turned out to be VictorLaunch's own, not the separate Island
+app's, so no Shizuku is needed and Island's Clone and Freeze keep working.
+
+The two apps are signed with different keys, so a signature permission can't connect them. VictorLaunch answers the
+wipe timer only for DroidCommand's pinned package and signing certificate over its existing bridge.
+
+**Phase 1 status (24 Dec 2026, not tried on a phone):** VictorLaunch #186 (countdown rules), #189 (unlock tracking,
+alarms, the erase) and #190 (bridge ops `island.wipe_timer.get` / `.set`, DroidCommand only, Allow on the phone for
+every change); DroidCommand's card in Settings → **Island inactivity wipe** reads the state, sends the change and keeps a
+log of requests on this phone. Details of how the countdown works are in VictorLaunch's `docs/INACTIVITY_WIPE.md`.
 
 ## Phases
 

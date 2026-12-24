@@ -150,6 +150,7 @@ fun SettingsScreen(
 
         VoiceSettingsSection()
         FleetWorkerSection()
+        IslandWipeSection()
         PasswordPairingSection()
 
         SectionLabel("More")
