@@ -340,6 +340,18 @@
             </intent-filter>
         </service>
 
+        <!-- Inbound controller bridge (docs/specs/REMOTE_CONTROL.md Appendix A): read-only Messenger service.
+             VictorLaunch binds it to pull the status tray (node.status.get) and capabilities.get; nothing else is
+             answered. Every message is checked in ControllerBridgeService (sendingUid -> one package -> pinned
+             signing cert) before the tray is read. -->
+        <service
+            android:name=".fleet.ControllerBridgeService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ai.droidcommand.app.action.BRIDGE" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".companionassist.CompanionAssistActivity"
             android:excludeFromRecents="true"
