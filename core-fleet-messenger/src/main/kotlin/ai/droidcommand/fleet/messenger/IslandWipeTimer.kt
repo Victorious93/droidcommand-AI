@@ -6,6 +6,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import java.security.SecureRandom
 
 /**
  * DroidCommand's side of the Island inactivity wipe (Victorious, 24 Dec 2026): DroidCommand is the control panel,
@@ -31,6 +33,32 @@ object IslandWipeTimer {
         )
     }
 
+    /** Parameters for `island.remote_wipe.set`: `enabled` and nothing else. */
+    fun remoteWipeParameters(enabled: Boolean): JsonObject = buildJsonObject { put("enabled", enabled) }
+
+    private val WIPE_ID = Regex("^[A-Za-z0-9-]{8,64}$")
+    private val random = SecureRandom()
+
+    /**
+     * The `parameters` for `island.wipe`: VictorLaunch's wrapped envelope (it takes this op only with `destructive: true`,
+     * which DroidCommand's plain frame can't carry), naming the controller target and a fresh 128-bit nonce.
+     */
+    fun wipeEnvelope(wipeId: String, nowMs: Long): Result<JsonObject> {
+        if (!WIPE_ID.matches(wipeId)) return Result.failure(IllegalArgumentException("wipe id must be 8 to 64 letters, digits or -"))
+        val nonce = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
+        return Result.success(
+            buildJsonObject {
+                put("targetNodeRef", "controller")
+                put("op", "island.wipe")
+                putJsonObject("params") { put("wipe_id", wipeId) }
+                put("nonce", nonce)
+                put("timestampMs", nowMs)
+                put("ttlMs", 30_000)
+                put("destructive", true)
+            },
+        )
+    }
+
     /** The state VictorLaunch reported, or null when the reply isn't one. */
     fun parseState(payload: JsonObject): IslandWipeState? {
         fun bool(k: String) = (payload[k] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
@@ -47,6 +75,7 @@ object IslandWipeTimer {
             defaultHome = bool("default_home") ?: false,
             warningsCanShow = bool("warnings_can_show") ?: false,
             wipePending = bool("wipe_pending") ?: false,
+            remoteWipeEnabled = bool("remote_wipe_enabled") ?: false,
         )
     }
 }
@@ -61,6 +90,7 @@ data class IslandWipeState(
     val defaultHome: Boolean = false,
     val warningsCanShow: Boolean = false,
     val wipePending: Boolean = false,
+    val remoteWipeEnabled: Boolean = false,
 ) {
     /** Plain words for the settings screen: what needs fixing before the wipe can work, empty when nothing does. */
     fun problems(): List<String> = buildList {
