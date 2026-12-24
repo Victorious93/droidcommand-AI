@@ -47,6 +47,16 @@ enum class ShizukuToolKind(val toolName: String, val description: String) {
         "shizuku_pm_grant",
         "Grants a runtime permission to a package via pm grant over Shizuku. Always confirmed.",
     ),
+    PERMISSION_GRANT(
+        "shizuku_grant_runtime_permission",
+        "Grants one runtime permission (the kind Android asks about, such as CAMERA or POST_NOTIFICATIONS) to one app " +
+            "with pm grant over Shizuku. Inputs 'package' and 'permission' (full android.permission name). Always confirmed.",
+    ),
+    PERMISSION_REVOKE(
+        "shizuku_revoke_runtime_permission",
+        "Revokes one runtime permission from one app with pm revoke over Shizuku. Android stops the app if it is running. " +
+            "Inputs 'package' and 'permission' (full android.permission name). Always confirmed.",
+    ),
 }
 
 /**
@@ -103,6 +113,20 @@ class ShizukuTool(
                 val pkg = input["package"] ?: return ToolResult.Failure("Missing required input 'package'")
                 val permission = input["permission"] ?: return ToolResult.Failure("Missing required input 'permission'")
                 shell.pmGrant(pkg, permission)
+            }
+            ShizukuToolKind.PERMISSION_GRANT, ShizukuToolKind.PERMISSION_REVOKE -> {
+                val pkg = input["package"] ?: return ToolResult.Failure("Missing required input 'package'")
+                val permission = input["permission"] ?: return ToolResult.Failure("Missing required input 'permission'")
+                if (!PrivilegedNames.isSafeAndroidName(pkg)) return ToolResult.Failure("Invalid package name")
+                if (!RuntimePermissions.isAllowed(permission)) {
+                    return ToolResult.Failure("Only runtime permissions such as android.permission.CAMERA can be changed here. Nothing was changed.")
+                }
+                val grant = kind == ShizukuToolKind.PERMISSION_GRANT
+                val changed = if (grant) shell.pmGrant(pkg, permission) else shell.pmRevoke(pkg, permission)
+                if (changed is PrivilegedResult.Success && !changed.timedOut && changed.exitCode == 0) {
+                    return ToolResult.Success(if (grant) "Granted $permission to $pkg." else "Revoked $permission from $pkg.")
+                }
+                changed
             }
         }
         return when (result) {

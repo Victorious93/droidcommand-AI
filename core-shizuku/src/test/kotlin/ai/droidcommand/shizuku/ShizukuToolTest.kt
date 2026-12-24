@@ -15,6 +15,7 @@ private class RecordingShell(
     var lastExec: List<String>? = null
     var lastTimeout: Long? = null
     var lastGrant: Pair<String, String>? = null
+    var lastRevoke: Pair<String, String>? = null
     var deviceStateCalls = 0
     var lastPackageInfo: String? = null
     var lastCrashLines: String? = null
@@ -50,6 +51,11 @@ private class RecordingShell(
 
     override fun pmGrant(packageName: String, permission: String): PrivilegedResult {
         lastGrant = packageName to permission
+        return result
+    }
+
+    override fun pmRevoke(packageName: String, permission: String): PrivilegedResult {
+        lastRevoke = packageName to permission
         return result
     }
 }
@@ -189,6 +195,61 @@ class ShizukuToolTest {
     @Test
     fun `fixedPurpose never includes the arbitrary-command kind`() {
         val names = ShizukuTool.fixedPurpose(NullPrivilegedShell()).map { it.spec.name }
-        assertEquals(listOf("shizuku_read_device_state", "shizuku_read_package_info", "shizuku_read_crash_lines", "shizuku_install_apk", "shizuku_pm_grant"), names)
+        assertEquals(
+            listOf("shizuku_read_device_state", "shizuku_read_package_info", "shizuku_read_crash_lines", "shizuku_install_apk", "shizuku_pm_grant", "shizuku_grant_runtime_permission", "shizuku_revoke_runtime_permission"),
+            names,
+        )
+    }
+
+    @Test
+    fun `runtime permission grant and revoke reach only pm grant and pm revoke with a friendly result`() {
+        val grantShell = RecordingShell(result = PrivilegedResult.Success(0, "", "", false))
+        val granted = ShizukuTool(grantShell, ShizukuToolKind.PERMISSION_GRANT)
+            .execute(mapOf("package" to "com.example.app", "permission" to "android.permission.CAMERA"))
+        assertEquals("Granted android.permission.CAMERA to com.example.app.", assertIs<ToolResult.Success>(granted).output)
+        assertEquals("com.example.app" to "android.permission.CAMERA", grantShell.lastGrant)
+        assertEquals(null, grantShell.lastRevoke)
+
+        val revokeShell = RecordingShell(result = PrivilegedResult.Success(0, "", "", false))
+        val revoked = ShizukuTool(revokeShell, ShizukuToolKind.PERMISSION_REVOKE)
+            .execute(mapOf("package" to "com.example.app", "permission" to "android.permission.POST_NOTIFICATIONS"))
+        assertEquals("Revoked android.permission.POST_NOTIFICATIONS from com.example.app.", assertIs<ToolResult.Success>(revoked).output)
+        assertEquals("com.example.app" to "android.permission.POST_NOTIFICATIONS", revokeShell.lastRevoke)
+        assertEquals(null, revokeShell.lastGrant)
+    }
+
+    @Test
+    fun `runtime permission kinds refuse development permissions, bad names and missing inputs before the shell`() {
+        listOf(ShizukuToolKind.PERMISSION_GRANT, ShizukuToolKind.PERMISSION_REVOKE).forEach { kind ->
+            val shell = RecordingShell()
+            val tool = ShizukuTool(shell, kind)
+            listOf(
+                mapOf("package" to "com.example.app", "permission" to "android.permission.WRITE_SECURE_SETTINGS"),
+                mapOf("package" to "com.example.app", "permission" to "android.permission.READ_LOGS"),
+                mapOf("package" to "com.example.app", "permission" to "android.permission.DUMP"),
+                mapOf("package" to "com.example.app", "permission" to "CAMERA"),
+                mapOf("package" to "com.example.app", "permission" to "android.permission.CAMERA; reboot"),
+                mapOf("package" to "not a package", "permission" to "android.permission.CAMERA"),
+                mapOf("package" to "com.example.app"),
+                mapOf("permission" to "android.permission.CAMERA"),
+            ).forEach { input -> assertIs<ToolResult.Failure>(tool.execute(input), "$kind $input") }
+            assertEquals(null, shell.lastGrant)
+            assertEquals(null, shell.lastRevoke)
+        }
+    }
+
+    @Test
+    fun `a failed pm revoke is reported as a failure`() {
+        val shell = RecordingShell(result = PrivilegedResult.Success(255, "", "Unknown permission", false))
+        val result = ShizukuTool(shell, ShizukuToolKind.PERMISSION_REVOKE)
+            .execute(mapOf("package" to "com.example.app", "permission" to "android.permission.CAMERA"))
+        assertTrue("Unknown permission" in assertIs<ToolResult.Failure>(result).reason)
+    }
+
+    @Test
+    fun `the runtime permission list holds only android permission names`() {
+        assertTrue(RuntimePermissions.ALLOWED.all { it.startsWith("android.permission.") && PrivilegedNames.isSafeAndroidName(it) })
+        assertTrue("android.permission.WRITE_SECURE_SETTINGS" !in RuntimePermissions.ALLOWED)
+        assertTrue("android.permission.INTERNET" !in RuntimePermissions.ALLOWED)
     }
 }

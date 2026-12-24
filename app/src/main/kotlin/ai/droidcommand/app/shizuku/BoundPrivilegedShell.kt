@@ -72,6 +72,10 @@ class BoundPrivilegedShell(
         call { it.pmGrant(packageName, permission) }
     }
 
+    override fun pmRevoke(packageName: String, permission: String): PrivilegedResult = offMain {
+        call { it.pmRevoke(packageName, permission) }
+    }
+
     private fun call(invoke: (IPrivilegedShell) -> String): PrivilegedResult {
         val service = connected() ?: return PrivilegedResult.Failure(ShizukuCopy.UNAVAILABLE_FAILURE)
         return try {
@@ -129,6 +133,6 @@ class BoundPrivilegedShell(
 
     private companion object {
         // Bumped when IPrivilegedShell gains an op, so Shizuku replaces a running older service.
-        const val USER_SERVICE_VERSION = 4
+        const val USER_SERVICE_VERSION = 5
     }
 }

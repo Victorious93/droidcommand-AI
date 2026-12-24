@@ -65,4 +65,14 @@ class PrivilegedShellTest {
         val badPerm = PrivilegedProcessRunner.pmGrant("ai.droidcommand.app", "INTERNET")
         assertIs<PrivilegedResult.Failure>(badPerm)
     }
+
+    @Test
+    fun `pm revoke refuses unsafe names before spawning`() {
+        val badPkg = assertIs<PrivilegedResult.Failure>(
+            PrivilegedProcessRunner.pmRevoke("not a package", "android.permission.CAMERA"),
+        )
+        assertTrue(badPkg.reason.contains("package"))
+        assertIs<PrivilegedResult.Failure>(PrivilegedProcessRunner.pmRevoke("ai.droidcommand.app", "CAMERA"))
+        assertIs<PrivilegedResult.Failure>(NullPrivilegedShell().pmRevoke("ai.droidcommand.app", "android.permission.CAMERA"))
+    }
 }
