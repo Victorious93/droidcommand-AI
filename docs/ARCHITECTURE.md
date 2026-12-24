@@ -587,8 +587,12 @@ DroidCommand AI
 │                            ported from VictorRoot) runs `su -v` once on
 │                            explicit request and labels the client as
 │                            Magisk, KernelSU family or APatch; never an
-│                            access decision. NEXT: call it from a screen
-│                            or tool (see FLEET_REMAINING_WORK.md P2).
+│                            access decision. DetectRootClientTool (added
+│                            2026-12-24) exposes it as the read-only tool
+│                            `detect_root_client` behind the root gate
+│                            (ROOT level, owner approval every time); not
+│                            registered anywhere yet. NEXT: register it and
+│                            add an explicit-tap screen (FLEET_REMAINING_WORK.md P2).
 │
 ├── core-termux               (added 2026-09-13) Fills
 │                            core-security.ExecutionTargetType.TERMUX, a
