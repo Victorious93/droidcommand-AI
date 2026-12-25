@@ -32,12 +32,13 @@ class OwnerMediaReview private constructor(
     val draftId = MediaDraftIds.of("owner", scope.bot, UUID.randomUUID().toString())
 
     // Grant and handle rotate on restart. Bind the reservation to the actual media and destination.
-    internal val reservationKey = Hashes.sha256(buildJsonObject {
+    private val reservationInput = buildJsonObject {
         put("bot", scope.bot)
         put("conversation", scope.conversation)
         put("recipient", scope.recipient)
         put("digest", Base64.getEncoder().encodeToString(fingerprint))
-    }.toString())
+    }.toString()
+    internal val reservationKey = Hashes.sha256(reservationInput)
 
     private fun fresh(): Boolean = clock() - created in 0L until 60_000L
 
