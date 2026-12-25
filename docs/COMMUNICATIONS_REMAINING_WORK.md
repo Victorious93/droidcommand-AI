@@ -98,3 +98,9 @@ Updated 2026-12-12. Maintainer: Victorious. This is a cross-repository handoff, 
 
 ## Contributor rules
 Central DroidCommand-AI policy, individually revocable grants, explicit outbound review, fail-closed authorization, audit-before-act, no unattended sending, no unofficial provider bypasses. Preserve existing functionality. Inspect actual code and repository instructions, avoid duplicate PRs, use feature branches and regression tests. Merge only exact mergeable heads with applicable CI green and documented release-only skips. Never force push or bypass checks. Update this checklist with PR links and evidence; distinguish implemented, built, synthetic-tested and physical-device-verified. Do not mark the overall project complete until all required gates pass.
+
+## Victorious Continuity
+
+Planned under the [shared fleet roadmap](https://github.com/Victorious93/fleet-manifest/blob/main/ROADMAP.md#victorious-continuity). Phase numbers follow the fleet plan.
+
+**Phases 2–3.** Follow the [controller plan](FLEET_REMAINING_WORK.md#victorious-continuity). Apply per-app filters, quiet hours and peer grants before forwarding any notification. Suppress codes and hidden previews. Route replies through conversation-specific authorization into VictorSMS phone review. Test expiry, duplicate offers, denial and revocation with synthetic content and zero sends.

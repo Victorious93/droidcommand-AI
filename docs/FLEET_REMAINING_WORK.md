@@ -111,3 +111,13 @@ Real in this check: both APKs, the binder, VictorSuite's package + certificate p
 5. Update this document when a milestone changes. For repo-specific details, prefer the current source and local docs over older chat descriptions.
 
 **Known blockers:** access to physical paired Android/PC test hardware through this GitHub-only workflow; verified signed companion releases and compatible plugin certificates; final release acceptance testing. **No hardware results are claimed here.**
+
+## Victorious Continuity
+
+Planned under the [shared fleet roadmap](https://github.com/Victorious93/fleet-manifest/blob/main/ROADMAP.md#victorious-continuity). Phase numbers follow the fleet plan.
+
+- [ ] **Phase 1.** Build a “Who shares what” view for simultaneous phone and PC sessions. Distinguish paired, reachable and authorized. Start sharing off. Enforce peer, direction, capability and expiry at the source, with immediate revocation and redacted audit records.
+- [ ] **Phases 2–3.** Filter notifications by app and destination. Offer one target for document, link or pending automation handoff. Check request identity, expiry and duplicate delivery before dispatch. Require fresh approval on the receiving device for privileged actions.
+- [ ] **Phases 5–6.** Show VictorRoute recommendations and exclusions, allow model selection within policy and distinguish discovery, network, trust and permission failures.
+
+Pair two phones and a PC. Revoke one peer with a request pending. Verify reconnect cannot replay it, the other grants survive and direct phone sharing works with the PC off.
