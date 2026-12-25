@@ -39,6 +39,7 @@ class MainTest {
                 "echo",
                 "run_shell_command",
                 "run_root_command",
+                "detect_root_client",
                 "run_termux_command",
                 "run_shizuku_command",
                 "shizuku_read_device_state",
