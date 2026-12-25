@@ -19,6 +19,10 @@ class SupervisedRun(
 ) {
     private val recentScrolls = ArrayDeque<Pair<ScrollDirection, List<LabeledElement>>>()
 
+    /** The last step that ran without error, with the screen it ran on, and how many times in a row that exact pair has run. */
+    private var lastRan: Pair<Any, ScreenKey>? = null
+    private var lastRanCount = 0
+
     @Volatile
     var state: SupervisedState = SupervisedState.Idle
         private set
@@ -52,6 +56,8 @@ class SupervisedRun(
         runId = "run-${nowMs()}"
         stepsTaken = 0
         recentScrolls.clear()
+        lastRan = null
+        lastRanCount = 0
         autoStepsInARow = 0
         state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
         return SupervisedDecision.ReadScreen
@@ -117,6 +123,13 @@ class SupervisedRun(
                         state = SupervisedState.HandedBack(finding.reason)
                         return AfterPlan.HandBack(finding.reason)
                     }
+                    // The same step already ran [MAX_UNCHANGED_REPEATS] times and the screen is exactly as it was: stop
+                    // proposing it. Hand the phone back instead of tapping or typing again.
+                    if (lastRanCount >= MAX_UNCHANGED_REPEATS && lastRan == actionKey(action) to ScreenKey.of(observation)) {
+                        val reason = "The same step ran $lastRanCount times and the screen did not change. Check the app and do this step yourself."
+                        state = SupervisedState.HandedBack(reason)
+                        return AfterPlan.HandBack(reason)
+                    }
                     val pending = PendingStep(
                         id = "step-${stepsTaken + 1}",
                         index = stepsTaken + 1,
@@ -175,6 +188,9 @@ class SupervisedRun(
             state = SupervisedState.Stopped(detail)
             return SupervisedDecision.Stopped(detail)
         }
+        val ran = actionKey(executing.pending.action) to ScreenKey.of(executing.pending.observation)
+        lastRanCount = if (ran == lastRan) lastRanCount + 1 else 1
+        lastRan = ran
         if (stepsTaken >= maxSteps) {
             val msg = "Stopped after $maxSteps steps."
             state = SupervisedState.Done(msg)
@@ -199,6 +215,28 @@ class SupervisedRun(
         return AfterPlan.Stopped(reason)
     }
 }
+
+/** The step without its free-text reason: a model that rewords the reason is still repeating the step. */
+private fun actionKey(a: PhoneAction): Any = when (a) {
+    is PhoneAction.Tap -> Triple("tap", a.elementId, a.x to a.y)
+    is PhoneAction.Type -> "type" to a.text
+    is PhoneAction.Scroll -> "scroll" to a.direction
+    is PhoneAction.OpenApp -> "open" to a.packageName
+    is PhoneAction.Back -> "back"
+    is PhoneAction.Home -> "home"
+    is PhoneAction.Done -> "done"
+    is PhoneAction.HandBack -> "handback"
+}
+
+/** What "the screen did not change" means: same app, same labelled elements. Capture time and screenshot path are ignored. */
+private data class ScreenKey(val packageName: String, val elements: List<LabeledElement>) {
+    companion object {
+        fun of(o: ScreenObservation) = ScreenKey(o.packageName, o.elements)
+    }
+}
+
+/** Times one step may run in a row on an unchanged screen before the next proposal of it is handed back. */
+private const val MAX_UNCHANGED_REPEATS = 3
 
 data class PendingStep(
     val id: String,
