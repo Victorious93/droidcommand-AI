@@ -156,3 +156,7 @@ All of it stays IMPLEMENTED — NOT DEVICE-VERIFIED until a phone run, per the s
 
 ---
 _Victorious Framework · DroidCommand AI_
+
+## 2026-12-24 — Related Pilot work
+
+See the separate [Pilot roadmap](PILOT_ROADMAP.md) for the OpenUltron follow-up. The earlier comparison included source inspection, so it is tracked outside the clean-room reviews above.
