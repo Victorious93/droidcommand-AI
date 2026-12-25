@@ -31,6 +31,7 @@ import ai.droidcommand.metasploit.MetasploitTool
 import ai.droidcommand.remote.HttpTransport
 import ai.droidcommand.remote.JdkHttpTransport
 import ai.droidcommand.root.NullRootExecutor
+import ai.droidcommand.root.DetectRootClientTool
 import ai.droidcommand.root.RootTool
 import ai.droidcommand.security.ApprovalPrompt
 import ai.droidcommand.security.KnownFleet
@@ -234,6 +235,8 @@ internal fun buildSession(
         register(EchoTool())
         register(ShellTool(ProcessBuilderShellExecutor(shellSecurityPolicy())))
         register(RootTool(NullRootExecutor()))
+        // Read-only root manager label; ROOT is never in this CLI's granted set, so it is refused before `su` runs.
+        register(DetectRootClientTool())
         register(TermuxTool(termuxExecutorFor(device)))
         ShizukuTool.all(NullPrivilegedShell()).forEach { register(it) }
         register(VictorSuiteCapabilitiesTool(termuxExecutorFor(device)))
