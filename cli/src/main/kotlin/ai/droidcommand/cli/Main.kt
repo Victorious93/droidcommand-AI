@@ -30,8 +30,8 @@ import ai.droidcommand.llm.factory.LlmProviderFactory
 import ai.droidcommand.metasploit.MetasploitTool
 import ai.droidcommand.remote.HttpTransport
 import ai.droidcommand.remote.JdkHttpTransport
-import ai.droidcommand.root.NullRootExecutor
 import ai.droidcommand.root.DetectRootClientTool
+import ai.droidcommand.root.NullRootExecutor
 import ai.droidcommand.root.RootTool
 import ai.droidcommand.security.ApprovalPrompt
 import ai.droidcommand.security.KnownFleet
