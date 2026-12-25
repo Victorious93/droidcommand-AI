@@ -590,9 +590,12 @@ DroidCommand AI
 │                            access decision. DetectRootClientTool (added
 │                            2026-12-24) exposes it as the read-only tool
 │                            `detect_root_client` behind the root gate
-│                            (ROOT level, owner approval every time); not
-│                            registered anywhere yet. NEXT: register it and
-│                            add an explicit-tap screen (FLEET_REMAINING_WORK.md P2).
+│                            (ROOT level, owner approval every time).
+│                            Registered in the CLI (2026-12-25), where ROOT is
+│                            never granted, so it is refused and `su` never
+│                            runs; not registered in :app yet. NEXT: the :app
+│                            registration and an explicit-tap screen
+│                            (FLEET_REMAINING_WORK.md P2).
 │
 ├── core-termux               (added 2026-09-13) Fills
 │                            core-security.ExecutionTargetType.TERMUX, a
