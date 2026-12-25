@@ -93,14 +93,25 @@ class VictorFilesBrowserViewModel @Inject constructor(
             if (before == null) return@withContext "$info · Passed local media checks" to null
             if (file.size > before.limit || target(page.conversation) != before || stopped) return@withContext null
             val scope = OwnerMediaReview.Scope(page.bot, page.conversation, grant, choice.first, choice.second, before.recipient, before.limit)
+            val reservations = OwnerDraftReservations(context.noBackupFilesDir.resolve("owner-media-attempts"))
             if (review == null) {
                 val ticket = OwnerMediaReview.bind(scope, result.payload, android.os.SystemClock::elapsedRealtime) ?: return@withContext null
+                if (reservations.pending(ticket)) {
+                    val prior = reservations.reserve(ticket, statusOnly = true)
+                        ?: return@withContext "Prior draft record unavailable. Check VictorSMS. No draft created." to null
+                    currentCoroutineContext().ensureActive()
+                    if (stopped || !ticket.isCurrent()) return@withContext null
+                    val priorReceipt = controller.callApprovalGated(
+                        ExternalNodeCatalog.VICTOR_SMS.id, ExternalNodeCatalog.VICTOR_SMS_DRAFT_STATUS,
+                        buildJsonObject { put("draftId", prior.id) },
+                    )
+                    return@withContext draftFeedback(priorReceipt, prior, reservations, ticket) to null
+                }
                 return@withContext "$info · VictorSMS recipient ${before.recipient} · Check valid for 60 seconds" to ticket
             }
             val params = review.consume(scope, result.payload) ?: return@withContext null
             currentCoroutineContext().ensureActive()
             if (stopped) return@withContext null
-            val reservations = OwnerDraftReservations(context.noBackupFilesDir.resolve("owner-media-attempts"))
             val attempt = reservations.reserve(review)
                 ?: return@withContext "Cannot verify prior drafts. No new draft created." to null
             if (!currentCoroutineContext().isActive || stopped || !review.isCurrent()) {
@@ -117,19 +128,28 @@ class VictorFilesBrowserViewModel @Inject constructor(
                     buildJsonObject { put("draftId", attempt.id) },
                 )
             }
-            val data = (receipt as? LiveCallResult.Success)?.payload
-            val state = (data?.get("state") as? JsonPrimitive)?.takeIf { it.isString }?.content
-            val message = when {
-                data?.get("draftId") != JsonPrimitive(attempt.id) -> "Status uncertain. Check VictorSMS. Repeat attempts only check status."
-                state == "received" -> "Draft already in VictorSMS. Review it there before sending."
-                state in setOf("submitted", "declined", "failed") -> {
-                    reservations.release(review, attempt.id)
-                    "VictorSMS reports $state. Check its inbox before starting another draft."
-                }
-                else -> "Draft status uncertain. Check VictorSMS before trying again."
-            }
-            message to null
+            draftFeedback(receipt, attempt, reservations, review) to null
         }
+
+    private fun draftFeedback(
+        receipt: LiveCallResult,
+        attempt: OwnerDraftReservations.Attempt,
+        reservations: OwnerDraftReservations,
+        review: OwnerMediaReview,
+    ): String {
+        val data = (receipt as? LiveCallResult.Success)?.payload
+        val state = (data?.get("state") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return when {
+            data?.get("draftId") != JsonPrimitive(attempt.id) -> "Status uncertain. Check VictorSMS. Repeat attempts only check status."
+            state == "received" -> "Draft already in VictorSMS. Review it there before sending."
+            state in setOf("submitted", "declined", "failed") -> {
+                reservations.release(review, attempt.id)
+                "VictorSMS reports $state. Check its inbox before starting another draft."
+            }
+            else -> "Draft status uncertain. Check VictorSMS before trying again."
+        }
+    }
+
 
     internal suspend fun read(page: FolderPage): JsonObject? = withContext(Dispatchers.IO) {
         if (stopped) return@withContext null
