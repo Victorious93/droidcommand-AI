@@ -6,6 +6,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
@@ -90,21 +91,33 @@ class OwnerMediaReview private constructor(
 class OwnerDraftReservations(private val directory: File) {
     data class Attempt(val id: String, val create: Boolean)
 
-    fun reserve(review: OwnerMediaReview): Attempt? = synchronized(lock) {
+    fun pending(review: OwnerMediaReview): Boolean = synchronized(lock) {
+        File(directory, review.reservationKey).exists()
+    }
+
+    fun reserve(review: OwnerMediaReview, statusOnly: Boolean = false): Attempt? = synchronized(lock) {
         runCatching {
             if (!directory.isDirectory && !directory.mkdirs()) return@synchronized null
             val file = File(directory, review.reservationKey)
-            if (!file.createNewFile()) {
+            if (file.exists()) {
                 if (file.length() != 58L) return@synchronized null
                 val id = file.readText()
                 if (!Regex("dca-media-[0-9a-f]{48}").matches(id)) return@synchronized null
                 return@synchronized Attempt(id, false)
             }
-            FileOutputStream(file).use { out ->
-                out.write(review.draftId.toByteArray())
-                out.fd.sync()
+            if (statusOnly) return@synchronized null
+            // Publish a fully written ID without replacing a concurrent reservation.
+            val temp = File.createTempFile("pending-", ".tmp", directory)
+            try {
+                FileOutputStream(temp).use { out ->
+                    out.write(review.draftId.toByteArray())
+                    out.fd.sync()
+                }
+                Files.createLink(file.toPath(), temp.toPath())
+                Attempt(review.draftId, true)
+            } finally {
+                temp.delete()
             }
-            Attempt(review.draftId, true)
         }.getOrNull()
     }
 
