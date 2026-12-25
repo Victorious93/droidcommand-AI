@@ -150,7 +150,6 @@ class VictorFilesBrowserViewModel @Inject constructor(
         }
     }
 
-
     internal suspend fun read(page: FolderPage): JsonObject? = withContext(Dispatchers.IO) {
         if (stopped) return@withContext null
         val operation = if (page.grant == null) {
