@@ -4,6 +4,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
@@ -29,7 +32,18 @@ class OwnerMediaReview private constructor(
     private val used = AtomicBoolean()
     val draftId = MediaDraftIds.of("owner", scope.bot, UUID.randomUUID().toString())
 
+    // Grant and handle rotate on restart. Bind the reservation to the actual media and destination.
+    private val reservationInput = buildJsonObject {
+        put("bot", scope.bot)
+        put("conversation", scope.conversation)
+        put("recipient", scope.recipient)
+        put("digest", Base64.getEncoder().encodeToString(fingerprint))
+    }.toString()
+    internal val reservationKey = Hashes.sha256(reservationInput)
+
     private fun fresh(): Boolean = clock() - created in 0L until 60_000L
+
+    fun isCurrent(): Boolean = fresh()
 
     fun consume(current: Scope, payload: JsonObject): JsonObject? {
         if (!used.compareAndSet(false, true) || current != scope || !fresh()) return null
@@ -70,5 +84,52 @@ class OwnerMediaReview private constructor(
                 file.bytes.fill(0)
             }
         }
+    }
+}
+
+/** App-private, no-backup storage. An unresolved handoff permits status lookups only. */
+class OwnerDraftReservations(private val directory: File) {
+    data class Attempt(val id: String, val create: Boolean)
+
+    fun pending(review: OwnerMediaReview): Boolean = synchronized(lock) {
+        File(directory, review.reservationKey).exists()
+    }
+
+    fun reserve(review: OwnerMediaReview, statusOnly: Boolean = false): Attempt? = synchronized(lock) {
+        runCatching {
+            if (!directory.isDirectory && !directory.mkdirs()) return@synchronized null
+            val file = File(directory, review.reservationKey)
+            if (file.exists()) {
+                if (file.length() != 58L) return@synchronized null
+                val id = file.readText()
+                if (!Regex("dca-media-[0-9a-f]{48}").matches(id)) return@synchronized null
+                return@synchronized Attempt(id, false)
+            }
+            if (statusOnly) return@synchronized null
+            // Publish a fully written ID without replacing a concurrent reservation.
+            val temp = File.createTempFile("pending-", ".tmp", directory)
+            try {
+                FileOutputStream(temp).use { out ->
+                    out.write(review.draftId.toByteArray())
+                    out.fd.sync()
+                }
+                Files.createLink(file.toPath(), temp.toPath())
+                Attempt(review.draftId, true)
+            } finally {
+                temp.delete()
+            }
+        }.getOrNull()
+    }
+
+    /** A stale status response must never clear a newer attempt. */
+    fun release(review: OwnerMediaReview, id: String): Boolean = synchronized(lock) {
+        runCatching {
+            val file = File(directory, review.reservationKey)
+            file.length() == 58L && file.readText() == id && file.delete()
+        }.getOrDefault(false)
+    }
+
+    private companion object {
+        val lock = Any()
     }
 }
