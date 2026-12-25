@@ -179,4 +179,23 @@ class VictorFilesReviewPayloadTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun statusOnlyCannotCreateEvenIfReservationDisappears() {
+        val dir = java.nio.file.Files.createTempDirectory("status-only").toFile()
+        try {
+            val review = assertNotNull(OwnerMediaReview.bind(scope, reply()))
+            val store = OwnerDraftReservations(dir)
+            assertNull(store.reserve(review, statusOnly = true))
+            assertEquals(false, store.pending(review))
+            val prior = assertNotNull(store.reserve(review))
+            assertEquals(true, store.pending(review))
+            assertEquals(OwnerDraftReservations.Attempt(prior.id, false), store.reserve(review, statusOnly = true))
+            assertEquals(true, store.release(review, prior.id))
+            assertNull(store.reserve(review, statusOnly = true))
+            assertEquals(0, dir.listFiles()!!.size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
