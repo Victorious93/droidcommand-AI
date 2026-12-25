@@ -41,3 +41,9 @@ Before promotion, compare an unchanged baseline and the candidate on an
 unseen reviewed set using the same task and settings. Record failed inputs,
 quality and resource use separately. Only show a deployable candidate after
 required checks; no automatic promotion or implicit change to a persona.
+
+## Pilot evidence for Night School (2026-12-24, planned)
+
+- [ ] After [Pilot verification](PILOT_ROADMAP.md), let the owner preview, approve or delete individual de-identified evaluation records. Default to excluded. Show task family, model revision, evidence type, outcome and elapsed time only.
+- [ ] Count missing proof separately. Reject duplicate, revoked and self-reported successes. Keep raw messages, prompts, screens and audio out of receipts. Evaluation consent does not authorize training.
+- [ ] Check a synthetic retry and revocation against the [VictorLinux plan](https://github.com/Victorious93/VictorLinux/pull/212). Require no duplicate examples, no holdout leakage and no automatic activation.
