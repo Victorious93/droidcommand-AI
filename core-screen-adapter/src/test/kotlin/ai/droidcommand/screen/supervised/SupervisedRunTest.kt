@@ -115,4 +115,49 @@ class SupervisedRunTest {
         assertIs<CaptureResult.Failed>(access.capture())
         assertIs<PerformResult.Failed>(access.perform(PhoneAction.Home("x")))
     }
+
+    private fun ranTap(s: SupervisedRun, screen: ScreenObservation, reason: String) {
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(screen))
+        val pending = (s.ingestModel("""{"action":"tap","element":1,"reason":"$reason"}""", screen) as AfterPlan.AwaitingApproval).pending
+        assertIs<ApproveDecision.Run>(s.approve(pending.id))
+        assertIs<SupervisedDecision.ReadScreen>(s.executed(true, "tapped"))
+    }
+
+    @Test
+    fun `the same tap on a screen that did not change is handed back on the fourth proposal`() {
+        val s = run()
+        s.start("open search")
+        ranTap(s, maps, "first")
+        ranTap(s, maps, "second")
+        ranTap(s, maps, "third, worded differently")
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(maps))
+        val fourth = s.ingestModel("""{"action":"tap","element":1,"reason":"again"}""", maps)
+        assertIs<AfterPlan.HandBack>(fourth)
+        assertIs<SupervisedState.HandedBack>(s.state)
+        assertNull(s.pending)
+        assertIs<ApproveDecision.Denied>(s.approve("step-4"))
+    }
+
+    @Test
+    fun `a screen that changed between taps resets the count`() {
+        val s = run()
+        s.start("open search")
+        val changed = maps.copy(elements = maps.elements.map { it.copy(text = "Results") })
+        ranTap(s, maps, "a")
+        ranTap(s, maps, "b")
+        ranTap(s, changed, "c")
+        ranTap(s, maps, "d")
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(maps))
+        assertIs<AfterPlan.AwaitingApproval>(s.ingestModel("""{"action":"tap","element":1,"reason":"e"}""", maps))
+    }
+
+    @Test
+    fun `a new run starts the count again`() {
+        val s = run()
+        s.start("open search")
+        repeat(3) { ranTap(s, maps, "r$it") }
+        s.stop()
+        s.start("open search again")
+        ranTap(s, maps, "fresh")
+    }
 }
