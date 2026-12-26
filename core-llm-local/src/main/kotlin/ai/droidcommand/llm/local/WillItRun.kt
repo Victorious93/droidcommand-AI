@@ -38,7 +38,6 @@ data class WillItRunAssessment(
 object WillItRun {
     /** Same reserve the importer keeps so a download that would fail the copy is marked too big here. */
     const val STORAGE_MARGIN_BYTES = 256L * 1024L * 1024L
-    private const val MEGABYTE = 1024L * 1024L
 
     fun assess(
         fileBytes: Long,
@@ -71,7 +70,7 @@ object WillItRun {
 
     private fun storageVerdict(fileBytes: Long, freeBytes: Long): Pair<WillItRunVerdict, String> {
         val free = freeBytes.coerceAtLeast(0L)
-        val need = fileBytes + STORAGE_MARGIN_BYTES
+        val need = RamFit.addBytes(fileBytes, STORAGE_MARGIN_BYTES)
         return when {
             fileBytes > 0L && fileBytes > free ->
                 WillItRunVerdict.TOO_BIG to
@@ -123,5 +122,5 @@ object WillItRun {
         return parts.first { it.first == target }.second
     }
 
-    private fun mb(n: Long): Long = (n.coerceAtLeast(0L) + MEGABYTE - 1) / MEGABYTE
+    private fun mb(n: Long): Long = RamFit.roundedMb(n)
 }
