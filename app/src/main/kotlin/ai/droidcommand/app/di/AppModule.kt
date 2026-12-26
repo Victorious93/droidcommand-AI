@@ -18,6 +18,7 @@ import ai.droidcommand.app.approval.VoiceApprovalPrompt
 import ai.droidcommand.app.automation.AiPromptTool
 import ai.droidcommand.app.automation.AllowlistShellExecutor
 import ai.droidcommand.app.automation.AutomationShellTool
+import ai.droidcommand.app.deviceconnect.VaultContinuityStore
 import ai.droidcommand.app.deviceconnect.VaultDeviceConnectStore
 import ai.droidcommand.app.fleet.AndroidMessengerChannel
 import ai.droidcommand.app.fleet.AndroidPackageIdentityResolver
@@ -55,6 +56,7 @@ import ai.droidcommand.config.ThemePreferenceStore
 import ai.droidcommand.config.VaultPasswordPairingStore
 import ai.droidcommand.conversations.RoomConversationStore
 import ai.droidcommand.deviceconnect.DeviceConnectService
+import ai.droidcommand.deviceconnect.continuity.ContinuityTrustManager
 import ai.droidcommand.fleet.messenger.ExternalNodeTransport
 import ai.droidcommand.fleet.messenger.FleetMessengerController
 import ai.droidcommand.fleet.messenger.MessengerBridgeClient
@@ -558,6 +560,11 @@ object AppModule {
     @Singleton
     fun provideDeviceConnectService(vault: EncryptedSecretsVault): DeviceConnectService =
         DeviceConnectService(VaultDeviceConnectStore(vault))
+
+    @Provides
+    @Singleton
+    fun provideContinuityTrustManager(vault: EncryptedSecretsVault): ContinuityTrustManager =
+        ContinuityTrustManager(VaultContinuityStore(vault))
 
     @Provides
     @Singleton
