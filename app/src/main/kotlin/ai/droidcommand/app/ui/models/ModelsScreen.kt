@@ -21,6 +21,7 @@ import ai.droidcommand.app.ui.theme.DroidTextButton
 import ai.droidcommand.app.ux.FriendlyErrors
 import ai.droidcommand.app.ux.ScreenHelpCatalog
 import ai.droidcommand.llm.local.HuggingFaceRepoHit
+import ai.droidcommand.llm.local.LabTask
 import ai.droidcommand.llm.local.WillItRunAssessment
 import ai.droidcommand.llm.local.WillItRunVerdict
 import androidx.activity.compose.BackHandler
@@ -230,6 +231,7 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
         } else {
             DroidNote("Select a supported on-device model in Models to run a phone speed test.")
         }
+        PromptLab(state, viewModel)
         SectionLabel("Not connected in this preview")
         DroidGroup {
             DroidListRow(
@@ -448,6 +450,41 @@ private fun PhoneTab(state: ModelsUiState, viewModel: ModelsViewModel, onPick: (
 
 // ---------------------------------------------------------------------------------------------------------------
 // Catalog
+
+@Composable
+private fun PromptLab(state: ModelsUiState, viewModel: ModelsViewModel) {
+    Column(modifier = Modifier.testTag("models_prompt_lab"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Prompt Lab")
+        DroidNote("Get a reply in on-device Chat first. Each test uses the loaded model and a fixed prompt. No tools or network. Stop with the button above.")
+        val ready = !state.benchmark.running && state.nativeProblem == null && state.installed.any { it.id == state.activeId }
+        LabTask.entries.forEach { task ->
+            Text(task.prompt, style = MaterialTheme.typography.bodyMedium)
+            DroidSecondaryButton(onClick = { viewModel.runLabTask(task) }, enabled = ready) {
+                Text("Run " + task.title.lowercase())
+            }
+        }
+        if (state.labTrials.isNotEmpty()) {
+            SectionLabel("Recent results")
+            Text("Last 10 attempts in this session. Compare the same task and context. Exact match ignores surrounding whitespace.")
+            state.labTrials.forEach { trial ->
+                DroidCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${trial.modelLabel} · ${trial.task.title} · ${trial.contextTokens} context", style = MaterialTheme.typography.titleSmall)
+                        val outcome = when {
+                            trial.stopped -> "Stopped"
+                            trial.sample?.exactMatch == true -> "Exact match"
+                            trial.sample?.exactMatch == false -> "Answer differed"
+                            else -> "No sample"
+                        }
+                        Text(outcome)
+                        ModelsPresentation.sampleLines(trial.sample).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
+            DroidTextButton(onClick = viewModel::clearLabTrials) { Text("Clear session results") }
+        }
+    }
+}
 
 @Composable
 private fun LocalBenchmarkCard(
