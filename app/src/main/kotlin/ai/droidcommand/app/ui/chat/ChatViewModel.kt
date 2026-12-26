@@ -348,9 +348,21 @@ class ChatViewModel @Inject constructor(
     // Saved settings were already normalized against the installed models when they were saved. The neural engine
     // reports itself unavailable until its model is installed and verified, and selectTts wraps it in a fallback
     // to the system voice, so a missing model never leaves replies silent.
+    private val speechToText = AndroidSpeechToText(context)
+
+    // Optional local Voice ID (off by default). Reads the saved switch on every decision; the compact voiceprint
+    // lives in app-private storage. Decisions are logged redacted (reason and similarity only).
+    private val voiceId = ai.droidcommand.voice.VoiceIdManager(
+        ai.droidcommand.voice.FileVoiceprintStore(java.io.File(context.filesDir, "voice-id/voiceprint.txt")),
+        { voiceStore.load().voiceId },
+        ai.droidcommand.security.JsonFileAuditLog(java.io.File(context.filesDir, "voice-id/audit.jsonl").toPath()),
+    )
+
     private val voice = VoiceController(
-        AndroidSpeechToText(context),
+        speechToText,
         selectTts(voiceStore.load().ttsEngine, runtime.neuralTts(), tts),
+        speakerGate = voiceId,
+        utteranceAudio = speechToText,
     ) { v ->
         mutableState.update { it.copy(voice = v) }
         wake?.onVoiceState(v)

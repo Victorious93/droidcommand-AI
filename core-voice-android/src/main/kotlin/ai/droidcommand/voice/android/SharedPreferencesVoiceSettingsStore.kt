@@ -2,6 +2,7 @@ package ai.droidcommand.voice.android
 
 import ai.droidcommand.voice.TtsEngineChoice
 import ai.droidcommand.voice.VoiceApprovalSettings
+import ai.droidcommand.voice.VoiceIdSettings
 import ai.droidcommand.voice.VoiceSettings
 import ai.droidcommand.voice.VoiceSettingsStore
 import ai.droidcommand.voice.WakeWordSettings
@@ -25,6 +26,10 @@ class SharedPreferencesVoiceSettingsStore(context: Context) : VoiceSettingsStore
             enabled = prefs.getBoolean(KEY_APPROVAL, false),
             allowApproveByVoice = prefs.getBoolean(KEY_APPROVE_BY_VOICE, false),
         ),
+        voiceId = VoiceIdSettings(
+            enabled = prefs.getBoolean(KEY_VOICE_ID, false),
+            threshold = prefs.getFloat(KEY_VOICE_ID_THRESHOLD, VoiceIdSettings.DEFAULT_THRESHOLD),
+        ).normalized(),
     )
 
     override fun save(settings: VoiceSettings) {
@@ -35,6 +40,8 @@ class SharedPreferencesVoiceSettingsStore(context: Context) : VoiceSettingsStore
             .putBoolean(KEY_WAKE_SCREEN_OFF, settings.wakeWord.listenWhenScreenOff)
             .putBoolean(KEY_APPROVAL, settings.approval.enabled)
             .putBoolean(KEY_APPROVE_BY_VOICE, settings.approval.allowApproveByVoice)
+            .putBoolean(KEY_VOICE_ID, settings.voiceId.enabled)
+            .putFloat(KEY_VOICE_ID_THRESHOLD, settings.voiceId.normalized().threshold)
             .apply()
     }
 
@@ -45,5 +52,7 @@ class SharedPreferencesVoiceSettingsStore(context: Context) : VoiceSettingsStore
         const val KEY_WAKE_SCREEN_OFF = "wake_word_screen_off"
         const val KEY_APPROVAL = "voice_approval"
         const val KEY_APPROVE_BY_VOICE = "approve_by_voice"
+        const val KEY_VOICE_ID = "voice_id_enabled"
+        const val KEY_VOICE_ID_THRESHOLD = "voice_id_threshold"
     }
 }
