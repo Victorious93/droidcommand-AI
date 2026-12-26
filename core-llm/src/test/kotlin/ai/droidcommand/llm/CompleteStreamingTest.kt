@@ -4,6 +4,7 @@ import ai.droidcommand.agent.Message
 import ai.droidcommand.agent.Role
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CompleteStreamingTest {
@@ -77,5 +78,35 @@ class CompleteStreamingTest {
         assertEquals(listOf("answer"), text)
         assertEquals(listOf("plan"), reason)
         assertEquals(LlmResponse.Text("answer", reasoning = "plan"), response)
+    }
+
+    @Test
+    fun `completeStreaming redacts synthetic secrets before the provider sees them`() {
+        val seen = mutableListOf<LlmRequest>()
+        val provider = object : StreamingLlmProvider {
+            override val config = LlmConfig(provider = "fake", model = "fake-1")
+            override fun complete(request: LlmRequest): LlmResponse = error("stream should be preferred")
+            override fun stream(
+                request: LlmRequest,
+                onTextDelta: (String) -> Unit,
+                onReasoningDelta: (String) -> Unit,
+            ): LlmResponse {
+                seen += request
+                onTextDelta("ok")
+                return LlmResponse.Text("ok")
+            }
+        }
+        val dirty = LlmRequest(
+            systemPrompt = "password=SuperSecretPassw0rd!",
+            messages = listOf(Message(Role.USER, "Bearer abcdefghijklmnopqrstuv 4111111111111111 cvv 123")),
+        )
+
+        provider.completeStreaming(dirty) { }
+
+        val blob = seen.single().systemPrompt.orEmpty() + seen.single().messages.single().content
+        for (secret in listOf("SuperSecretPassw0rd!", "abcdefghijklmnopqrstuv", "4111111111111111", "cvv 123")) {
+            assertFalse(secret in blob, "leaked $secret in: $blob")
+        }
+        assertTrue("password=SuperSecretPassw0rd!" in dirty.systemPrompt!!)
     }
 }

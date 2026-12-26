@@ -14,6 +14,7 @@ import ai.droidcommand.agent.ToolExecutor
 import ai.droidcommand.agent.ToolRegistry
 import ai.droidcommand.agent.ToolResult
 import ai.droidcommand.agent.ToolRunner
+import ai.droidcommand.agent.memory.SensitiveContentClassifier
 
 /**
  * Wraps [ToolExecutor] with a [SecurityPolicyEnforcer] check that runs
@@ -85,8 +86,11 @@ class SecureToolExecutor(
         val effectiveInitiator = initiator ?: Initiator.AI
 
         fun deny(reason: String, auditType: AuditEventType): ToolResult.Failure {
-            auditLog?.record(AuditEvent(auditType, toolName, reason))
-            logger.warn("secure_tool_denied", mapOf("tool" to toolName, "auditType" to auditType.name, "reason" to reason))
+            auditLog?.record(AuditEvent(auditType, toolName, SensitiveContentClassifier.redactSecrets(reason)))
+            logger.warn(
+                "secure_tool_denied",
+                mapOf("tool" to toolName, "auditType" to auditType.name, "reason" to SensitiveContentClassifier.redactSecrets(reason)),
+            )
             val result = ToolResult.Failure(reason)
             stateMachine.transition(AgentState.Observing(toolName, result))
             return result
@@ -110,7 +114,8 @@ class SecureToolExecutor(
 
             is PolicyDecision.RequireApproval -> {
                 stateMachine.transition(AgentState.AwaitingApproval(toolName, decision.reason))
-                if (!approvalPrompt.requestApproval(toolName, input, decision.reason)) {
+                val shown = SensitiveContentClassifier.protectPayload(input)
+                if (!approvalPrompt.requestApproval(toolName, shown, decision.reason)) {
                     return deny("User denied authorization: ${decision.reason}", AuditEventType.ACCESS_DENIED)
                 }
             }

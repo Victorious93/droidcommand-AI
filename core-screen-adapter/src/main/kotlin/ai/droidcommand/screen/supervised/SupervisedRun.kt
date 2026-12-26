@@ -83,8 +83,9 @@ class SupervisedRun(
             state = SupervisedState.HandedBack(finding.reason)
             return AfterObservation.HandBack(finding.reason)
         }
+        val safe = SecretRedaction.protectObservation(observation)
         state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
-        return AfterObservation.AskModel(StepPlanner.prompt(goal, observation, stepsTaken, maxSteps), observation)
+        return AfterObservation.AskModel(StepPlanner.prompt(goal, safe, stepsTaken, maxSteps), safe)
     }
 
     fun ingestModel(raw: String, observation: ScreenObservation): AfterPlan = ingestPlan(observation) { StepPlanner.parse(raw, observation) }
