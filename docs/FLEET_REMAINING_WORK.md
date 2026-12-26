@@ -111,3 +111,7 @@ Real in this check: both APKs, the binder, VictorSuite's package + certificate p
 5. Update this document when a milestone changes. For repo-specific details, prefer the current source and local docs over older chat descriptions.
 
 **Known blockers:** access to physical paired Android/PC test hardware through this GitHub-only workflow; verified signed companion releases and compatible plugin certificates; final release acceptance testing. **No hardware results are claimed here.**
+
+## Mobile AI comparisons · 26 December 2026
+
+The [Training Center checklist](AI_TRAINING_CENTER.md) tracks RAM guards, session results and on-phone validation. Use the [shared comparison protocol](https://github.com/Victorious93/fleet-manifest/blob/main/docs/specs/MOBILE_AI.md) for task quality and failure counts. Compare warm runs with warm runs. Keep generated text out of evidence and retain owner control over model selection. No physical results or automatic VictorRoute promotion yet.

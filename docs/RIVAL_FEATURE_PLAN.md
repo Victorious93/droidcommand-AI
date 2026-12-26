@@ -160,3 +160,7 @@ _Victorious Framework · DroidCommand AI_
 ## 2026-12-24 — Related Pilot work
 
 See the separate [Pilot roadmap](PILOT_ROADMAP.md) for the OpenUltron follow-up. The earlier comparison included source inspection, so it is tracked outside the clean-room reviews above.
+
+## Mobile AI comparisons · 26 December 2026
+
+The [Training Center checklist](AI_TRAINING_CENTER.md) tracks RAM guards, session results and on-phone validation. Use the [shared comparison protocol](https://github.com/Victorious93/fleet-manifest/blob/main/docs/specs/MOBILE_AI.md) for task quality and failure counts. Compare warm runs with warm runs. Keep generated text out of evidence and retain owner control over model selection. No physical results or automatic VictorRoute promotion yet.
