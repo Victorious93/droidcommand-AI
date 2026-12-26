@@ -24,7 +24,10 @@ object RecordingCodec {
     )
     private val STEP_FIELDS = setOf(
         "index", "kind", "reason", "target", "text", "direction",
-        "packageName", "beforeThumb", "afterThumb",
+        "packageName", "beforeThumb", "afterThumb", "expect",
+    )
+    private val EXPECT_FIELDS = setOf(
+        "label", "text", "contentDescription", "resourceId", "packageName", "onMismatch",
     )
     private val TARGET_FIELDS = setOf(
         "label", "text", "contentDescription", "resourceId",
@@ -140,6 +143,35 @@ object RecordingCodec {
         if (before.length > MAX_PATH_CHARS || after.length > MAX_PATH_CHARS) {
             return StepRead.Rejected("Step $index thumbnail path is too long.")
         }
+        val expect: ExpectedResult? = if (obj.fields.containsKey("expect")) {
+            val node = obj.fields["expect"]
+            if (node is JsonMini.Null) {
+                null
+            } else if (node !is JsonMini.Obj) {
+                return StepRead.Rejected("Step $index expect must be an object.")
+            } else {
+                when (val read = readExpect(node, index)) {
+                    is ExpectRead.Rejected -> return StepRead.Rejected(read.reason)
+                    is ExpectRead.Ok -> read.expect
+                }
+            }
+        } else {
+            null
+        }
+        return when (val built = readKind(obj, kind, index, reason, before, after)) {
+            is StepRead.Rejected -> built
+            is StepRead.Ok -> if (expect == null) built else StepRead.Ok(built.step.copy(expect = expect))
+        }
+    }
+
+    private fun readKind(
+        obj: JsonMini.Obj,
+        kind: RecordedKind,
+        index: Int,
+        reason: String,
+        before: String,
+        after: String,
+    ): StepRead {
         return when (kind) {
             RecordedKind.TAP -> {
                 val targetNode = obj.fields["target"] as? JsonMini.Obj
@@ -188,6 +220,51 @@ object RecordingCodec {
         }
     }
 
+    private sealed class ExpectRead {
+        data class Ok(val expect: ExpectedResult) : ExpectRead()
+        data class Rejected(val reason: String) : ExpectRead()
+    }
+
+    private fun readExpect(obj: JsonMini.Obj, index: Int): ExpectRead {
+        unknown(obj, EXPECT_FIELDS, "step $index expect")?.let { return ExpectRead.Rejected(it) }
+        for (key in listOf("label", "text", "contentDescription", "resourceId", "packageName", "onMismatch")) {
+            val v = obj.fields[key] ?: continue
+            if (v is JsonMini.Null) continue
+            if (v !is JsonMini.Str) return ExpectRead.Rejected("Step $index expect $key must be text.")
+        }
+        val expect = ExpectedResult(
+            label = obj.str("label").orEmpty().trim(),
+            text = obj.str("text").orEmpty().trim(),
+            contentDescription = obj.str("contentDescription").orEmpty().trim(),
+            resourceId = obj.str("resourceId").orEmpty().trim(),
+            packageName = obj.str("packageName").orEmpty().trim(),
+            onMismatch = obj.str("onMismatch")?.trim()?.lowercase()?.ifBlank { ExpectedResult.STOP }
+                ?: ExpectedResult.STOP,
+        )
+        if (!expect.hasCheck()) {
+            return ExpectRead.Rejected(
+                "Step $index expect needs at least one of label, text, contentDescription, resourceId, or packageName.",
+            )
+        }
+        val longest = listOf(
+            expect.label, expect.text, expect.contentDescription, expect.resourceId, expect.packageName,
+        ).maxOf { it.length }
+        if (longest > MAX_REASON_CHARS) return ExpectRead.Rejected("Step $index expect is too long.")
+        if (expect.packageName.isNotBlank() && !PACKAGE.matches(expect.packageName)) {
+            return ExpectRead.Rejected("Step $index expect packageName is not a valid package name.")
+        }
+        if (expect.onMismatch != ExpectedResult.STOP) {
+            return ExpectRead.Rejected("Step $index expect onMismatch can only be stop. Replay always stops on a mismatch.")
+        }
+        val fields = listOf(expect.label, expect.text, expect.contentDescription, expect.resourceId)
+        if (fields.any { SecretRedaction.mustOmitText(it) || SecretRedaction.containsSensitiveShape(it) }) {
+            return ExpectRead.Rejected(
+                "Step $index expect looks like a password, code, or card number. It was not saved.",
+            )
+        }
+        return ExpectRead.Ok(expect)
+    }
+
     private sealed class TargetRead {
         data class Ok(val target: RecordedTarget) : TargetRead()
         data class Rejected(val reason: String) : TargetRead()
@@ -234,7 +311,20 @@ object RecordingCodec {
             RecordedKind.BACK, RecordedKind.HOME -> Unit
         }
         appendLine("  \"beforeThumb\": ${quote(step.beforeThumb)},")
-        append("  \"afterThumb\": ${quote(step.afterThumb)}")
+        val e = step.expect
+        if (e == null) {
+            append("  \"afterThumb\": ${quote(step.afterThumb)}")
+        } else {
+            appendLine("  \"afterThumb\": ${quote(step.afterThumb)},")
+            appendLine("  \"expect\": {")
+            appendLine("    \"label\": ${quote(e.label)},")
+            appendLine("    \"text\": ${quote(e.text)},")
+            appendLine("    \"contentDescription\": ${quote(e.contentDescription)},")
+            appendLine("    \"resourceId\": ${quote(e.resourceId)},")
+            appendLine("    \"packageName\": ${quote(e.packageName)},")
+            appendLine("    \"onMismatch\": ${quote(ExpectedResult.STOP)}")
+            append("  }")
+        }
         appendLine()
         append("}")
     }
