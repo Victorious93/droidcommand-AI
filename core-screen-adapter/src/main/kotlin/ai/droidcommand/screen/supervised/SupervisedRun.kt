@@ -23,6 +23,9 @@ class SupervisedRun(
     private var lastRan: Pair<Any, ScreenKey>? = null
     private var lastRanCount = 0
 
+    /** The screens the last steps ran on, oldest first, kept to [ALTERNATION_WINDOW] entries. */
+    private val recentScreens = ArrayDeque<ScreenKey>()
+
     @Volatile
     var state: SupervisedState = SupervisedState.Idle
         private set
@@ -58,6 +61,7 @@ class SupervisedRun(
         recentScrolls.clear()
         lastRan = null
         lastRanCount = 0
+        recentScreens.clear()
         autoStepsInARow = 0
         state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
         return SupervisedDecision.ReadScreen
@@ -130,6 +134,13 @@ class SupervisedRun(
                         state = SupervisedState.HandedBack(reason)
                         return AfterPlan.HandBack(reason)
                     }
+                    // The run keeps flipping between two screens (A, B, A, B, A, B): each step undoes the last. Stop
+                    // before another step is proposed, whatever the steps were.
+                    if (alternatesBetweenTwoScreens(ScreenKey.of(observation))) {
+                        val reason = "The phone keeps switching between the same two screens. Check the app and do this step yourself."
+                        state = SupervisedState.HandedBack(reason)
+                        return AfterPlan.HandBack(reason)
+                    }
                     val pending = PendingStep(
                         id = "step-${stepsTaken + 1}",
                         index = stepsTaken + 1,
@@ -191,6 +202,8 @@ class SupervisedRun(
         val ran = actionKey(executing.pending.action) to ScreenKey.of(executing.pending.observation)
         lastRanCount = if (ran == lastRan) lastRanCount + 1 else 1
         lastRan = ran
+        recentScreens.addLast(ScreenKey.of(executing.pending.observation))
+        if (recentScreens.size > ALTERNATION_WINDOW - 1) recentScreens.removeFirst()
         if (stepsTaken >= maxSteps) {
             val msg = "Stopped after $maxSteps steps."
             state = SupervisedState.Done(msg)
@@ -198,6 +211,19 @@ class SupervisedRun(
         }
         state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
         return SupervisedDecision.ReadScreen
+    }
+
+    /**
+     * True when the screens of the last steps plus [now] make exactly [ALTERNATION_WINDOW] readings that alternate between
+     * two different screens. The same screen over and over is not alternation; that is the unchanged-screen check.
+     */
+    private fun alternatesBetweenTwoScreens(now: ScreenKey): Boolean {
+        if (recentScreens.size < ALTERNATION_WINDOW - 1) return false
+        val window = recentScreens.toList() + now
+        val a = window[0]
+        val b = window[1]
+        if (a == b) return false
+        return window.withIndex().all { (i, key) -> key == if (i % 2 == 0) a else b }
     }
 
     fun stop(reason: String = "Owner stopped"): SupervisedDecision {
@@ -237,6 +263,9 @@ private data class ScreenKey(val packageName: String, val elements: List<Labeled
 
 /** Times one step may run in a row on an unchanged screen before the next proposal of it is handed back. */
 private const val MAX_UNCHANGED_REPEATS = 3
+
+/** Screen readings (the last steps' screens plus the current one) that must alternate A, B, A, B, A, B to hand the run back. */
+private const val ALTERNATION_WINDOW = 6
 
 data class PendingStep(
     val id: String,
