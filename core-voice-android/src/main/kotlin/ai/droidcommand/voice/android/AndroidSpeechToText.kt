@@ -6,7 +6,9 @@
  */
 package ai.droidcommand.voice.android
 
+import ai.droidcommand.voice.PcmClip
 import ai.droidcommand.voice.SpeechToText
+import ai.droidcommand.voice.UtteranceAudioSource
 import ai.droidcommand.voice.SttEvent
 import android.content.Context
 import android.content.Intent
@@ -25,16 +27,43 @@ import java.util.Locale
  * recognition service sends audio to a server when offline models are missing, is the device vendor's
  * behaviour and is NOT verified here — do not describe this as guaranteed-offline.
  */
-class AndroidSpeechToText(context: Context) : SpeechToText {
+class AndroidSpeechToText(context: Context) : SpeechToText, UtteranceAudioSource {
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+
+    // Voice ID: audio handed over by the recognition service through onBufferReceived, if it does so at all.
+    // Many recognition services never call onBufferReceived; then no audio is kept and an enabled Voice ID
+    // fails closed. Kept in memory only, bounded, and cleared when taken. NEVER COMPILED OR RUN.
+    private val utteranceLock = Any()
+    private val utteranceBytes = java.io.ByteArrayOutputStream()
+    private var utteranceSampleRate = DEFAULT_BUFFER_SAMPLE_RATE
+
+    override fun takeUtterance(): PcmClip? = synchronized(utteranceLock) {
+        val bytes = utteranceBytes.toByteArray()
+        utteranceBytes.reset()
+        if (bytes.size < 2) return null
+        val samples = FloatArray(bytes.size / 2) { i ->
+            val lo = bytes[2 * i].toInt() and 0xff
+            val hi = bytes[2 * i + 1].toInt()
+            ((hi shl 8) or lo).toShort() / 32768f
+        }
+        PcmClip(samples, utteranceSampleRate)
+    }
+
+    private fun keepBuffer(buffer: ByteArray?) {
+        if (buffer == null || buffer.isEmpty()) return
+        synchronized(utteranceLock) {
+            if (utteranceBytes.size() + buffer.size <= MAX_UTTERANCE_BYTES) utteranceBytes.write(buffer)
+        }
+    }
 
     override val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(appContext)
 
     override fun start(listener: (SttEvent) -> Unit) {
         main.post {
             stopNow()
+            synchronized(utteranceLock) { utteranceBytes.reset() }
             val r = SpeechRecognizer.createSpeechRecognizer(appContext)
             recognizer = r
             r.setRecognitionListener(object : RecognitionListener {
@@ -61,7 +90,7 @@ class AndroidSpeechToText(context: Context) : SpeechToText {
 
                 override fun onRmsChanged(rmsdB: Float) = Unit
 
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = keepBuffer(buffer)
 
                 override fun onEndOfSpeech() = Unit
 
@@ -117,5 +146,7 @@ class AndroidSpeechToText(context: Context) : SpeechToText {
 
     private companion object {
         const val SILENCE_MS = 2000L
+        const val DEFAULT_BUFFER_SAMPLE_RATE = 16_000
+        const val MAX_UTTERANCE_BYTES = 16_000 * 2 * 30
     }
 }
