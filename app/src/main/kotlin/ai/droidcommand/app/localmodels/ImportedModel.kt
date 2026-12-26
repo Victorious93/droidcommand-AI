@@ -13,6 +13,8 @@ data class ImportedModel(
     val importedAtMillis: Long,
     /** Absolute path when the file was left in place (scan / all-files). Null means a copy under app storage. */
     val externalPath: String? = null,
+    /** Optional GGUF cache estimate. Stored separately from the legacy model row. */
+    val kvBytesPerToken: Long? = null,
 ) {
     val id: String get() = metadata.id
     val label: String get() = metadata.displayName

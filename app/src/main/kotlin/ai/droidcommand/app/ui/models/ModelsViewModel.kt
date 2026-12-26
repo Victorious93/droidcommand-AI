@@ -622,7 +622,7 @@ class ModelsViewModel @Inject constructor(
         when (outcome) {
             is ImportOutcome.Imported -> {
                 selectForChat(outcome.model.id)
-                val suffix = ramSuffix(outcome.model.metadata.sizeBytes, outcome.model.metadata.contextTokens) +
+                val suffix = ramSuffix(outcome.model) +
                     outcome.note?.let { " $it" }.orEmpty()
                 mutableState.update {
                     it.copy(importing = false, installed = models, activeId = outcome.model.id, status = "Imported ${outcome.model.label}. Chat now runs on this device.$suffix")
@@ -687,9 +687,9 @@ class ModelsViewModel @Inject constructor(
         }
     }.getOrNull()
 
-    private fun ramSuffix(sizeBytes: Long?, contextTokens: Int): String {
-        val size = sizeBytes ?: return ""
-        val fit = willItRun(size, contextTokens, phone(runtime.resources.memory?.snapshot()))
+    private fun ramSuffix(model: ImportedModel): String {
+        val size = model.metadata.sizeBytes ?: return ""
+        val fit = WillItRun.assess(size, model.metadata.contextTokens, phone(runtime.resources.memory?.snapshot()), model.kvBytesPerToken)
         return if (fit.verdict == WillItRunVerdict.TOO_BIG || fit.verdict == WillItRunVerdict.TIGHT) " ${fit.reason}" else ""
     }
 
@@ -708,10 +708,11 @@ class ModelsViewModel @Inject constructor(
             modelLabel = model.label,
             fileBytes = model.metadata.sizeBytes,
             contextTokens = model.metadata.contextTokens,
+            kvBytesPerToken = model.kvBytesPerToken,
             totalRamBytes = total,
             availableRamBytes = available,
             smallerCandidates = installed.filter { it.id != model.id }.map { row ->
-                MemoryPrecheckCandidate(row.id, row.label, row.metadata.sizeBytes, row.metadata.contextTokens)
+                MemoryPrecheckCandidate(row.id, row.label, row.metadata.sizeBytes, row.metadata.contextTokens, row.kvBytesPerToken)
             },
             configuredPcHostLabel = configuredPcHostLabel(),
             alreadyLoaded = runtime.resources.pool?.isLoaded(model.id) == true,
