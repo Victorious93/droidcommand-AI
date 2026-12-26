@@ -108,4 +108,21 @@ class LocalModelRegistryTest {
             outside.deleteRecursively()
         }
     }
+
+    @Test
+    fun `cache hints survive restart while legacy readers still see the model`() {
+        val dir = newDir()
+        try {
+            val old = modelIn(dir, "user-a")
+            val model = old.copy(kvBytesPerToken = 32768L)
+            LocalModelRegistry(dir).save(listOf(model))
+            val file = File(dir, LocalModelRegistry.FILE_NAME)
+            assertEquals(listOf(old), file.readLines().mapNotNull(ImportedModelCodec::decode))
+            assertEquals(listOf(model), LocalModelRegistry(dir).load())
+            file.writeText(ImportedModelCodec.encode(old) + "\nkv1\twrong\t999\nkv1\t${old.metadata.sha256}\t-1\n")
+            assertEquals(listOf(old), LocalModelRegistry(dir).load())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
