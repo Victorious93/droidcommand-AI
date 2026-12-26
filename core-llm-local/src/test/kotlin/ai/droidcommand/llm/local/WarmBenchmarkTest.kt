@@ -5,11 +5,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class WarmBenchmarkTest {
-    private class Fake(private val deltas: List<String>) : InferenceBackend {
+    private class Fake(private val deltas: List<String>, private val expectedPrompt: String? = null) : InferenceBackend {
         override val kind = BackendKind.VULKAN
         override fun load(modelPath: String, contextTokens: Int) = error("must not load")
         override fun unload() = error("must not unload")
         override fun generate(request: GenerationRequest, onToken: (String) -> Boolean) {
+            if (expectedPrompt != null) assertEquals(expectedPrompt, request.messages.single().content)
             assertEquals(32, request.maxTokens)
             assertEquals(0.0, request.temperature)
             for (delta in deltas) if (!onToken(delta)) break
@@ -83,5 +84,25 @@ class WarmBenchmarkTest {
     @Test fun returnsNoResultForEmptyOrCancelledRuns() {
         assertNull(measureWarmBenchmark(Fake(listOf("")), { false }) { 1L })
         assertNull(measureWarmBenchmark(Fake(listOf("unreachable")), { true }) { error("cancel before clock") })
+    }
+
+    @Test fun routesOnlyTheChosenExercise() {
+        val ticks = listOf(0L, 1L, 2L).iterator()
+        val backend = Fake(listOf("3"), LabTask.QUANTITY.prompt)
+        val sample = measureWarmBenchmark(backend, { false }, task = LabTask.QUANTITY) { ticks.next() }
+        assertEquals(true, sample?.exactMatch)
+    }
+
+    @Test fun scoresBoundedAnswersWithoutKeepingGeneratedText() {
+        fun trial(vararg pieces: String): Boolean? {
+            val ticks = listOf(0L, 1L, 2L).iterator()
+            return measureWarmBenchmark(Fake(pieces.toList()), { false }, task = LabTask.LAST_WORD) {
+                ticks.next()
+            }?.exactMatch
+        }
+        assertEquals(true, trial(" gr", "een\n"))
+        assertEquals(false, trial("green", " extra"))
+        assertEquals(false, trial("green", " ".repeat(129)))
+        assertNull(trial(""))
     }
 }
