@@ -36,12 +36,23 @@ object RamFit {
     fun estimateModelBytes(fileBytes: Long): Long {
         val file = fileBytes.coerceAtLeast(0L)
         val scratch = file / 20L // 5 %
-        return file + maxOf(RUNTIME_FLOOR_BYTES, scratch)
+        return addBytes(file, maxOf(RUNTIME_FLOOR_BYTES, scratch))
     }
 
     /** KV-cache guess for [contextTokens]. Uses [kvBytesPerToken] when the GGUF states it, else a low floor. */
     fun estimateContextBytes(contextTokens: Int, kvBytesPerToken: Long? = null): Long =
-        contextTokens.coerceAtLeast(0).toLong() * maxOf(KV_BYTES_PER_TOKEN, kvBytesPerToken ?: 0L)
+        multiplyBytes(contextTokens.coerceAtLeast(0).toLong(), maxOf(KV_BYTES_PER_TOKEN, kvBytesPerToken ?: 0L))
+
+    // Inputs are nonnegative. Saturate impossible sizes so they cannot wrap into a fit.
+    internal fun multiplyBytes(count: Long, bytes: Long): Long =
+        if (count != 0L && bytes > Long.MAX_VALUE / count) Long.MAX_VALUE else count * bytes
+
+    internal fun addBytes(left: Long, right: Long): Long =
+        if (right > Long.MAX_VALUE - left) Long.MAX_VALUE else left + right
+
+    internal fun loadLimit(total: Long): Long = total / 10 * 9 + total % 10 * 9 / 10
+
+    internal fun roundedMb(bytes: Long): Long = if (bytes <= 0) 0L else (bytes - 1) / MEGABYTE + 1
 
     /**
      * Bytes the process is likely to need once the model is loaded at [contextTokens]. [kvBytesPerToken] is the
@@ -49,7 +60,7 @@ object RamFit {
      * [KV_BYTES_PER_TOKEN] floor is counted, which is far too low for a large window on a large model.
      */
     fun estimateBytes(fileBytes: Long, contextTokens: Int, kvBytesPerToken: Long? = null): Long =
-        estimateModelBytes(fileBytes) + estimateContextBytes(contextTokens, kvBytesPerToken)
+        addBytes(estimateModelBytes(fileBytes), estimateContextBytes(contextTokens, kvBytesPerToken))
 
     fun assess(
         fileBytes: Long,
@@ -61,17 +72,17 @@ object RamFit {
         val estimated = estimateBytes(fileBytes, contextTokens, kvBytesPerToken)
         val total = totalRamBytes.coerceAtLeast(0L)
         val available = availableRamBytes.coerceAtLeast(0L)
-        val mb = { n: Long -> (n + MEGABYTE - 1) / MEGABYTE }
+        val mb = { n: Long -> roundedMb(n) }
         val verdict = when {
             total <= 0L -> RamFitVerdict.TIGHT
-            estimated > total * 9 / 10 -> RamFitVerdict.TOO_BIG
+            estimated > loadLimit(total) -> RamFitVerdict.TOO_BIG
             estimated > available -> RamFitVerdict.TIGHT
-            estimated > total * 11 / 20 -> RamFitVerdict.TIGHT
+            estimated > total / 20 * 11 + total % 20 * 11 / 20 -> RamFitVerdict.TIGHT
             else -> RamFitVerdict.FITS
         }
         val reason = when (verdict) {
             RamFitVerdict.TOO_BIG ->
-                "This model needs about ${mb(estimated)} MB of RAM to run, more than this device's ${mb(total)} MB. Pick a smaller quantization."
+                "This model needs about ${mb(estimated)} MB of RAM to run, above the 90% safety limit for this device (${mb(total)} MB total). Pick a smaller quantization."
             RamFitVerdict.TIGHT ->
                 "This model needs about ${mb(estimated)} MB of RAM (${mb(available)} MB free of ${mb(total)} MB). It may load, or the app may be killed."
             RamFitVerdict.FITS ->
