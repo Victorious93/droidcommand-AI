@@ -61,6 +61,8 @@ object KaiCapabilityCopy {
                         "Show the model's thinking in Chat, folded until you tap it. Raw thinking is still stripped from the answer even when this is off. Off until you turn it on."
                     AssistantCapability.FASTER_ENGINE_TOOLS ->
                         "Let a helper bot's tools be offered to a faster-engine model. The model is told about the tools in text and is not held to the format, so a call it gets wrong is refused and nothing runs. Every call still needs the bot's allowed tools and your approval where it always did. Works best with a model trained for tool calls. Off until you turn it on."
+                    AssistantCapability.EMERGENCY_STOP_GESTURE ->
+                        "During an active Pilot or phone-control run, press Volume Down twice to stop. Off until you turn it on. Needs DroidCommand screen control in Accessibility. The on-screen Stop button always works. Normal volume outside a run is unchanged; that still needs a physical-device check."
                     else -> "Off until a later phase turns this on."
                 },
                 enabled = settings.isEnabled(capability),
@@ -95,5 +97,6 @@ object KaiCapabilityCopy {
         AssistantCapability.TALK_TO_PC -> "Talk to PC"
         AssistantCapability.FOLDED_THINKING -> "Folded thinking"
         AssistantCapability.FASTER_ENGINE_TOOLS -> "Faster engine tools"
+        AssistantCapability.EMERGENCY_STOP_GESTURE -> "Volume Down emergency stop"
     }
 }

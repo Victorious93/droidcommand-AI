@@ -101,6 +101,18 @@ object AgentApprovals {
         )
     }
 
+    /** Emergency stop: every waiting Allow/Deny is a Deny so nothing runs. */
+    fun cancelAll() {
+        pending.values.forEach { p ->
+            synchronized(p) {
+                if (p.latch.count > 0L) {
+                    p.answer = OwnerAnswer.DENIED
+                    p.latch.countDown()
+                }
+            }
+        }
+    }
+
     /** Test hook: the id of the request now waiting, if any. */
     fun waitingIds(): List<String> = pending.keys.toList()
 }

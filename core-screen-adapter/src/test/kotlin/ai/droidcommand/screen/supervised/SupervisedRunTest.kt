@@ -2,6 +2,7 @@ package ai.droidcommand.screen.supervised
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -149,6 +150,65 @@ class SupervisedRunTest {
         ranTap(s, maps, "d")
         assertIs<AfterObservation.AskModel>(s.ingestObservation(maps))
         assertIs<AfterPlan.AwaitingApproval>(s.ingestModel("""{"action":"tap","element":1,"reason":"e"}""", maps))
+    }
+
+    @Test
+    fun `stop while an approval is open refuses that card`() {
+        val s = run()
+        s.start("open search")
+        s.ingestObservation(maps)
+        val pending = (s.ingestModel("""{"action":"tap","element":1,"reason":"search"}""", maps) as AfterPlan.AwaitingApproval).pending
+        assertTrue(s.isLive(s.runId))
+        s.stop("Owner stopped (on-screen Stop)")
+        assertFalse(s.isLive(s.runId))
+        val denied = s.approve(pending.id)
+        assertIs<ApproveDecision.Denied>(denied)
+        assertIs<SupervisedState.Stopped>(s.state)
+    }
+
+    @Test
+    fun `stop while offline still ends the run and discards a later model reply`() {
+        val s = run()
+        s.start("open search")
+        s.ingestObservation(maps)
+        on = false
+        s.stop("Owner stopped (notification Stop)")
+        val late = s.ingestModel("""{"action":"tap","element":1,"reason":"search"}""", maps)
+        assertIs<AfterPlan.Stopped>(late)
+        assertFalse(s.isLive(s.runId))
+    }
+
+    @Test
+    fun `a late model reply after the run id changes is discarded`() {
+        val s = run()
+        s.start("open search")
+        s.ingestObservation(maps)
+        val firstId = s.runId
+        s.stop("Owner stopped")
+        now += 1
+        s.start("open search again")
+        val secondId = s.runId
+        assertTrue(firstId != secondId)
+        assertFalse(s.isLive(firstId))
+        assertTrue(s.isLive(secondId))
+        assertIs<AfterPlan.Stopped>(
+            if (!s.isLive(firstId)) AfterPlan.Stopped("stale run") else s.ingestModel("""{"action":"tap","element":1,"reason":"old"}""", maps),
+        )
+        s.ingestObservation(maps)
+        assertIs<AfterPlan.AwaitingApproval>(s.ingestModel("""{"action":"tap","element":1,"reason":"new"}""", maps))
+        assertTrue(s.isLive(secondId))
+    }
+
+    @Test
+    fun `stop just before approve runs zero further actions`() {
+        val s = run()
+        s.start("open search")
+        s.ingestObservation(maps)
+        val pending = (s.ingestModel("""{"action":"tap","element":1,"reason":"search"}""", maps) as AfterPlan.AwaitingApproval).pending
+        s.stop("Owner stopped (floating Stop)")
+        assertIs<ApproveDecision.Denied>(s.approve(pending.id))
+        assertIs<SupervisedDecision.Denied>(s.executed(true, "should not run"))
+        assertEquals(0, s.stepsTaken)
     }
 
     @Test

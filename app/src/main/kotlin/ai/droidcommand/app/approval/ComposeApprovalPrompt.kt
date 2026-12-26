@@ -90,4 +90,9 @@ class ComposeApprovalPrompt @Inject constructor() : ApprovalPrompt {
     fun resolve(approved: Boolean) {
         current?.complete(approved)
     }
+
+    /** Emergency stop: deny the request now showing, if any. Does not touch a later request. */
+    fun cancelCurrent() {
+        current?.complete(false)
+    }
 }
