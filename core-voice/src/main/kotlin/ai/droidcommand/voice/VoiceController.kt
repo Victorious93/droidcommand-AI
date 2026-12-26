@@ -21,6 +21,13 @@ data class VoiceState(
 class VoiceController(
     private val stt: SpeechToText,
     private val tts: TextToSpeechEngine,
+    /**
+     * Optional local Voice ID gate. Null (the default) or a disabled Voice ID leaves every transcript exactly as
+     * before. When enabled, a final transcript reaches [onTranscript] only if the gate allows the utterance audio.
+     */
+    private val speakerGate: VoiceIdManager? = null,
+    /** Audio of the utterance behind the latest transcript; null means no audio was captured (fails closed when enabled). */
+    private val utteranceAudio: UtteranceAudioSource? = null,
     private val onState: (VoiceState) -> Unit,
 ) {
     private val lock = Any()
@@ -128,6 +135,21 @@ class VoiceController(
         }
     }
 
+    /** Null when no gate is wired. Runs outside the state lock's critical section of engine callbacks safely. */
+    private fun speakerDecision(): VoiceIdDecision? {
+        val gate = speakerGate ?: return null
+        return try {
+            val audio = try {
+                utteranceAudio?.takeUtterance()
+            } catch (_: Exception) {
+                null
+            }
+            gate.check(audio)
+        } catch (_: Exception) {
+            VoiceIdDecision(false, VoiceIdReason.ERROR)
+        }
+    }
+
     fun clearError() = update { it.copy(error = null) }
 
     private fun handle(mine: Long, event: SttEvent, onTranscript: (String) -> Unit) {
@@ -138,7 +160,14 @@ class VoiceController(
                 is SttEvent.Final -> {
                     val completed = ++session
                     update { it.copy(listening = false, partial = "") }
-                    if (session == completed && event.text.isNotBlank()) onTranscript(event.text.trim())
+                    if (session == completed && event.text.isNotBlank()) {
+                        val decision = speakerDecision()
+                        if (decision == null || decision.allowed) {
+                            onTranscript(event.text.trim())
+                        } else {
+                            update { it.copy(error = decision.status) }
+                        }
+                    }
                 }
                 is SttEvent.Error -> {
                     session += 1
