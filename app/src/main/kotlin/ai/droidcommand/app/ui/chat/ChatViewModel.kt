@@ -303,6 +303,7 @@ class ChatViewModel @Inject constructor(
     private val activityLog: ActivityLog,
     private val approvals: ComposeApprovalPrompt,
     private val quickCommands: ai.droidcommand.app.quickcommands.QuickCommandRuntime,
+    private val emergencyStop: ai.droidcommand.security.EmergencyStop,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     internal suspend fun explainVictorRoot(modelId: String, report: String): String =
@@ -1762,6 +1763,11 @@ class ChatViewModel @Inject constructor(
      * goes through the existing confirmation dialog.
      */
     private fun onHandsFreeTranscript(spoken: String) {
+        if (emergencyStop.considerVoiceStop(spoken)) {
+            stopVoice()
+            stopSending()
+            return
+        }
         val command = ai.droidcommand.app.assistant.JarvisCommandRouter.route(spoken)
         when (command) {
             ai.droidcommand.app.assistant.JarvisCommand.Nothing -> Unit

@@ -229,17 +229,25 @@ class ManifestPolicyTest {
         assertEquals("false", config.androidAttr("isAccessibilityTool"))
         assertEquals("true", config.androidAttr("canRetrieveWindowContent"))
         assertEquals("true", config.androidAttr("canPerformGestures"))
+        assertEquals("true", config.androidAttr("canRequestFilterKeyEvents"))
         listOf(
-            "canRequestFilterKeyEvents",
             "canRequestTouchExplorationMode",
             "canRequestFingerprintGestures",
             "canControlMagnification",
             "canRequestEnhancedWebAccessibility",
         ).forEach { assertEquals(null, config.androidAttr(it), "$it must not be requested") }
         val flags = config.androidAttr("accessibilityFlags").orEmpty().split('|')
-        assertFalse("flagRequestFilterKeyEvents" in flags)
+        assertTrue("flagRequestFilterKeyEvents" in flags)
         assertFalse("flagRequestTouchExplorationMode" in flags)
         assertFalse("flagRequestAccessibilityButton" in flags)
+    }
+
+    @Test
+    fun `run-stop notification receiver is private to this app`() {
+        val receiver = application.children("receiver").single {
+            it.androidAttr("name") == ".mode.RunStopReceiver"
+        }
+        assertEquals("false", receiver.androidAttr("exported"))
     }
 
     @Test

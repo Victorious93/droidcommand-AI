@@ -1,6 +1,9 @@
 package ai.droidcommand.app.di
 
+import ai.droidcommand.activity.ActivityActor
 import ai.droidcommand.activity.ActivityApprovalPrompt
+import ai.droidcommand.activity.ActivityEvent
+import ai.droidcommand.activity.ActivityKind
 import ai.droidcommand.activity.ActivityLog
 import ai.droidcommand.activity.InMemoryActivityLog
 import ai.droidcommand.agent.AgentStateMachine
@@ -22,7 +25,9 @@ import ai.droidcommand.app.fleet.SharedPreferencesPairedNodeStore
 import ai.droidcommand.app.litert.LiteRtModelRuntime
 import ai.droidcommand.app.localmodels.LocalModelRuntime
 import ai.droidcommand.app.mode.AdvancedModeStore
+import ai.droidcommand.app.mode.AndroidRunStopNotifier
 import ai.droidcommand.app.mode.EngineModes
+import ai.droidcommand.app.mode.RunStopNotifier
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.prefs.SECURITY_BACKEND_API_KEY_SECRET_ID
 import ai.droidcommand.app.prefs.SecurityBackend
@@ -36,6 +41,7 @@ import ai.droidcommand.app.shizuku.embedded.EmbeddedShizukuStarter
 import ai.droidcommand.app.shizuku.embedded.ShizukuStartNotifier
 import ai.droidcommand.app.shizuku.embedded.WirelessAdbClient
 import ai.droidcommand.app.status.PersistingRemoteStatusTray
+import ai.droidcommand.app.supervised.agent.AgentApprovals
 import ai.droidcommand.app.systemsettings.SystemSettingsRuntime
 import ai.droidcommand.app.termux.AndroidPendingIntentRunCommandClient
 import ai.droidcommand.app.theme.DataStoreThemePreferenceStore
@@ -119,12 +125,14 @@ import ai.droidcommand.root.NullRootExecutor
 import ai.droidcommand.root.RootTool
 import ai.droidcommand.security.ApprovalPrompt
 import ai.droidcommand.security.DefaultActionRisks
+import ai.droidcommand.security.EmergencyStop
 import ai.droidcommand.security.FleetCommandTool
 import ai.droidcommand.security.JsonFileAuditLog
 import ai.droidcommand.security.PasswordPairingService
 import ai.droidcommand.security.SecureToolExecutor
 import ai.droidcommand.security.SecurityPolicy
 import ai.droidcommand.security.SecurityPolicyEnforcer
+import ai.droidcommand.security.VolumeDownEmergencyStop
 import ai.droidcommand.securitybackend.SecurityBackendClient
 import ai.droidcommand.securitybackend.SecurityBackendConfig
 import ai.droidcommand.setoolkit.LinuxBackendSetExecutor
@@ -634,6 +642,47 @@ object AppModule {
     @Singleton
     fun provideAuditLog(@ApplicationContext context: Context): JsonFileAuditLog =
         JsonFileAuditLog(context.filesDir.toPath().resolve("audit").resolve("audit.jsonl"))
+
+    /**
+     * Single cancellation path for Pilot, supervised phone control, MCP phone-control steps,
+     * notification Stop, floating Stop, optional local voice stop, and the opt-in double Volume Down
+     * gesture. Stop reasons are control labels only — never screen text.
+     */
+    @Provides
+    @Singleton
+    fun provideEmergencyStop(
+        auditLog: JsonFileAuditLog,
+        activityLog: ActivityLog,
+        approvalPrompt: ComposeApprovalPrompt,
+    ): EmergencyStop {
+        val stop = EmergencyStop(
+            auditLog = auditLog,
+            activity = { record ->
+                activityLog.append(
+                    ActivityEvent(
+                        actor = ActivityActor("dc:stop", "Emergency stop"),
+                        runId = record.runId,
+                        kind = ActivityKind.RUN_CANCELLED,
+                        summary = record.reason,
+                        detail = record.outstandingRemote.size.takeIf { it > 0 }?.let { "$it remote item(s) still listed" },
+                        atMillis = System.currentTimeMillis(),
+                    ),
+                )
+            },
+        )
+        stop.addCancelHook { approvalPrompt.cancelCurrent() }
+        stop.addCancelHook { AgentApprovals.cancelAll() }
+        return stop
+    }
+
+    @Provides
+    @Singleton
+    fun provideVolumeDownEmergencyStop(): VolumeDownEmergencyStop = VolumeDownEmergencyStop()
+
+    @Provides
+    @Singleton
+    fun provideRunStopNotifier(@ApplicationContext context: Context): RunStopNotifier =
+        AndroidRunStopNotifier(context)
 
     /**
      * EXTERNAL_NODE Messenger transport (`core-fleet-messenger`). The pairing store starts empty.

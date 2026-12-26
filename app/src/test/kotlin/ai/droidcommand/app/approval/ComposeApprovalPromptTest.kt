@@ -115,6 +115,17 @@ class ComposeApprovalPromptTest {
     }
 
     @Test
+    fun emergency_stop_cancelCurrent_denies_the_open_approval() {
+        val p = ComposeApprovalPrompt()
+        val (t, r) = ask(p, "open")
+        awaitPending(p, "open")
+        p.cancelCurrent()
+        t.join(5000)
+        assertEquals(false, r.get())
+        assertNull(p.pending.value)
+    }
+
+    @Test
     fun the_three_argument_request_shows_the_tool_and_its_exact_input() {
         val p = ComposeApprovalPrompt()
         val out = AtomicReference<Boolean?>(null)
