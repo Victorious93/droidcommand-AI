@@ -800,6 +800,17 @@ DroidCommand AI
 │                            confirmations; Kali/pentest authorization
 │                            gates still always prompt. JVM-tested
 │                            against fakes; never run on a device.
+│                            EmergencyStop (2026-12-26, PILOT_ROADMAP P0 #1):
+│                            one cancellation path for Pilot, supervised
+│                            phone control, MCP phone steps, notification
+│                            Stop, floating Stop, optional local voice stop,
+│                            and opt-in double Volume Down. Stop reasons are
+│                            source labels only (no screen text). Volume Down
+│                            is default OFF; a settings restore forces it
+│                            OFF. Key capture unavailable reasons keep the
+│                            on-screen Stop. JVM-tested; never run on a
+│                            phone. Normal volume outside a run still needs
+│                            a physical-device confirmation.
 │
 ├── core-config               ConfigSource/ConfigReader plus LlmConfigLoader
 │                            and SecurityPolicyLoader, which build

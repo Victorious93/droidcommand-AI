@@ -426,6 +426,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.TALK_TO_PC to "Talk to PC",
         AssistantCapability.FOLDED_THINKING to "Folded thinking",
         AssistantCapability.FASTER_ENGINE_TOOLS to "Faster engine tools",
+        AssistantCapability.EMERGENCY_STOP_GESTURE to "Volume Down emergency stop",
     )
     SectionLabel("Built-in features")
     DroidCard(modifier = Modifier.testTag("advanced_kai_gates")) {
@@ -478,6 +479,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.TALK_TO_PC -> viewModel.setTalkToPcEnabled(on)
                                 AssistantCapability.FOLDED_THINKING -> viewModel.setShowFoldedThinkingEnabled(on)
                                 AssistantCapability.FASTER_ENGINE_TOOLS -> viewModel.setFasterEngineToolsEnabled(on)
+                                AssistantCapability.EMERGENCY_STOP_GESTURE -> viewModel.setEmergencyStopGestureEnabled(on)
                                 else -> Unit
                             }
                         },

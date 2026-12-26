@@ -5,12 +5,15 @@ import ai.droidcommand.config.AssistantCapabilitySettingsStore
 import ai.droidcommand.screen.agentbridge.PhoneAgentBridge
 import ai.droidcommand.screen.agentbridge.PhoneMcpHttpServer
 import ai.droidcommand.screen.agentbridge.PhoneMcpProtocol
+import ai.droidcommand.security.EmergencyStop
+import ai.droidcommand.security.VolumeDownEmergencyStop
 import android.content.Context
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,8 +31,10 @@ import javax.inject.Singleton
 class PhoneAgentHost @Inject constructor(
     @ApplicationContext private val context: Context,
     private val runtime: SupervisedRuntime,
+    private val emergencyStop: EmergencyStop,
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val cancelled = AtomicBoolean(false)
 
     private val bridge = PhoneAgentBridge(
         enabled = ::enabled,
@@ -37,8 +42,23 @@ class PhoneAgentHost @Inject constructor(
         approver = AgentApprovals.approver(context),
         stepLog = runtime.stepLog,
         executor = runtime.executor,
+        stopped = { cancelled.get() },
+        onSessionOpened = {
+            cancelled.set(false)
+            emergencyStop.beginRun(PHONE_RUN, "phone-agent")
+        },
     )
     private val server = PhoneMcpHttpServer(PhoneMcpProtocol(bridge), ::token)
+
+    init {
+        emergencyStop.addListener {
+            cancelled.set(true)
+            AgentApprovals.cancelAll()
+            bridge.revoke()
+            bridge.end("Owner stopped")
+            emergencyStop.endRun(PHONE_RUN)
+        }
+    }
 
     @Volatile
     var lastError: String? = null
@@ -53,6 +73,8 @@ class PhoneAgentHost @Inject constructor(
     @Synchronized
     fun sync() {
         if (!enabled()) {
+            cancelled.set(false)
+            emergencyStop.endRun(PHONE_RUN)
             bridge.revoke()
             server.stop()
             bridge.end("Phone control for coding agents was turned off.")
@@ -86,6 +108,7 @@ class PhoneAgentHost @Inject constructor(
     companion object {
         private const val PREFS = "phone_agent_control"
         private const val KEY_TOKEN = "token"
+        private const val PHONE_RUN = "phone-agent"
         private val TOKEN = Regex("^[0-9a-f]{64}$")
     }
 }
@@ -97,4 +120,8 @@ interface PhoneAgentHostEntryPoint {
 
     /** For the instrumented test that turns the two switches on and puts them back. */
     fun capabilitySettings(): AssistantCapabilitySettingsStore
+
+    fun emergencyStop(): EmergencyStop
+
+    fun volumeDownEmergencyStop(): VolumeDownEmergencyStop
 }

@@ -1,5 +1,7 @@
 package ai.droidcommand.app.supervised
 
+import ai.droidcommand.app.mode.NoOpRunStopNotifier
+import ai.droidcommand.app.mode.RunStopNotifier
 import ai.droidcommand.screen.supervised.AfterObservation
 import ai.droidcommand.screen.supervised.AfterPlan
 import ai.droidcommand.screen.supervised.ApproveDecision
@@ -21,6 +23,9 @@ import ai.droidcommand.screen.supervised.SupervisedReceipt
 import ai.droidcommand.screen.supervised.SupervisedRun
 import ai.droidcommand.security.AuditEvent
 import ai.droidcommand.security.AuditEventType
+import ai.droidcommand.security.EmergencyStop
+import ai.droidcommand.security.StopRecord
+import ai.droidcommand.security.StopSource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -69,6 +74,8 @@ data class SupervisedUi(
 @HiltViewModel
 class SupervisedViewModel @Inject constructor(
     private val runtime: SupervisedRuntime,
+    private val emergencyStop: EmergencyStop,
+    private val notifier: RunStopNotifier = NoOpRunStopNotifier,
 ) : ViewModel() {
     private val mutable = MutableStateFlow(SupervisedUi())
     val state: StateFlow<SupervisedUi> = mutable.asStateFlow()
@@ -82,6 +89,11 @@ class SupervisedViewModel @Inject constructor(
     @Volatile
     private var replay: ReplayRun? = null
     private val captured = mutableListOf<RecordedStep>()
+    private val onEmergencyStop: (StopRecord) -> Unit = { record -> haltLocal(record) }
+
+    init {
+        emergencyStop.addListener(onEmergencyStop)
+    }
 
     private val firstStepCheck = FirstStepMatchCheck(
         supervisedEnabled = { runtime.enabled() },
@@ -126,7 +138,8 @@ class SupervisedViewModel @Inject constructor(
     private fun mayScroll() = runtime.trustedAutonomyEnabled() && StopOverlay.available()
 
     override fun onCleared() {
-        stop()
+        emergencyStop.removeListener(onEmergencyStop)
+        haltLocal(record = null)
         firstStepCheck.leaveForeground()
         super.onCleared()
     }
@@ -220,7 +233,9 @@ class SupervisedViewModel @Inject constructor(
                 SupervisedDecision.ReadScreen -> {
                     if (!isActive) return@launch
                     session = run
-                    if (runtime.trustedAutonomyEnabled()) StopOverlay.show { stop() }
+                    emergencyStop.beginRun(run.runId, "supervised")
+                    notifier.show("Phone control")
+                    if (runtime.trustedAutonomyEnabled()) StopOverlay.show { stop(StopSource.FLOATING) }
                     mutable.update {
                         it.copy(
                             running = true,
@@ -280,7 +295,8 @@ class SupervisedViewModel @Inject constructor(
                     try {
                         delay(700)
                         val performed = runtime.executor.execute(decision.pending) {
-                            isActive && session === run && runtime.enabled()
+                            isActive && session === run && runtime.enabled() &&
+                                run.isLive(run.runId) && emergencyStop.allowDispatch(run.runId)
                         }
                         delay(400)
                         when (performed) {
@@ -327,12 +343,28 @@ class SupervisedViewModel @Inject constructor(
         }
     }
 
-    fun stop() {
+    fun stop() = stop(StopSource.ON_SCREEN)
+
+    fun stop(source: StopSource) {
+        if (session != null || replay != null || work?.isActive == true) {
+            emergencyStop.stop(source)
+            return
+        }
+        haltLocal(record = null)
+    }
+
+    private fun haltLocal(record: StopRecord?) {
         work?.cancel()
         StopOverlay.hide()
-        session?.stop("Owner stopped")
+        notifier.hide()
+        val reason = record?.reason ?: "Owner stopped"
+        val hadRun = session != null || replay != null
+        session?.let { run ->
+            emergencyStop.endRun(run.runId)
+            run.stop(reason)
+        }
         session = null
-        replay?.stop("Owner stopped")
+        replay?.stop(reason)
         replay = null
         mutable.update {
             it.copy(
@@ -347,7 +379,9 @@ class SupervisedViewModel @Inject constructor(
                 saveName = it.saveName.ifBlank { it.goal.take(RecordingCodec.MAX_NAME_CHARS) },
             )
         }
-        runtime.auditLog.record(AuditEvent(AuditEventType.APPROVAL_DENIED, SUBJECT, "Owner stopped"))
+        if (record == null && hadRun) {
+            runtime.auditLog.record(AuditEvent(AuditEventType.RUN_STOPPED, SUBJECT, reason))
+        }
     }
 
     fun saveRecording() {
@@ -622,6 +656,8 @@ class SupervisedViewModel @Inject constructor(
 
     private fun finishControl(reason: String, afterPath: String?) {
         StopOverlay.hide()
+        notifier.hide()
+        session?.runId?.let { emergencyStop.endRun(it) }
         mutable.update {
             it.copy(
                 status = reason,
@@ -714,10 +750,10 @@ class SupervisedViewModel @Inject constructor(
 
     private fun askModel(run: SupervisedRun, prompt: String, observation: ScreenObservation) {
         mutable.update { it.copy(status = "Asking the model for one step…", beforePath = observation.screenshotPath) }
-        if (session !== run) return
+        if (session !== run || !run.isLive(run.runId) || !emergencyStop.acceptModelReply(run.runId)) return
         if (!runtime.enabled()) return finishControl("Phone control is off.", null)
         val reply = runtime.ask.complete(prompt)
-        if (session !== run) return
+        if (session !== run || !run.isLive(run.runId) || !emergencyStop.acceptModelReply(run.runId)) return
         when (reply) {
             is SupervisedAskResult.Failed -> {
                 run.stop(reply.message)
@@ -764,7 +800,8 @@ class SupervisedViewModel @Inject constructor(
             return
         }
         val performed = runtime.executor.execute(pending, automatic = true) {
-            session === run && mayScroll() && work?.isActive == true
+            session === run && mayScroll() && work?.isActive == true &&
+                run.isLive(run.runId) && emergencyStop.allowDispatch(run.runId)
         }
         if (session !== run) return
         Thread.sleep(AUTO_SETTLE_MS)

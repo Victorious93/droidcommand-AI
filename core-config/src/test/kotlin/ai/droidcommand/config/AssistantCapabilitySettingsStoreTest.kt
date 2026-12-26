@@ -417,6 +417,28 @@ class AssistantCapabilitySettingsStoreTest {
     }
 
     @Test
+    fun `restoring a settings backup cannot silently turn the volume down emergency stop on`() {
+        val encoded = FileAssistantCapabilitySettingsStore.encode(
+            AssistantCapabilitySettings(emergencyStopGestureEnabled = true, brainEnabled = true),
+        )
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).emergencyStopGestureEnabled)
+        assertTrue(FileAssistantCapabilitySettingsStore.decode(encoded).isEnabled(AssistantCapability.EMERGENCY_STOP_GESTURE))
+        val restored = FileAssistantCapabilitySettingsStore.decodeForRestore(
+            encoded + "\nexternalControlEnabled=true\nallowUiActions=true\n",
+        )
+        assertFalse(restored.emergencyStopGestureEnabled)
+        assertFalse(restored.isEnabled(AssistantCapability.EMERGENCY_STOP_GESTURE))
+        assertFalse(restored.brainEnabled)
+        assertFalse(AssistantCapabilitySettings().emergencyStopGestureEnabled)
+        assertFalse(AssistantCapabilitySettings.DISABLED.emergencyStopGestureEnabled)
+        assertFalse(encoded.contains("externalControlEnabled"))
+        assertFalse(encoded.contains("allowUiActions"))
+        assertFalse(encoded.contains("password"))
+        assertFalse(encoded.contains("secret"))
+        assertFalse(encoded.contains("token"))
+    }
+
+    @Test
     fun `faster engine tools stay off unless the owner enables them, and a restore turns them off`() {
         val store = InMemoryAssistantCapabilitySettingsStore()
         assertFalse(store.load().fasterEngineToolsEnabled)

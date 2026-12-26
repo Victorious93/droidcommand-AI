@@ -65,6 +65,8 @@ class PhoneAgentBridge(
     private val settleMs: Long = SETTLE_MS,
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
     private val executor: PhoneStepExecutor = PhoneStepExecutor(access, nowMs, sleep),
+    private val stopped: () -> Boolean = { false },
+    private val onSessionOpened: () -> Unit = {},
 ) {
     private val lock = ReentrantLock()
     private val generation = AtomicLong()
@@ -97,7 +99,10 @@ class PhoneAgentBridge(
     private fun guarded(block: () -> BridgeReply): BridgeReply {
         if (!lock.tryLock()) return BridgeReply("Another phone request is waiting for the owner. Try again after it finishes.", refused = true)
         return try {
-            if (!enabled()) {
+            if (stopped() && session != null) {
+                session = null
+                BridgeReply(STOPPED_MESSAGE, refused = true)
+            } else if (!enabled()) {
                 session = null
                 BridgeReply(OFF_MESSAGE, refused = true)
             } else {
@@ -176,6 +181,11 @@ class PhoneAgentBridge(
             else -> return BridgeReply("The step could not be planned: ${plan.describe()}", refused = true)
         }
 
+        if (stopped()) {
+            gate.stop("Owner stopped")
+            session = null
+            return BridgeReply(STOPPED_MESSAGE, refused = true)
+        }
         when (approver.approveStep(client, pending, approvalTimeoutMs)) {
             OwnerAnswer.DENIED -> {
                 gate.stop("Owner denied")
@@ -190,6 +200,11 @@ class PhoneAgentBridge(
             }
             OwnerAnswer.ALLOWED -> Unit
         }
+        if (stopped()) {
+            gate.stop("Owner stopped")
+            session = null
+            return BridgeReply(STOPPED_MESSAGE, refused = true)
+        }
         when (val ok = gate.approve(pending.id)) {
             is ApproveDecision.Run -> Unit
             is ApproveDecision.Denied -> {
@@ -199,7 +214,7 @@ class PhoneAgentBridge(
         }
         val action = pending.action
         val result = executor.execute(pending, settleMs = settleMs) {
-            enabled() && s.generation == generation.get() && liveSession() === s
+            !stopped() && enabled() && s.generation == generation.get() && liveSession() === s
         }
         s.steps += 1
         return when (result) {
@@ -242,7 +257,10 @@ class PhoneAgentBridge(
         val epoch = generation.get()
         session = null
         return when (approver.approveSession(client, approvalTimeoutMs)) {
-            OwnerAnswer.ALLOWED -> Session(epoch, "agent-${nowMs()}", client, nowMs()).also { session = it }
+            OwnerAnswer.ALLOWED -> Session(epoch, "agent-${nowMs()}", client, nowMs()).also {
+                session = it
+                onSessionOpened()
+            }
             OwnerAnswer.DENIED, OwnerAnswer.TIMED_OUT -> null
         }
     }
@@ -286,6 +304,8 @@ class PhoneAgentBridge(
         const val SETTLE_POLL_MS = 250L
         const val OFF_MESSAGE =
             "Phone control for coding agents is off. The owner turns it on in DroidCommand AI under Advanced → Built-in features."
+        const val STOPPED_MESSAGE =
+            "The owner stopped this run. Nothing further was done. Outstanding remote work stays listed until they acknowledge it."
 
         /** The client's self-reported name, shown to the owner. Untrusted: kept short and printable. */
         fun cleanClient(raw: String): String =

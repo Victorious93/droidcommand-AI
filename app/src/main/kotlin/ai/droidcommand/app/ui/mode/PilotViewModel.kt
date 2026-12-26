@@ -19,4 +19,5 @@ class PilotViewModel @Inject constructor(
 
     fun run(toolName: String, argumentText: String) = controller.run(toolName, argumentText)
     fun stop() = controller.stop()
+    fun acknowledgeRemote(id: String) = controller.acknowledgeRemote(id)
 }
