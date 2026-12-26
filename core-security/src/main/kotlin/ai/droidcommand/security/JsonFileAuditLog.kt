@@ -50,7 +50,8 @@ class JsonFileAuditLog(private val file: Path, private val capacity: Int = 10_00
 
     override fun record(event: AuditEvent): Boolean = synchronized(lock) {
         if (lineCount() >= capacity) return false
-        val dto = AuditEventDto(event.type.name, event.subject, event.detail, event.timestamp.toString())
+        val safe = event.withoutSecrets()
+        val dto = AuditEventDto(safe.type.name, safe.subject, safe.detail, safe.timestamp.toString())
         val line = json.encodeToString(AuditEventDto.serializer(), dto) + "\n"
         Files.write(file, line.toByteArray(), StandardOpenOption.APPEND)
         true
