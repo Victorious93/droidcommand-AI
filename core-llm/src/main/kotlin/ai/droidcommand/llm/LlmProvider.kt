@@ -73,8 +73,9 @@ fun LlmProvider.completeStreaming(
     onTextDelta: (String) -> Unit,
     onReasoningDelta: (String) -> Unit,
 ): LlmResponse {
-    if (this is StreamingLlmProvider) return stream(request, onTextDelta, onReasoningDelta)
-    val response = complete(request)
+    val safe = ModelInputGuard.protect(request)
+    if (this is StreamingLlmProvider) return stream(safe, onTextDelta, onReasoningDelta)
+    val response = complete(safe)
     if (response is LlmResponse.Text) {
         if (response.content.isNotEmpty()) onTextDelta(response.content)
         val reasoning = response.reasoning

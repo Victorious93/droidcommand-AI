@@ -113,6 +113,19 @@ object HandBackDetector {
         return null
     }
 
+    /**
+     * Password, sign-in code, or payment/financial content. Used to omit screenshots
+     * and redact model inputs; other hand-backs (captcha, settings, blocked buttons)
+     * are not included.
+     */
+    fun isSensitiveForModel(observation: ScreenObservation): Boolean {
+        if (observation.elements.any { it.password }) return true
+        val blob = blob(observation)
+        return OTP.containsMatchIn(blob) ||
+            PAYMENT.containsMatchIn(blob) ||
+            (LOGIN.containsMatchIn(blob) && hasEdit(observation))
+    }
+
     fun looksLikeSecret(text: String): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
