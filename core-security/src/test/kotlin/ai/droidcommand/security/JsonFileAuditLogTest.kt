@@ -64,4 +64,24 @@ class JsonFileAuditLogTest {
     fun `an empty log reports no events`() {
         assertEquals(emptyList(), newLog().all())
     }
+
+    @Test
+    fun `synthetic secrets never reach the file`() {
+        val file = Files.createTempDirectory("droidcommand-audit-log-test").resolve("audit.jsonl")
+        val log = JsonFileAuditLog(file)
+        log.record(
+            AuditEvent(
+                AuditEventType.ACCESS_GRANTED,
+                "send",
+                "password=hunter2hunter2 Bearer abcdefghijklmnopqrstuv 4111 1111 1111 1111",
+            ),
+        )
+        val stored = log.all().single().detail
+        val raw = Files.readString(file)
+        for (secret in listOf("hunter2hunter2", "abcdefghijklmnopqrstuv", "4111 1111 1111 1111")) {
+            assertFalse(secret in stored, "leaked $secret in stored: $stored")
+            assertFalse(secret in raw, "leaked $secret on disk: $raw")
+        }
+        assertTrue("[redacted]" in stored)
+    }
 }

@@ -9,6 +9,7 @@ import ai.droidcommand.screen.supervised.PerformResult
 import ai.droidcommand.screen.supervised.PhoneAction
 import ai.droidcommand.screen.supervised.PhoneScreenAccess
 import ai.droidcommand.screen.supervised.ScreenObservation
+import ai.droidcommand.screen.supervised.SecretRedaction
 import ai.droidcommand.screen.supervised.ScrollDirection
 import ai.droidcommand.screen.supervised.ScrollGesture
 import ai.droidcommand.screen.supervised.SupervisedLimits
@@ -76,6 +77,9 @@ class AccessibilityPhoneScreenAccess(
         val result = capture()
         if (result !is CaptureResult.Ok) return result
         val screen = result.observation
+        if (SecretRedaction.mustOmitScreenshot(screen)) {
+            return CaptureResult.Ok(SecretRedaction.protectObservation(screen))
+        }
         if (screen.packageName.isBlank() || ExcludedPackages.isExcluded(screen.packageName) ||
             HandBackDetector.inspect(screen) != null || screen.elements.any { it.editable }
         ) {

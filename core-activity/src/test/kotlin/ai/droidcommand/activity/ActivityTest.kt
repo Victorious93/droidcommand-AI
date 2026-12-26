@@ -75,6 +75,16 @@ class ActivityRedactorTest {
     }
 
     @Test
+    fun `otp card cvv and routing shapes are masked`() {
+        val raw = "verification code 482193 4111 1111 1111 1111 cvv 123 routing 021000021"
+        val s = ActivityRedactor.secrets(raw)
+        for (secret in listOf("482193", "4111 1111 1111 1111", "cvv 123", "021000021")) {
+            assertFalse(secret in s, "leaked $secret in: $s")
+        }
+        assertTrue(ActivityRedactor.MASK in s)
+    }
+
+    @Test
     fun `output is bounded and whitespace is flattened`() {
         val s = ActivityRedactor.output("line1\n\n   line2\t" + "x".repeat(2_000))
         assertTrue(s.length <= 400)
