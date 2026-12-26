@@ -710,9 +710,11 @@ class SupervisedViewModel @Inject constructor(
         if (replay !== run) return
         when (capturedScreen) {
             is CaptureResult.Failed -> {
-                run.stop(capturedScreen.reason)
+                // Fails closed; uses the expected-result reason when a check was waiting.
+                val stopped = run.screenUnavailable(capturedScreen.reason)
+                val shown = (stopped as? ReplayDecision.Stopped)?.reason ?: capturedScreen.reason
                 StopOverlay.hide()
-                mutable.update { it.copy(error = capturedScreen.reason, busy = false, running = false, pending = null) }
+                mutable.update { it.copy(error = shown, busy = false, running = false, pending = null) }
             }
             is CaptureResult.Ok -> {
                 when (val after = run.ingestObservation(capturedScreen.observation)) {
