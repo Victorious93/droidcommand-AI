@@ -11,6 +11,7 @@ import ai.droidcommand.llm.LlmPlanner
 import ai.droidcommand.llm.LlmProvider
 import ai.droidcommand.llm.LlmRequest
 import ai.droidcommand.llm.LlmResponse
+import ai.droidcommand.llm.ModelInputGuard
 import ai.droidcommand.llm.ModelRouter
 import ai.droidcommand.llm.ProviderCapability
 import ai.droidcommand.llm.ProviderType
@@ -130,8 +131,9 @@ class PolicyInference(
             }
         }
         fun scrub(message: String) = keys.filter { it.length >= MIN_REDACTABLE_KEY_LENGTH }.fold(message) { m, key -> m.replace(key, "[redacted]") }
+        val safeText = ModelInputGuard.protectText(text)
         val response = try {
-            ready.provider.complete(LlmRequest(systemPrompt = null, messages = listOf(Message(Role.USER, text))))
+            ready.provider.complete(LlmRequest(systemPrompt = null, messages = listOf(Message(Role.USER, safeText))))
         } catch (e: Exception) {
             return ChatResult.Failure(scrub("Request failed: ${e.message ?: e.javaClass.simpleName}"))
         }

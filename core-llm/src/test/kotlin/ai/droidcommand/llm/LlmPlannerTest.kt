@@ -4,6 +4,7 @@ import ai.droidcommand.agent.ConversationContext
 import ai.droidcommand.agent.Role
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
 private class FakeLlmProvider(private val response: LlmResponse) : LlmProvider {
@@ -57,5 +58,21 @@ class LlmPlannerTest {
         val request = provider.lastRequest!!
         assertEquals("You are DroidCommand AI", request.systemPrompt)
         assertEquals(listOf(Role.USER to "do the thing"), request.messages.map { it.role to it.content })
+    }
+
+    @Test
+    fun `synthetic secrets in the conversation never reach the provider`() {
+        val provider = FakeLlmProvider(LlmResponse.Text("done"))
+        val context = ConversationContext(systemPrompt = "password=SuperSecretPassw0rd!").apply {
+            append(Role.USER, "Bearer abcdefghijklmnopqrstuv sk-abcdefghijklmnopqrstuvwx verification code 482193 4111111111111111")
+        }
+
+        LlmPlanner(provider).decide("objective", context, emptyList(), null)
+
+        val request = provider.lastRequest!!
+        val blob = request.systemPrompt.orEmpty() + "\n" + request.messages.joinToString("\n") { it.content }
+        for (secret in listOf("SuperSecretPassw0rd!", "abcdefghijklmnopqrstuv", "sk-abcdefghijklmnopqrstuvwx", "482193", "4111111111111111")) {
+            assertFalse(secret in blob, "leaked $secret in: $blob")
+        }
     }
 }

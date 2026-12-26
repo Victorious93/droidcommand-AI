@@ -2,6 +2,7 @@ package ai.droidcommand.screen.supervised
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -159,5 +160,31 @@ class SupervisedRunTest {
         s.stop()
         s.start("open search again")
         ranTap(s, maps, "fresh")
+    }
+
+    @Test
+    fun `AskModel prompt never contains synthetic secrets or a screenshot path`() {
+        val dirty = UiDumpParser.parse(
+            """
+            <hierarchy>
+              <node package="com.example.notes" class="android.widget.FrameLayout" bounds="[0,0][100,100]">
+                <node text="Search" clickable="true" class="android.widget.Button" package="com.example.notes" bounds="[10,10][90,40]"/>
+                <node text="Bearer abcdefghijklmnopqrstuv" clickable="false" class="android.widget.TextView" package="com.example.notes" bounds="[10,40][90,60]"/>
+                <node text="4111111111111111" clickable="false" class="android.widget.TextView" package="com.example.notes" bounds="[10,60][90,80]"/>
+              </node>
+            </hierarchy>
+            """.trimIndent(),
+        ).copy(screenshotPath = "/cache/notes.png")
+        val s = run()
+        s.start("search notes")
+        val asked = s.ingestObservation(dirty)
+        val ask = assertIs<AfterObservation.AskModel>(asked)
+        assertNull(ask.observation.screenshotPath)
+        assertEquals(SecretRedaction.SCREENSHOT_OMITTED_NOTICE, ask.observation.screenshotOmittedNotice)
+        for (secret in listOf("abcdefghijklmnopqrstuv", "4111111111111111", "/cache/notes.png")) {
+            assertFalse(secret in ask.prompt, "leaked $secret in: ${ask.prompt}")
+        }
+        assertTrue(SecretRedaction.SCREENSHOT_OMITTED_NOTICE in ask.prompt)
+        assertEquals("4111111111111111", dirty.elements.first { it.text.contains("4111") }.text)
     }
 }

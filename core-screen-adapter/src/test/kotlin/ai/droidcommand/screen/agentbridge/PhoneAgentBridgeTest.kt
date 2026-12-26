@@ -272,4 +272,27 @@ class PhoneAgentBridgeTest {
         assertTrue(bridge.act("test", mapOf("action" to "back")).refused)
         assertTrue(owner.stepAsks.isEmpty())
     }
+
+    @Test
+    fun `MCP screen text never includes synthetic tokens cards or screenshot paths`() {
+        val dirty = UiDumpParser.parse(
+            """
+            <hierarchy>
+              <node package="com.example.notes" class="android.widget.FrameLayout" bounds="[0,0][1000,2000]">
+                <node text="New note" clickable="true" class="android.widget.Button" package="com.example.notes" bounds="[10,100][500,180]"/>
+                <node text="Bearer abcdefghijklmnopqrstuv" clickable="false" class="android.widget.TextView" package="com.example.notes" bounds="[10,200][500,280]"/>
+                <node text="4111111111111111" clickable="false" class="android.widget.TextView" package="com.example.notes" bounds="[10,300][500,380]"/>
+              </node>
+            </hierarchy>
+            """.trimIndent(),
+        ).copy(screenshotPath = "/cache/mcp.png")
+        phone.screens = mutableListOf(dirty)
+        val r = bridge.readScreen("claude-code")
+        assertFalse(r.refused, r.text)
+        for (secret in listOf("abcdefghijklmnopqrstuv", "4111111111111111", "/cache/mcp.png")) {
+            assertFalse(secret in r.text, "leaked $secret in: ${r.text}")
+        }
+        assertTrue("New note" in r.text)
+        assertTrue(r.text.contains("omitted for privacy") || r.text.contains("[redacted]") || r.text.contains("[private]"))
+    }
 }

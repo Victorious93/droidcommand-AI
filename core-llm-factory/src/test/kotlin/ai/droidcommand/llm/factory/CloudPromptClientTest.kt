@@ -103,6 +103,17 @@ class CloudPromptClientTest {
     }
 
     @Test
+    fun `synthetic secrets in the prompt never reach the provider`() {
+        val provider = ScriptedProvider { LlmResponse.Text("pong") }
+        val client = CloudPromptClient(vault(), unusedTransport, providerFor = { _, _ -> provider })
+        client.ask(spec, "", "password=SuperSecretPassw0rd! Bearer abcdefghijklmnopqrstuv 4111111111111111")
+        val sent = provider.requests.single().messages.single().content
+        for (secret in listOf("SuperSecretPassw0rd!", "abcdefghijklmnopqrstuv", "4111111111111111")) {
+            assertFalse(secret in sent, "leaked $secret in: $sent")
+        }
+    }
+
+    @Test
     fun `an empty reply and a tool call are both reported as failures`() {
         val empty = CloudPromptClient(vault(), unusedTransport, providerFor = { _, _ -> ScriptedProvider { LlmResponse.Text("  ") } })
         assertEquals("The model returned an empty reply.", assertIs<ChatResult.Failure>(empty.ask(spec, "", "hi")).message)
