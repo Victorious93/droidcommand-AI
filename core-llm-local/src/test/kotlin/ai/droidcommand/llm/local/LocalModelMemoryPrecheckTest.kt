@@ -191,19 +191,20 @@ class LocalModelMemoryPrecheckTest {
 
     @Test
     fun `impossible sizes never wrap into a loadable model`() {
-        for (input in listOf(
+        val inputs = listOf(
             request().copy(fileBytes = Long.MAX_VALUE),
             request().copy(kvBytesPerToken = Long.MAX_VALUE),
             request(contextTokens = 1).copy(kvBytesPerToken = Long.MAX_VALUE - mb),
-        )) {
+        )
+        for (input in inputs) {
             val result = LocalModelMemoryPrecheck.assess(input)
             assertEquals(Long.MAX_VALUE, result.estimatedTotalBytes)
             assertEquals(MemoryPrecheckVerdict.TOO_LARGE, result.verdict)
             assertFalse(result.allowLoad)
             assertFalse(result.allowWarmBenchmark)
             assertFalse(result.summary.contains("-"))
-            assertEquals(RamFitVerdict.TOO_BIG, RamFit.assess(input.fileBytes!!, input.contextTokens,
-                input.totalRamBytes!!, input.availableRamBytes!!, input.kvBytesPerToken).verdict)
+            val fit = RamFit.assess(input.fileBytes!!, input.contextTokens, input.totalRamBytes!!, input.availableRamBytes!!, input.kvBytesPerToken)
+            assertEquals(RamFitVerdict.TOO_BIG, fit.verdict)
         }
     }
 }
