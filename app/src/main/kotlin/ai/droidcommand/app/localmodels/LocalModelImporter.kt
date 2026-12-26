@@ -124,7 +124,7 @@ class LocalModelImporter(
                 contextTokens = GgufCompatibility.contextTokens(contextTokens, gguf),
                 sizeBytes = size,
             )
-            return ImportOutcome.Imported(ImportedModel(metadata, nowMillis()), GgufCompatibility.warning(gguf))
+            return ImportOutcome.Imported(ImportedModel(metadata, nowMillis(), kvBytesPerToken = gguf.kvBytesPerToken()), GgufCompatibility.warning(gguf))
         } catch (e: IOException) {
             return ImportOutcome.Failed(copyFailure(e))
         } finally {
@@ -173,7 +173,7 @@ class LocalModelImporter(
                     contextTokens = GgufCompatibility.contextTokens(contextTokens, gguf),
                     sizeBytes = size,
                 )
-                ImportOutcome.Imported(ImportedModel(metadata, nowMillis(), externalPath = file.canonicalPath), GgufCompatibility.warning(gguf))
+                ImportOutcome.Imported(ImportedModel(metadata, nowMillis(), externalPath = file.canonicalPath, kvBytesPerToken = gguf.kvBytesPerToken()), GgufCompatibility.warning(gguf))
             }
         } catch (e: IOException) {
             ImportOutcome.Failed("Import failed: ${e.message ?: e.javaClass.simpleName}.")

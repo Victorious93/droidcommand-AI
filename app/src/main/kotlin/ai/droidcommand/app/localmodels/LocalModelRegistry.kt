@@ -13,9 +13,19 @@ class LocalModelRegistry(private val dir: File) {
 
     fun load(): List<ImportedModel> {
         if (!file.isFile) return emptyList()
-        return file.readLines(Charsets.UTF_8)
+        val lines = file.readLines(Charsets.UTF_8)
+        // Old readers ignore these short rows. A stale hint cannot follow a replaced file.
+        val hints = lines.mapNotNull { line ->
+            if (!line.startsWith("kv1\t")) return@mapNotNull null
+            val fields = line.split('\t')
+            if (fields.size != 3) return@mapNotNull null
+            val bytes = fields[2].toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+            fields[1] to bytes
+        }.toMap()
+        return lines
             .mapNotNull(ImportedModelCodec::decode)
             .filter(::filePresent)
+            .map { it.copy(kvBytesPerToken = hints[it.metadata.sha256]) }
     }
 
     /** A copied model lives under [dir]; a scanned one is the file at [ImportedModel.externalPath]. */
@@ -28,7 +38,12 @@ class LocalModelRegistry(private val dir: File) {
     fun save(models: List<ImportedModel>) {
         dir.mkdirs()
         val temp = File(dir, "$FILE_NAME.tmp")
-        temp.writeText(models.joinToString(separator = "") { ImportedModelCodec.encode(it) + "\n" }, Charsets.UTF_8)
+        val content = models.joinToString(separator = "") { model ->
+            val bytes = model.kvBytesPerToken
+            val hint = if (bytes != null && bytes > 0) "kv1\t${model.metadata.sha256}\t$bytes\n" else ""
+            ImportedModelCodec.encode(model) + "\n" + hint
+        }
+        temp.writeText(content, Charsets.UTF_8)
         Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
