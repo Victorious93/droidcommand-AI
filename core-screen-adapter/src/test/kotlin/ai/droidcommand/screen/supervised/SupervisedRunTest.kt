@@ -161,6 +161,72 @@ class SupervisedRunTest {
         s.start("open search again")
         ranTap(s, maps, "fresh")
     }
+    private val results = maps.copy(elements = maps.elements.map { it.copy(text = "Results") })
+
+    private fun ranOn(s: SupervisedRun, screen: ScreenObservation, element: Int) {
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(screen))
+        val pending = (s.ingestModel("""{"action":"tap","element":$element,"reason":"go"}""", screen) as AfterPlan.AwaitingApproval).pending
+        assertIs<ApproveDecision.Run>(s.approve(pending.id))
+        assertIs<SupervisedDecision.ReadScreen>(s.executed(true, "tapped"))
+    }
+
+    @Test
+    fun `a run that flips between two screens is handed back at the sixth reading`() {
+        val s = run()
+        s.start("find it")
+        // Different steps each time, so the identical-step check cannot be what stops it.
+        ranOn(s, maps, 1)
+        ranOn(s, results, 1)
+        ranOn(s, maps, 1)
+        ranOn(s, results, 1)
+        ranOn(s, maps, 1)
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(results))
+        val sixth = s.ingestModel("""{"action":"scroll","direction":"down","reason":"look"}""", results)
+        assertIs<AfterPlan.HandBack>(sixth)
+        assertIs<SupervisedState.HandedBack>(s.state)
+        assertNull(s.pending)
+    }
+
+    @Test
+    fun `five alternating readings are not enough`() {
+        val s = run()
+        s.start("find it")
+        ranOn(s, maps, 1)
+        ranOn(s, results, 1)
+        ranOn(s, maps, 1)
+        ranOn(s, results, 1)
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(maps))
+        assertIs<AfterPlan.AwaitingApproval>(s.ingestModel("""{"action":"scroll","direction":"down","reason":"look"}""", maps))
+    }
+
+    @Test
+    fun `a third screen in the sequence is not alternation`() {
+        val s = run()
+        s.start("find it")
+        val other = maps.copy(elements = maps.elements.map { it.copy(text = "Settings") })
+        ranOn(s, maps, 1)
+        ranOn(s, results, 1)
+        ranOn(s, other, 1)
+        ranOn(s, results, 1)
+        ranOn(s, maps, 1)
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(results))
+        assertIs<AfterPlan.AwaitingApproval>(s.ingestModel("""{"action":"scroll","direction":"down","reason":"look"}""", results))
+    }
+
+    @Test
+    fun `a new run forgets the earlier screens`() {
+        val s = run()
+        s.start("find it")
+        ranOn(s, maps, 1)
+        ranOn(s, results, 1)
+        ranOn(s, maps, 1)
+        ranOn(s, results, 1)
+        ranOn(s, maps, 1)
+        s.stop()
+        s.start("find it again")
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(results))
+        assertIs<AfterPlan.AwaitingApproval>(s.ingestModel("""{"action":"scroll","direction":"down","reason":"look"}""", results))
+    }
 
     @Test
     fun `AskModel prompt never contains synthetic secrets or a screenshot path`() {
