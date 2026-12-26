@@ -40,6 +40,8 @@ data class VoiceSettingsUi(
     val settings: VoiceSettings = VoiceSettings(),
     val features: VoiceFeatures = VoiceFeatures(),
     val models: List<VoiceModelRow> = emptyList(),
+    /** True when a valid local Voice ID voiceprint is stored. */
+    val voiceIdEnrolled: Boolean = false,
 )
 
 /**
@@ -56,13 +58,17 @@ class VoiceSettingsViewModel @Inject constructor(
 ) : ViewModel() {
     private val store = SharedPreferencesVoiceSettingsStore(context)
     private val repository = runtime.repository
+    private val voiceId = ai.droidcommand.voice.VoiceIdManager(
+        ai.droidcommand.voice.FileVoiceprintStore(java.io.File(context.filesDir, "voice-id/voiceprint.txt")),
+        { store.load().voiceId },
+    )
 
     /** Per running download: set to true to stop it. Stop keeps what is downloaded; Cancel also deletes it. */
     private val stopFlags = ConcurrentHashMap<String, AtomicBoolean>()
     private val discardRequests = ConcurrentHashMap.newKeySet<String>()
 
     private val mutableState = MutableStateFlow(
-        VoiceSettingsUi(store.load().normalized(runtime.features()), runtime.features(), rows()),
+        VoiceSettingsUi(store.load().normalized(runtime.features()), runtime.features(), rows(), voiceId.isEnrolled()),
     )
     val state: StateFlow<VoiceSettingsUi> = mutableState.asStateFlow()
 
@@ -79,6 +85,17 @@ class VoiceSettingsViewModel @Inject constructor(
     fun setApprovals(enabled: Boolean) = change { it.copy(approval = VoiceApprovalSettings(enabled, it.approval.allowApproveByVoice && enabled)) }
 
     fun setApproveByVoice(enabled: Boolean) = change { it.copy(approval = it.approval.copy(allowApproveByVoice = enabled)) }
+
+    /** Voice ID is optional and off by default. Turning it on without an enrolled voiceprint blocks voice commands (fails closed). */
+    fun setVoiceId(enabled: Boolean) = change { it.copy(voiceId = it.voiceId.copy(enabled = enabled)) }
+
+    fun setVoiceIdThreshold(threshold: Float) = change { it.copy(voiceId = it.voiceId.copy(threshold = threshold)) }
+
+    /** Deletes the stored voiceprint. If Voice ID stays on, voice commands are blocked until a voice is enrolled again. */
+    fun clearVoiceId() {
+        voiceId.clear()
+        mutableState.update { it.copy(voiceIdEnrolled = voiceId.isEnrolled()) }
+    }
 
     /** Start, or Resume when a stopped download left bytes behind. */
     fun install(id: String) {
