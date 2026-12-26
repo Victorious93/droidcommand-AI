@@ -104,4 +104,12 @@ class GgufMetadataTest {
         // Unknown shape, or a figure below the floor, keeps the floor.
         assertEquals(floor, RamFit.estimateBytes(700 * mb, 8192, 1L))
     }
+
+    @Test
+    fun `extreme GGUF dimensions saturate before the context multiplier`() {
+        val shape = valid(ggufModelBytes()).copy(
+            blockCount = 1 shl 30, embeddingLength = 1 shl 30, headCount = 1, headCountKv = 4,
+        )
+        assertEquals(Long.MAX_VALUE, shape.kvBytesPerToken())
+    }
 }

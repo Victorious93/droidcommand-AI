@@ -80,7 +80,6 @@ data class MemoryPrecheckResult(
 )
 
 object LocalModelMemoryPrecheck {
-    private const val MEGABYTE = 1024L * 1024L
     private const val ESTIMATE_NOT_GUARANTEE = "This is an estimate, not a guarantee."
 
     fun assess(request: MemoryPrecheckRequest): MemoryPrecheckResult {
@@ -92,7 +91,7 @@ object LocalModelMemoryPrecheck {
         }
         val modelBytes = RamFit.estimateModelBytes(file)
         val contextBytes = RamFit.estimateContextBytes(request.contextTokens, request.kvBytesPerToken)
-        val estimated = modelBytes + contextBytes
+        val estimated = RamFit.addBytes(modelBytes, contextBytes)
         val headroom = available?.takeIf { it >= 0L }
 
         val ram = if (headroom != null) {
@@ -102,7 +101,7 @@ object LocalModelMemoryPrecheck {
         }
 
         val verdict = when {
-            estimated > total * 9 / 10 -> MemoryPrecheckVerdict.TOO_LARGE
+            estimated > RamFit.loadLimit(total) -> MemoryPrecheckVerdict.TOO_LARGE
             headroom == null -> MemoryPrecheckVerdict.UNAVAILABLE
             ram!!.verdict == RamFitVerdict.TOO_BIG -> MemoryPrecheckVerdict.TOO_LARGE
             ram.verdict == RamFitVerdict.TIGHT -> MemoryPrecheckVerdict.TIGHT
@@ -114,7 +113,15 @@ object LocalModelMemoryPrecheck {
         }
 
         val allowLoad = verdict == MemoryPrecheckVerdict.FITS || verdict == MemoryPrecheckVerdict.TIGHT
-        val suggestion = if (verdict == MemoryPrecheckVerdict.TOO_LARGE) suggestion(request, total, headroom) else Suggestion.none()
+        val suggestion = when {
+            verdict == MemoryPrecheckVerdict.TOO_LARGE -> suggestion(request, total, headroom)
+            !request.alreadyLoaded && headroom != null && estimated > headroom ->
+                Suggestion(
+                    "The estimate exceeds free RAM by about ${mb(estimated - headroom)} MB. " +
+                        "Close unused apps and check again, or choose a smaller model.",
+                )
+            else -> Suggestion.none()
+        }
         val summary = buildString {
             append(estimateBody(modelBytes, contextBytes, estimated, request.contextTokens, total, headroom))
             append(' ')
@@ -158,7 +165,7 @@ object LocalModelMemoryPrecheck {
         missing: String,
         modelBytes: Long? = file?.let(RamFit::estimateModelBytes),
         contextBytes: Long? = file?.let { RamFit.estimateContextBytes(request.contextTokens, request.kvBytesPerToken) },
-        estimated: Long? = if (modelBytes != null && contextBytes != null) modelBytes + contextBytes else null,
+        estimated: Long? = if (modelBytes != null && contextBytes != null) RamFit.addBytes(modelBytes, contextBytes) else null,
     ): MemoryPrecheckResult {
         val headroom = available?.takeIf { it >= 0L }
         val prefix = if (estimated != null && request.contextTokens > 0) {
@@ -229,7 +236,7 @@ object LocalModelMemoryPrecheck {
                     )
                 } else {
                     val estimated = RamFit.estimateBytes(size, candidate.contextTokens, candidate.kvBytesPerToken)
-                    if (estimated > total * 9 / 10) return@mapNotNull null
+                    if (estimated > RamFit.loadLimit(total)) return@mapNotNull null
                     MemoryPrecheckResult(
                         verdict = MemoryPrecheckVerdict.FITS,
                         modelId = candidate.id,
@@ -279,7 +286,7 @@ object LocalModelMemoryPrecheck {
         return Suggestion(text, pick?.id, pick?.label)
     }
 
-    private fun mb(n: Long): Long = (n.coerceAtLeast(0L) + MEGABYTE - 1) / MEGABYTE
+    private fun mb(n: Long): Long = RamFit.roundedMb(n)
 
     private data class Suggestion(
         val text: String?,

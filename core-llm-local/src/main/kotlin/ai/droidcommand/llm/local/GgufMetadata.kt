@@ -48,7 +48,8 @@ data class GgufMetadata(
         val heads = headCount?.takeIf { it > 0 } ?: return null
         val kvHeads = headCountKv?.takeIf { it > 0 } ?: heads
         if (layers <= 0 || embedding <= 0) return null
-        return layers.toLong() * 2L * (embedding.toLong() / heads * kvHeads) * BYTES_PER_F16
+        val elements = embedding.toLong() / heads * kvHeads
+        return RamFit.multiplyBytes(layers.toLong() * 2L * BYTES_PER_F16, elements)
     }
 
     private companion object {

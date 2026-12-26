@@ -179,4 +179,32 @@ class LocalModelMemoryPrecheckTest {
         assertTrue(r.summary.contains("tight", ignoreCase = true))
         assertTrue(r.summary.contains("estimate, not a guarantee", ignoreCase = true))
     }
+
+    @Test
+    fun `a cold model shows the RAM deficit without changing the warm path`() {
+        val cold = request(fileMb = 100, contextTokens = 2048, freeGb = 0)
+        val result = LocalModelMemoryPrecheck.assess(cold)
+        assertTrue(result.suggestion.orEmpty().contains("357 MB"))
+        assertTrue(result.allowLoad)
+        assertNull(LocalModelMemoryPrecheck.assess(cold.copy(alreadyLoaded = true)).suggestion)
+    }
+
+    @Test
+    fun `impossible sizes never wrap into a loadable model`() {
+        val inputs = listOf(
+            request().copy(fileBytes = Long.MAX_VALUE),
+            request().copy(kvBytesPerToken = Long.MAX_VALUE),
+            request(contextTokens = 1).copy(kvBytesPerToken = Long.MAX_VALUE - mb),
+        )
+        for (input in inputs) {
+            val result = LocalModelMemoryPrecheck.assess(input)
+            assertEquals(Long.MAX_VALUE, result.estimatedTotalBytes)
+            assertEquals(MemoryPrecheckVerdict.TOO_LARGE, result.verdict)
+            assertFalse(result.allowLoad)
+            assertFalse(result.allowWarmBenchmark)
+            assertFalse(result.summary.contains("-"))
+            val fit = RamFit.assess(input.fileBytes!!, input.contextTokens, input.totalRamBytes!!, input.availableRamBytes!!, input.kvBytesPerToken)
+            assertEquals(RamFitVerdict.TOO_BIG, fit.verdict)
+        }
+    }
 }

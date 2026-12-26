@@ -47,3 +47,13 @@ required checks; no automatic promotion or implicit change to a persona.
 - [ ] After [Pilot verification](PILOT_ROADMAP.md), let the owner preview, approve or delete individual de-identified evaluation records. Default to excluded. Show task family, model revision, evidence type, outcome and elapsed time only.
 - [ ] Count missing proof separately. Reject duplicate, revoked and self-reported successes. Keep raw messages, prompts, screens and audio out of receipts. Evaluation consent does not authorize training.
 - [ ] Check a synthetic retry and revocation against the [VictorLinux plan](https://github.com/Victorious93/VictorLinux/pull/212). Require no duplicate examples, no holdout leakage and no automatic activation.
+
+## Mobile AI comparison plan · 26 December 2026
+
+Use Models → On this phone as the entry point. Keep benchmark runs explicit and local. Record failures alongside successes. Never promote a model from speed alone.
+
+- [ ] Check cold start, warm generation, cancel, unload and retry on a lower-memory phone and a second chipset. Record device, build, engine, model digest, quantization and context. Test a truncated file and a model over the RAM limit without requesting a remote fallback.
+- [ ] Carry measured GGUF shape into the installed model estimate where available. Label missing shape as a lower-bound estimate. Show the owner a smaller supported context before retrying and preserve the original profile.
+- [ ] Compare the same synthetic tasks in Prompt Lab. Record first-token latency, decode rate, peak process memory, thermal state, task completion and incorrect tool use separately. Exclude warm-up from timings, keep failed attempts in the completion rate.
+- [ ] Pass task-specific evidence to VictorRoute only after provider policy checks. Keep manual overrides and distinguish phone-only, trusted PC and approved cloud results. Refuse a forbidden destination even if it benchmarks faster.
+- [ ] Publish anonymized measurements with reproduction steps and a list of unsupported tasks. Never export prompts, conversations, file paths, device identifiers or tokens.
