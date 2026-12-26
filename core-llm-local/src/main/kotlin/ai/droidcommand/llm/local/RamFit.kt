@@ -81,8 +81,10 @@ object RamFit {
             else -> RamFitVerdict.FITS
         }
         val reason = when (verdict) {
-            RamFitVerdict.TOO_BIG ->
-                "This model needs about ${mb(estimated)} MB of RAM to run, above the 90% safety limit for this device (${mb(total)} MB total). Pick a smaller quantization."
+            RamFitVerdict.TOO_BIG -> {
+                val limit = if (estimated > total) "more than this device's ${mb(total)} MB" else "above the 90% RAM safety limit"
+                "This model needs about ${mb(estimated)} MB of RAM to run, $limit. Pick a smaller quantization."
+            }
             RamFitVerdict.TIGHT ->
                 "This model needs about ${mb(estimated)} MB of RAM (${mb(available)} MB free of ${mb(total)} MB). It may load, or the app may be killed."
             RamFitVerdict.FITS ->
