@@ -15,7 +15,7 @@ object ActivityRedactor {
     private const val MAX_OUTPUT = 400
 
     private val secretKey = Regex(
-        "(?i)(pass(word|wd|phrase)?|secret|token|api[_-]?key|apikey|authorization|bearer|credential|private[_-]?key|cookie|session|otp|pin)",
+        "(?i)(pass(word|wd|phrase)?|secret|token|api[_-]?key|apikey|authorization|bearer|credential|private[_-]?key|cookie|session|otp|pin|cvv|cvc|iban|routing|account)",
     )
 
     private val secretShapes = listOf(
@@ -25,10 +25,17 @@ object ActivityRedactor {
         Regex("xox[abprs]-[A-Za-z0-9-]{10,}"),
         Regex("AKIA[0-9A-Z]{16}"),
         Regex("AIza[0-9A-Za-z_-]{30,}"),
+        Regex("\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"),
         Regex("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"),
         // `name=value` or `name: value` where the name looks secret, inside free text such as a command line.
         Regex("(?i)\\b(pass(word|wd)?|secret|token|api[_-]?key|authorization)\\b\\s*[=:]\\s*\\S+"),
+        Regex("(?i)\\b(otp|2fa|one[\\s-]?time (?:pass)?code|verification code)\\b[^0-9]{0,24}\\d{4,8}\\b"),
+        Regex("(?i)\\b(cvv|cvc|cvc2|cid|security code)\\b\\s*[=:]?\\s*\\d{3,4}\\b"),
+        Regex("(?i)\\b(routing(?:\\s*(?:number|no\\.?))?|aba|sort code)\\b\\s*[=:]?\\s*\\d{6,9}\\b"),
+        Regex("(?i)\\b(account(?:\\s*(?:number|no\\.?))?|iban)\\b\\s*[=:]\\s*[A-Za-z0-9]{6,}\\b"),
     )
+
+    private val cardNumber = Regex("(?<!\\d)(?:\\d[ \\-]?){12,18}\\d(?!\\d)")
 
     /** `key=value` pairs, secret-looking keys masked, each value and the whole line bounded. */
     fun args(input: Map<String, String>): String {
@@ -51,6 +58,10 @@ object ActivityRedactor {
     fun secrets(raw: String): String {
         var s = raw
         for (shape in secretShapes) s = shape.replace(s, MASK)
+        s = cardNumber.replace(s) { match ->
+            val digits = match.value.filter { it.isDigit() }
+            if (digits.length in 13..19) MASK else match.value
+        }
         return s
     }
 

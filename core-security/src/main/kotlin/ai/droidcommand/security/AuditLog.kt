@@ -1,5 +1,6 @@
 package ai.droidcommand.security
 
+import ai.droidcommand.agent.memory.SensitiveContentClassifier
 import java.time.Instant
 
 enum class AuditEventType {
@@ -52,6 +53,12 @@ interface AuditLog {
     fun record(event: AuditEvent): Boolean
 }
 
+/** Strips password, token, OTP and financial shapes before an event is stored. */
+internal fun AuditEvent.withoutSecrets(): AuditEvent = copy(
+    subject = SensitiveContentClassifier.redactSecrets(subject),
+    detail = SensitiveContentClassifier.redactSecrets(detail),
+)
+
 /**
  * In-memory, bounded audit trail. Deliberately fails closed at [capacity]
  * (refuses new entries) rather than evicting the oldest one — an audit
@@ -64,7 +71,7 @@ class InMemoryAuditLog(private val capacity: Int = 10_000) : AuditLog {
     @Synchronized
     override fun record(event: AuditEvent): Boolean {
         if (events.size >= capacity) return false
-        events += event
+        events += event.withoutSecrets()
         return true
     }
 

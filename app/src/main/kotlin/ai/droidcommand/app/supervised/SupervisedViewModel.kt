@@ -18,6 +18,7 @@ import ai.droidcommand.screen.supervised.RecordingCodec
 import ai.droidcommand.screen.supervised.ReplayDecision
 import ai.droidcommand.screen.supervised.ReplayRun
 import ai.droidcommand.screen.supervised.ScreenObservation
+import ai.droidcommand.screen.supervised.SecretRedaction
 import ai.droidcommand.screen.supervised.SupervisedDecision
 import ai.droidcommand.screen.supervised.SupervisedReceipt
 import ai.droidcommand.screen.supervised.SupervisedRun
@@ -53,6 +54,7 @@ data class SupervisedUi(
     val pending: PendingStep? = null,
     val beforePath: String? = null,
     val afterPath: String? = null,
+    val screenshotOmittedNotice: String? = null,
     val history: List<SupervisedReceipt> = emptyList(),
     val busy: Boolean = false,
     val running: Boolean = false,
@@ -654,7 +656,7 @@ class SupervisedViewModel @Inject constructor(
         }
     }
 
-    private fun finishControl(reason: String, afterPath: String?) {
+    private fun finishControl(reason: String, afterPath: String?, omitted: String? = null) {
         StopOverlay.hide()
         notifier.hide()
         session?.runId?.let { emergencyStop.endRun(it) }
@@ -665,6 +667,7 @@ class SupervisedViewModel @Inject constructor(
                 busy = false,
                 pending = null,
                 afterPath = afterPath,
+                screenshotOmittedNotice = omitted ?: it.screenshotOmittedNotice,
                 capturedCount = captured.size,
                 canSave = runtime.recordAndReplayEnabled() && captured.isNotEmpty(),
                 saveName = it.saveName.ifBlank { it.goal.take(RecordingCodec.MAX_NAME_CHARS) },
@@ -685,14 +688,15 @@ class SupervisedViewModel @Inject constructor(
             is CaptureResult.Ok -> {
                 when (val after = run.ingestObservation(capturedScreen.observation)) {
                     is AfterObservation.HandBack -> {
-                        logHandBack(after.reason, capturedScreen.observation.screenshotPath)
-                        finishControl(after.reason, capturedScreen.observation.screenshotPath)
+                        val safe = SecretRedaction.protectObservation(capturedScreen.observation)
+                        logHandBack(after.reason, safe.screenshotPath)
+                        finishControl(after.reason, safe.screenshotPath, safe.screenshotOmittedNotice)
                     }
                     is AfterObservation.LimitReached -> finishControl(after.reason, null)
                     is AfterObservation.Stopped -> finishControl(after.reason, null)
                     is AfterObservation.Denied ->
                         mutable.update { it.copy(error = after.reason, busy = false) }
-                    is AfterObservation.AskModel -> askModel(run, after.prompt, capturedScreen.observation)
+                    is AfterObservation.AskModel -> askModel(run, after.prompt, after.observation)
                     is AfterObservation.AwaitingApproval ->
                         mutable.update { it.copy(error = "Unexpected replay card during a supervised run.", busy = false) }
                 }
@@ -713,25 +717,29 @@ class SupervisedViewModel @Inject constructor(
             is CaptureResult.Ok -> {
                 when (val after = run.ingestObservation(capturedScreen.observation)) {
                     is AfterObservation.AwaitingApproval -> {
-                        logReplay(after.pending, "proposed", "waiting for owner", capturedScreen.observation.screenshotPath, null)
+                        val safe = SecretRedaction.protectObservation(capturedScreen.observation)
+                        logReplay(after.pending, "proposed", "waiting for owner", safe.screenshotPath, null)
                         mutable.update {
                             it.copy(
                                 pending = after.pending,
                                 busy = false,
                                 status = "Step ${after.pending.index}: ${after.pending.action.auditSummary()}",
-                                beforePath = capturedScreen.observation.screenshotPath,
+                                beforePath = safe.screenshotPath,
+                                screenshotOmittedNotice = safe.screenshotOmittedNotice,
                             )
                         }
                     }
                     is AfterObservation.HandBack -> {
-                        logReplayHandBack(after.reason, capturedScreen.observation.screenshotPath)
+                        val safe = SecretRedaction.protectObservation(capturedScreen.observation)
+                        logReplayHandBack(after.reason, safe.screenshotPath)
                         mutable.update {
                             it.copy(
                                 status = after.reason,
                                 running = false,
                                 busy = false,
                                 pending = null,
-                                beforePath = capturedScreen.observation.screenshotPath,
+                                beforePath = safe.screenshotPath,
+                                screenshotOmittedNotice = safe.screenshotOmittedNotice,
                             )
                         }
                     }
@@ -749,7 +757,13 @@ class SupervisedViewModel @Inject constructor(
     }
 
     private fun askModel(run: SupervisedRun, prompt: String, observation: ScreenObservation) {
-        mutable.update { it.copy(status = "Asking the model for one step…", beforePath = observation.screenshotPath) }
+        mutable.update {
+            it.copy(
+                status = "Asking the model for one step…",
+                beforePath = observation.screenshotPath,
+                screenshotOmittedNotice = observation.screenshotOmittedNotice,
+            )
+        }
         if (session !== run || !run.isLive(run.runId) || !emergencyStop.acceptModelReply(run.runId)) return
         if (!runtime.enabled()) return finishControl("Phone control is off.", null)
         val reply = runtime.ask.complete(prompt)
@@ -769,6 +783,7 @@ class SupervisedViewModel @Inject constructor(
                             busy = false,
                             status = "Step ${planned.pending.index}: ${planned.pending.action.auditSummary()}",
                             beforePath = observation.screenshotPath,
+                            screenshotOmittedNotice = observation.screenshotOmittedNotice,
                         )
                     }
                 }
@@ -834,12 +849,31 @@ class SupervisedViewModel @Inject constructor(
     }
 
     private fun log(pending: PendingStep, approval: String, result: String, before: String?, after: String?) {
-        writeReceipt(session?.runId.orEmpty(), pending, approval, result, before, after, SUBJECT)
+        writeReceipt(
+            session?.runId.orEmpty(),
+            pending,
+            approval,
+            result,
+            safeThumb(pending.observation, before),
+            after,
+            SUBJECT,
+        )
     }
 
     private fun logReplay(pending: PendingStep, approval: String, result: String, before: String?, after: String?) {
-        writeReceipt(replay?.runId.orEmpty(), pending, approval, result, before, after, REPLAY_SUBJECT)
+        writeReceipt(
+            replay?.runId.orEmpty(),
+            pending,
+            approval,
+            result,
+            safeThumb(pending.observation, before),
+            after,
+            REPLAY_SUBJECT,
+        )
     }
+
+    private fun safeThumb(observation: ScreenObservation, path: String?): String? =
+        if (SecretRedaction.mustOmitScreenshot(observation)) null else path
 
     private fun writeReceipt(
         runId: String,
@@ -853,9 +887,9 @@ class SupervisedViewModel @Inject constructor(
         val receipt = SupervisedReceipt(
             runId = runId,
             stepIndex = pending.index,
-            proposed = pending.action.auditSummary(),
+            proposed = SecretRedaction.redactText(pending.action.auditSummary()),
             approval = approval,
-            result = result,
+            result = SecretRedaction.redactText(result),
             beforeThumb = before.orEmpty(),
             afterThumb = after.orEmpty(),
             atMs = System.currentTimeMillis(),
@@ -866,7 +900,7 @@ class SupervisedViewModel @Inject constructor(
             "denied" -> AuditEventType.APPROVAL_DENIED
             else -> AuditEventType.ACCESS_GRANTED
         }
-        runtime.auditLog.record(AuditEvent(type, subject, "${receipt.proposed} | $approval | $result"))
+        runtime.auditLog.record(AuditEvent(type, subject, "${receipt.proposed} | $approval | ${receipt.result}"))
     }
 
     private fun logHandBack(reason: String, before: String?) {
@@ -876,13 +910,13 @@ class SupervisedViewModel @Inject constructor(
                 stepIndex = (session?.stepsTaken ?: 0) + 1,
                 proposed = "hand_back",
                 approval = "handed_back",
-                result = reason,
+                result = SecretRedaction.redactText(reason),
                 beforeThumb = before.orEmpty(),
                 afterThumb = "",
                 atMs = System.currentTimeMillis(),
             ),
         )
-        runtime.auditLog.record(AuditEvent(AuditEventType.ACCESS_DENIED, SUBJECT, reason))
+        runtime.auditLog.record(AuditEvent(AuditEventType.ACCESS_DENIED, SUBJECT, SecretRedaction.redactText(reason)))
     }
 
     private fun logReplayHandBack(reason: String, before: String?) {
@@ -892,13 +926,13 @@ class SupervisedViewModel @Inject constructor(
                 stepIndex = (replay?.stepsTaken ?: 0) + 1,
                 proposed = "hand_back",
                 approval = "handed_back",
-                result = reason,
+                result = SecretRedaction.redactText(reason),
                 beforeThumb = before.orEmpty(),
                 afterThumb = "",
                 atMs = System.currentTimeMillis(),
             ),
         )
-        runtime.auditLog.record(AuditEvent(AuditEventType.ACCESS_DENIED, REPLAY_SUBJECT, reason))
+        runtime.auditLog.record(AuditEvent(AuditEventType.ACCESS_DENIED, REPLAY_SUBJECT, SecretRedaction.redactText(reason)))
     }
 
     private fun audit(type: AuditEventType, detail: String): Boolean =
