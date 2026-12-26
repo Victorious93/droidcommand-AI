@@ -107,6 +107,20 @@ fun PilotScreen(viewModel: PilotViewModel = hiltViewModel()) {
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Run tool") }
                     }
+                    state.keyCaptureNote?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    state.outstandingRemote.forEach { work ->
+                        Text(
+                            "Outstanding remote work: ${work.kind} (${work.id}). It stays listed until you acknowledge it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        DroidSecondaryButton(
+                            onClick = { viewModel.acknowledgeRemote(work.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Acknowledge ${work.kind}") }
+                    }
                     state.error?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }

@@ -69,6 +69,17 @@ class PhoneStepExecutorTest {
     }
 
     @Test
+    fun `stop just before dispatch runs zero further actions`() {
+        enabled = false
+        assertIs<PerformResult.Failed>(run())
+        assertTrue(executed.isEmpty())
+        enabled = true
+        onRead = { enabled = false }
+        assertIs<PerformResult.Failed>(run())
+        assertTrue(executed.isEmpty())
+    }
+
+    @Test
     fun `stop and timeout during a blocking read cancel execution`() {
         onRead = { enabled = false }
         assertIs<PerformResult.Failed>(run())

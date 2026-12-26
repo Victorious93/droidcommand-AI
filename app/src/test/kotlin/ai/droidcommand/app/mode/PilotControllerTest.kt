@@ -10,8 +10,12 @@ import ai.droidcommand.agent.ToolRegistry
 import ai.droidcommand.agent.ToolResult
 import ai.droidcommand.agent.ToolSpec
 import ai.droidcommand.app.automation.RecordingApproval
+import ai.droidcommand.security.EmergencyStop
+import ai.droidcommand.security.InMemoryAuditLog
 import ai.droidcommand.security.JsonFileAuditLog
+import ai.droidcommand.security.OutstandingRemoteWork
 import ai.droidcommand.security.SecurityPolicy
+import ai.droidcommand.security.StopSource
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -202,6 +206,40 @@ class PilotControllerTest {
         val row = ActivityBoard.overview(activity.snapshot(), System.currentTimeMillis()).single()
         assertEquals(ActivityStatus.FAILED, row.status)
         assertEquals(1, row.failedSteps)
+    }
+
+    @Test
+    fun `notification stop records the reason without screen text and keeps remote work until ack`() {
+        val audit = InMemoryAuditLog()
+        val stop = EmergencyStop(auditLog = audit)
+        stop.registerRemoteWork(OutstandingRemoteWork("remote-1", "companion", "Tap Sign in"))
+        stop.setKeyCapture(ai.droidcommand.security.KeyCaptureStatus.GESTURE_OFF)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val controller = PilotController(
+            ToolRegistry().apply {
+                register(EchoTool())
+                register(HoldTool("hold_a", entered, release))
+            },
+            SecurityPolicy(),
+            RecordingApproval(answer = true),
+            JsonFileAuditLog(Files.createTempFile("pilot-audit-stop", ".jsonl")),
+            EngineModes(MemoryStore()),
+            activity,
+            stop,
+        )
+        controller.run("hold_a", "x=1")
+        assertTrue(entered.await(2, TimeUnit.SECONDS))
+        assertTrue(controller.state.value.keyCaptureNote.orEmpty().contains("on-screen Stop"))
+        controller.stop(StopSource.NOTIFICATION)
+        assertEquals("Stopped.", controller.state.value.result)
+        assertFalse(controller.state.value.running)
+        assertEquals(listOf("remote-1"), controller.state.value.outstandingRemote.map { it.id })
+        assertTrue(audit.all().any { it.type == ai.droidcommand.security.AuditEventType.RUN_STOPPED })
+        assertTrue(audit.all().none { it.detail.contains("Sign in") })
+        controller.acknowledgeRemote("remote-1")
+        assertTrue(controller.state.value.outstandingRemote.isEmpty())
+        release.countDown()
     }
 
     @Test

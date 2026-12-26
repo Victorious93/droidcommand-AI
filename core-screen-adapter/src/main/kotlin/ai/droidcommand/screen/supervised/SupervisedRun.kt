@@ -97,6 +97,9 @@ class SupervisedRun(
     private fun ingestPlan(observation: ScreenObservation, plan: () -> PlanResult): AfterPlan {
         if (!enabled()) return stopPlan("The switch was turned off.")
         val current = state
+        if (current is SupervisedState.Stopped || current is SupervisedState.Done || current is SupervisedState.HandedBack) {
+            return AfterPlan.Stopped(current.message())
+        }
         if (current !is SupervisedState.Reading) {
             return AfterPlan.Denied("No run is waiting for a step.")
         }
@@ -164,6 +167,7 @@ class SupervisedRun(
      */
     fun approve(stepId: String): ApproveDecision {
         if (!enabled()) return ApproveDecision.Denied("The switch was turned off.")
+        if (state is SupervisedState.Stopped) return ApproveDecision.Denied("The run was stopped.")
         val pending = (state as? SupervisedState.AwaitingApproval)?.pending
             ?: return ApproveDecision.Denied("There is no step waiting for approval.")
         if (pending.id != stepId) return ApproveDecision.Denied("That is not the current step.")
@@ -177,9 +181,18 @@ class SupervisedRun(
         }
         autoStepsInARow = 0
         recentScrolls.clear()
+        if (state is SupervisedState.Stopped) return ApproveDecision.Denied("The run was stopped.")
         state = SupervisedState.Executing(pending)
         return ApproveDecision.Run(pending)
     }
+
+    /** True only while this exact [expectedRunId] is still the live run and not stopped. */
+    fun isLive(expectedRunId: String): Boolean =
+        expectedRunId == runId &&
+            state !is SupervisedState.Stopped &&
+            state !is SupervisedState.Done &&
+            state !is SupervisedState.HandedBack &&
+            state !is SupervisedState.Idle
 
     fun executed(success: Boolean, detail: String): SupervisedDecision {
         val executing = state as? SupervisedState.Executing

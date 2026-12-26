@@ -42,6 +42,7 @@ enum class AssistantCapability(val wireName: String) {
     TALK_TO_PC("talkToPcEnabled"),
     FOLDED_THINKING("showFoldedThinkingEnabled"),
     FASTER_ENGINE_TOOLS("fasterEngineToolsEnabled"),
+    EMERGENCY_STOP_GESTURE("emergencyStopGestureEnabled"),
 }
 
 data class AssistantCapabilitySettings(
@@ -73,6 +74,8 @@ data class AssistantCapabilitySettings(
     val showFoldedThinkingEnabled: Boolean = false,
     /** Offer helper-bot tools to a faster-engine (LiteRT-LM) model, in the `<tool_call>` text format (plan R1 step 2). */
     val fasterEngineToolsEnabled: Boolean = false,
+    /** Opt-in double Volume Down emergency stop during an active Pilot or phone-control run. Default off. */
+    val emergencyStopGestureEnabled: Boolean = false,
 ) {
     fun isEnabled(capability: AssistantCapability): Boolean = when (capability) {
         AssistantCapability.MCP_CLIENT -> mcpClientEnabled
@@ -102,6 +105,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.TALK_TO_PC -> talkToPcEnabled
         AssistantCapability.FOLDED_THINKING -> showFoldedThinkingEnabled
         AssistantCapability.FASTER_ENGINE_TOOLS -> fasterEngineToolsEnabled
+        AssistantCapability.EMERGENCY_STOP_GESTURE -> emergencyStopGestureEnabled
     }
 
     /**
@@ -138,6 +142,7 @@ data class AssistantCapabilitySettings(
             AssistantCapability.TALK_TO_PC -> copy(talkToPcEnabled = enabled)
             AssistantCapability.FOLDED_THINKING -> copy(showFoldedThinkingEnabled = enabled)
             AssistantCapability.FASTER_ENGINE_TOOLS -> copy(fasterEngineToolsEnabled = enabled)
+            AssistantCapability.EMERGENCY_STOP_GESTURE -> copy(emergencyStopGestureEnabled = enabled)
         }
 
     /** Every [AssistantCapability] off. Used by settings-backup restore. */
@@ -191,6 +196,7 @@ data class AssistantCapabilitySettings(
                 talkToPcEnabled = reader.optionalBoolean(ConfigKeys.TALK_TO_PC_ENABLED),
                 showFoldedThinkingEnabled = reader.optionalBoolean(ConfigKeys.FOLDED_THINKING_ENABLED),
                 fasterEngineToolsEnabled = reader.optionalBoolean(ConfigKeys.FASTER_ENGINE_TOOLS_ENABLED),
+                emergencyStopGestureEnabled = reader.optionalBoolean(ConfigKeys.EMERGENCY_STOP_GESTURE_ENABLED),
             )
         }
     }

@@ -96,6 +96,10 @@ class SecureToolExecutor(
             return result
         }
 
+        if (isCancelled()) {
+            return deny("Stopped before dispatch", AuditEventType.RUN_STOPPED)
+        }
+
         if (mode != null && mode !in spec.allowedModes) {
             return deny("Tool '$toolName' is not available in $mode mode", AuditEventType.MODE_DENIED)
         }
@@ -114,8 +118,15 @@ class SecureToolExecutor(
 
             is PolicyDecision.RequireApproval -> {
                 stateMachine.transition(AgentState.AwaitingApproval(toolName, decision.reason))
+                if (isCancelled()) {
+                    return deny("Stopped before dispatch", AuditEventType.RUN_STOPPED)
+                }
                 val shown = SensitiveContentClassifier.protectPayload(input)
-                if (!approvalPrompt.requestApproval(toolName, shown, decision.reason)) {
+                val approved = approvalPrompt.requestApproval(toolName, shown, decision.reason)
+                if (isCancelled()) {
+                    return deny("Stopped before dispatch", AuditEventType.RUN_STOPPED)
+                }
+                if (!approved) {
                     return deny("User denied authorization: ${decision.reason}", AuditEventType.ACCESS_DENIED)
                 }
             }
@@ -123,6 +134,10 @@ class SecureToolExecutor(
             is PolicyDecision.AutoApproved -> autoApprovalNote = " (auto-approved ${decision.risk}: ${decision.reason})"
 
             PolicyDecision.Allow -> Unit
+        }
+
+        if (isCancelled()) {
+            return deny("Stopped before dispatch", AuditEventType.RUN_STOPPED)
         }
 
         return guardGrant(grantId, spec.grantCapability) {
@@ -143,6 +158,10 @@ class SecureToolExecutor(
                 if (!recorded) {
                     return deny("Audit log is at capacity; refusing to run '$toolName' unaudited", AuditEventType.ACCESS_DENIED)
                 }
+            }
+
+            if (isCancelled()) {
+                return deny("Stopped before dispatch", AuditEventType.RUN_STOPPED)
             }
 
             val result = delegate.run(toolName, input, retryPolicy, isCancelled, mode, effectiveInitiator)

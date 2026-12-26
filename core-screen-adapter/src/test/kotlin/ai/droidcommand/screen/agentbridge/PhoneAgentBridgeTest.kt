@@ -264,6 +264,37 @@ class PhoneAgentBridgeTest {
     }
 
     @Test
+    fun `stop while an approval is open and just before dispatch runs nothing`() {
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        lateinit var host: PhoneAgentBridge
+        val stopping = object : OwnerApprover by owner {
+            override fun approveStep(client: String, step: PendingStep, timeoutMs: Long): OwnerAnswer {
+                cancelled.set(true)
+                return OwnerAnswer.ALLOWED
+            }
+        }
+        host = PhoneAgentBridge(
+            { on },
+            phone,
+            stopping,
+            log,
+            nowMs = { now },
+            settleMs = 0,
+            sleep = {},
+            stopped = { cancelled.get() },
+        )
+        assertFalse(host.readScreen("claude-code").refused)
+        val r = host.act(
+            "claude-code",
+            mapOf("action" to "tap", "element" to idOf(notes, "New note").toString(), "reason" to "start a note"),
+        )
+        assertTrue(r.refused)
+        assertTrue(r.text.contains("stopped", ignoreCase = true))
+        assertTrue(phone.performed.isEmpty())
+        assertFalse(r.text.contains("New note"))
+    }
+
+    @Test
     fun `a refused screen read drops the preceding snapshot`() {
         assertFalse(bridge.readScreen("test").refused)
         phone.screens = mutableListOf(screen("com.example.shop", "Pay now"))
