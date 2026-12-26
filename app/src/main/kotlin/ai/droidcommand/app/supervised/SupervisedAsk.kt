@@ -4,6 +4,7 @@ import ai.droidcommand.agent.InMemoryConversationStore
 import ai.droidcommand.app.litert.LiteRtModelRuntime
 import ai.droidcommand.app.localmodels.LocalModelRuntime
 import ai.droidcommand.config.EncryptedSecretsVault
+import ai.droidcommand.llm.ModelInputGuard
 import ai.droidcommand.llm.factory.ChatResult
 import ai.droidcommand.llm.factory.ChatSession
 import ai.droidcommand.llm.factory.CloudPromptClient
@@ -38,10 +39,11 @@ class SupervisedAsk @Inject constructor(
     private val liteRtModels: LiteRtModelRuntime,
 ) {
     fun complete(prompt: String): SupervisedAskResult {
+        val safe = ModelInputGuard.protectText(prompt)
         val result = if (inference.policy().routed) {
-            inference.ask(FEATURE, prompt)
+            inference.ask(FEATURE, safe)
         } else {
-            manual(prompt)
+            manual(safe)
         }
         return when (result) {
             is ChatResult.Reply -> SupervisedAskResult.Text(result.text)

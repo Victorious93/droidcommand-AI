@@ -9,6 +9,7 @@ import ai.droidcommand.llm.LlmConfig
 import ai.droidcommand.llm.LlmProvider
 import ai.droidcommand.llm.LlmRequest
 import ai.droidcommand.llm.LlmResponse
+import ai.droidcommand.llm.ModelInputGuard
 import ai.droidcommand.llm.ProviderType
 import ai.droidcommand.remote.HttpTransport
 
@@ -38,7 +39,9 @@ class CloudPromptClient(
             model = model.trim().ifEmpty { spec.defaultModel },
             authToken = { vault.getSecret(spec.secretId) },
         )
-        val request = LlmRequest(systemPrompt = null, messages = listOf(Message(Role.USER, prompt.trim())))
+        val request = ModelInputGuard.protect(
+            LlmRequest(systemPrompt = null, messages = listOf(Message(Role.USER, prompt.trim()))),
+        )
         val response = try {
             providerFor(spec, config).complete(request)
         } catch (e: Exception) {

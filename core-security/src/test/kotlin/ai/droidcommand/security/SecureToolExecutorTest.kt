@@ -15,6 +15,7 @@ import ai.droidcommand.agent.ToolResult
 import ai.droidcommand.agent.ToolSpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -28,9 +29,12 @@ private class RecordingSecureLogger : Logger {
 private class CountingTool(override val spec: ToolSpec) : Tool {
     var invocations = 0
         private set
+    var lastInput: Map<String, String> = emptyMap()
+        private set
 
     override fun execute(input: Map<String, String>): ToolResult {
         invocations++
+        lastInput = input
         return ToolResult.Success("ran")
     }
 }
@@ -601,5 +605,51 @@ class SecureToolExecutorTest {
         val event = logger.events.single { it.message == "secure_tool_denied" }
         assertEquals(LogLevel.WARN, event.level)
         assertEquals("INITIATOR_DENIED", event.fields["auditType"])
+    }
+
+    @Test
+    fun `approval and audit never see synthetic secrets, but the tool still receives the original input`() {
+        val spec = ToolSpec(name = "send-secret", description = "d", securityLevel = SecurityLevel.SENSITIVE)
+        var seenInput: Map<String, String>? = null
+        val prompt = object : ApprovalPrompt {
+            override fun requestApproval(reason: String): Boolean = error("reason-only form must not be what the executor calls")
+
+            override fun requestApproval(toolName: String, input: Map<String, String>, reason: String): Boolean {
+                seenInput = input
+                return true
+            }
+        }
+        val tool = CountingTool(spec)
+        val registry = ToolRegistry().apply { register(tool) }
+        val stateMachine = AgentStateMachine()
+        val delegate = ToolExecutor(registry, stateMachine, sleep = { })
+        val audit = InMemoryAuditLog()
+        val logger = RecordingSecureLogger()
+        val secure = SecureToolExecutor(
+            registry,
+            delegate,
+            stateMachine,
+            SecurityPolicyEnforcer(SecurityPolicy()),
+            prompt,
+            auditLog = audit,
+            logger = logger,
+        )
+        val original = mapOf(
+            "password" to "SuperSecretPassw0rd!",
+            "token" to "sk-abcdefghijklmnopqrstuvwx",
+            "note" to "Bearer abcdefghijklmnopqrstuv cvv 123",
+        )
+
+        val result = secure.run("send-secret", original)
+
+        assertIs<ToolResult.Success>(result)
+        assertEquals(original, tool.lastInput)
+        val shown = seenInput!!
+        assertEquals("[redacted]", shown["password"])
+        assertEquals("[redacted]", shown["token"])
+        assertFalse(shown.values.joinToString().contains("abcdefghijklmnopqrstuv"))
+        assertFalse(shown.values.joinToString().contains("cvv 123"))
+        assertTrue(audit.all().none { "SuperSecretPassw0rd!" in it.detail || "sk-abcdefghijklmnopqrstuvwx" in it.detail })
+        assertTrue(logger.events.none { event -> event.fields.values.any { "SuperSecretPassw0rd!" in it } })
     }
 }

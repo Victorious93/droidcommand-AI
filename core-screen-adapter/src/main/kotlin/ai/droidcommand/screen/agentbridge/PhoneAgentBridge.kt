@@ -11,6 +11,7 @@ import ai.droidcommand.screen.supervised.PerformResult
 import ai.droidcommand.screen.supervised.PhoneScreenAccess
 import ai.droidcommand.screen.supervised.PhoneStepExecutor
 import ai.droidcommand.screen.supervised.ScreenObservation
+import ai.droidcommand.screen.supervised.SecretRedaction
 import ai.droidcommand.screen.supervised.SupervisedLimits
 import ai.droidcommand.screen.supervised.SupervisedReceipt
 import ai.droidcommand.screen.supervised.SupervisedRun
@@ -138,7 +139,7 @@ class PhoneAgentBridge(
         return BridgeReply(
             buildString {
                 appendLine("Steps used: ${s.steps} of ${SupervisedLimits.MAX_STEPS}. Each step needs the owner's Allow on the phone.")
-                append(observation.labelledForModel())
+                append(SecretRedaction.protectPrompt(observation.labelledForModel()))
             },
         )
     }

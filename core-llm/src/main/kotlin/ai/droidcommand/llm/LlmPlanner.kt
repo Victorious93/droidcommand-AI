@@ -22,12 +22,14 @@ class LlmPlanner(private val provider: LlmProvider) : Planner {
         availableTools: List<ToolSpec>,
         lastObservation: ToolResult?,
     ): PlannerDecision {
-        val request = LlmRequest(
-            systemPrompt = context.systemPrompt,
-            messages = context.messages,
-            tools = availableTools,
-            temperature = provider.config.temperature,
-            maxOutputTokens = provider.config.maxOutputTokens,
+        val request = ModelInputGuard.protect(
+            LlmRequest(
+                systemPrompt = context.systemPrompt,
+                messages = context.messages,
+                tools = availableTools,
+                temperature = provider.config.temperature,
+                maxOutputTokens = provider.config.maxOutputTokens,
+            ),
         )
         return when (val response = provider.complete(request)) {
             is LlmResponse.ToolCall -> PlannerDecision.InvokeTool(response.toolName, response.input)
