@@ -9,6 +9,7 @@ import ai.droidcommand.app.mode.EngineModes
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.prefs.CodingTunnelChoice
 import ai.droidcommand.app.quickcommands.QuickCommandRuntime
+import ai.droidcommand.app.supervised.DcaAccessibilityService
 import ai.droidcommand.app.supervised.agent.PhoneAgentHost
 import ai.droidcommand.app.triggers.TriggerRuntime
 import ai.droidcommand.app.ui.chat.ToolbarToggle
@@ -24,6 +25,7 @@ import ai.droidcommand.llm.factory.SecretSlot
 import ai.droidcommand.llm.factory.WebSearchCatalog
 import ai.droidcommand.llm.litert.LiteRtBackendKind
 import ai.droidcommand.llm.local.HuggingFaceGgufClient
+import ai.droidcommand.security.EmergencyStop
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +49,7 @@ class SettingsViewModel @Inject constructor(
     private val triggers: TriggerRuntime,
     private val liteRtSettings: LiteRtSettings,
     private val phoneAgent: PhoneAgentHost,
+    private val emergencyStop: EmergencyStop,
 ) : ViewModel() {
     val modeState: StateFlow<EngineModeState> = modes.state
     private val mutableStatus = MutableStateFlow(CloudProviderCatalog.all.associateWith { statusOf(it.secretId) })
@@ -183,6 +186,13 @@ class SettingsViewModel @Inject constructor(
 
     fun setFasterEngineToolsEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(fasterEngineToolsEnabled = enabled))
+        refreshCapabilities()
+    }
+
+    fun setEmergencyStopGestureEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(emergencyStopGestureEnabled = enabled))
+        DcaAccessibilityService.applyGestureSwitch(enabled)
+        DcaAccessibilityService.refreshKeyCapture(emergencyStop, capabilityStore)
         refreshCapabilities()
     }
 
