@@ -54,7 +54,7 @@ object StepPlanner {
         appendLine("Never type passwords or card numbers.")
         appendLine("Never control DroidCommand's own cards or VictoryPed, VictorLink64, MatchVictorious, VictorOps Zombies.")
         appendLine()
-        append(observation.labelledForModel())
+        append(SecretRedaction.protectPrompt(observation.labelledForModel()))
     }
 
     private fun tap(fields: Map<String, String>, observation: ScreenObservation, reason: String): PlanResult {

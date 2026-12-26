@@ -181,6 +181,9 @@ fun SupervisedScreen(viewModel: SupervisedViewModel = hiltViewModel()) {
                     Text("Approve this step?", style = MaterialTheme.typography.titleMedium)
                     Text("Step ${pending.index}", style = MaterialTheme.typography.bodySmall)
                     Text(pending.approvalText(), style = MaterialTheme.typography.bodyMedium)
+                    ui.screenshotOmittedNotice?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("supervised_screenshot_omitted"))
+                    }
                     Thumb(ui.beforePath, "Before")
                     DroidPrimaryButton(
                         onClick = {
@@ -199,6 +202,10 @@ fun SupervisedScreen(viewModel: SupervisedViewModel = hiltViewModel()) {
         if (ui.afterPath != null) {
             SectionLabel("After")
             Thumb(ui.afterPath, "After")
+        } else if (ui.pending == null) {
+            ui.screenshotOmittedNotice?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("supervised_screenshot_omitted_after"))
+            }
         }
 
         if (ui.recordAndReplay && ui.canSave) {
