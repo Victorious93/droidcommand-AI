@@ -287,6 +287,37 @@ class SupervisedRunTest {
         assertIs<AfterPlan.AwaitingApproval>(s.ingestModel("""{"action":"scroll","direction":"down","reason":"look"}""", results))
     }
 
+    private fun withClock(screen: ScreenObservation, time: String, pkg: String = "com.android.systemui", id: String = "com.android.systemui:id/clock") =
+        screen.copy(
+            elements = screen.elements + screen.elements.first().copy(
+                id = 99, text = time, contentDescription = "", resourceId = id, packageName = pkg, clickable = false,
+            ),
+        )
+
+    @Test
+    fun `a ticking status bar clock does not make an unchanged screen look new`() {
+        val s = run()
+        s.start("find it")
+        ranOn(s, withClock(maps, "10:01"), 1)
+        ranOn(s, withClock(maps, "10:02"), 1)
+        ranOn(s, withClock(maps, "10:03"), 1)
+        val fourth = withClock(maps, "10:04")
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(fourth))
+        assertIs<AfterPlan.HandBack>(s.ingestModel("""{"action":"tap","element":1,"reason":"go"}""", fourth))
+    }
+
+    @Test
+    fun `a clock inside the app is content, so a change there is progress`() {
+        val s = run()
+        s.start("find it")
+        ranOn(s, withClock(maps, "10:01", pkg = maps.packageName, id = "app:id/clock"), 1)
+        ranOn(s, withClock(maps, "10:02", pkg = maps.packageName, id = "app:id/clock"), 1)
+        ranOn(s, withClock(maps, "10:03", pkg = maps.packageName, id = "app:id/clock"), 1)
+        val fourth = withClock(maps, "10:04", pkg = maps.packageName, id = "app:id/clock")
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(fourth))
+        assertIs<AfterPlan.AwaitingApproval>(s.ingestModel("""{"action":"tap","element":1,"reason":"go"}""", fourth))
+    }
+
     @Test
     fun `AskModel prompt never contains synthetic secrets or a screenshot path`() {
         val dirty = UiDumpParser.parse(
