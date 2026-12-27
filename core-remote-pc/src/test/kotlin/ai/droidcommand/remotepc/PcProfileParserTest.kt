@@ -15,9 +15,9 @@ class PcProfileParserTest {
         val result = PcProfileParser.parseRow(row(c.LAST_SEEN_HOST to "100.101.7.12", c.LAST_SEEN_AT to "1762755700000", c.REACHABLE to "1", c.CALLER_ENROLLED to "0"))
         val p = assertIs<PcRowResult.Ok>(result).profile
         assertEquals("7Q2M4KX9TB5N", p.profileId)
-        assertEquals("don-ubuntu", p.name)
-        assertEquals("don", p.user)
-        assertEquals(listOf("192.168.1.42", "don-ubuntu.local", "100.101.7.12"), p.hosts)
+        assertEquals("alex-ubuntu", p.name)
+        assertEquals("alex", p.user)
+        assertEquals(listOf("192.168.1.42", "alex-ubuntu.local", "100.101.7.12"), p.hosts)
         assertEquals(22, p.port)
         assertEquals(listOf(HK), p.hostKeys)
         assertEquals(setOf("sftp"), p.caps)
