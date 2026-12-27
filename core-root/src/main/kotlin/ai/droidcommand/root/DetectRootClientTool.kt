@@ -22,7 +22,7 @@ import ai.droidcommand.agent.ToolSpec
  * never an access decision and not proof that root works.
  */
 class DetectRootClientTool(
-    private val detector: SuClientDetector = SuClientDetector(),
+    private val detector: SuClientCheck = SuClientDetector(),
     grantCapability: String? = null,
 ) : Tool {
     override val spec = ToolSpec(
@@ -38,7 +38,10 @@ class DetectRootClientTool(
     override fun execute(input: Map<String, String>): ToolResult {
         val report = detector.detect()
         return when (report.family) {
-            SuClientFamily.UNAVAILABLE -> ToolResult.Failure("The su version check could not run (no su, nonzero exit, timeout or oversized reply).")
+            SuClientFamily.UNAVAILABLE -> ToolResult.Failure(
+                report.reason?.let { "The su version check could not run: $it" }
+                    ?: "The su version check could not run (no su, nonzero exit, timeout or oversized reply).",
+            )
             else -> ToolResult.Success(describe(report))
         }
     }
