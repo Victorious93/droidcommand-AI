@@ -27,6 +27,8 @@ FORBIDDEN = [
     (r"\bProcessBuilder\s*\(", "spawns a process in DroidCommand's own sandbox"),
     (r"Runtime\.getRuntime\(\)\s*\.exec\s*\(", "spawns a process in DroidCommand's own sandbox"),
     (r"\bAllowlistShellExecutor\s*\{", "AllowlistShellExecutor must be given the VictorSuite TermuxExecutor"),
+    (r"\bSuClientDetector\b", "runs su -v in DroidCommand's own process; use VictorSuiteSuClientCheck"),
+    (r"\bDetectRootClientTool\s*\(\s*\)", "the default detector runs su in DroidCommand's own process; pass VictorSuiteSuClientCheck"),
 ]
 
 # (path relative to app/src/main, pattern) -> reason. Keep this list short and specific.
