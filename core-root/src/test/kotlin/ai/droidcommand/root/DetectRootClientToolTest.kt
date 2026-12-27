@@ -134,3 +134,14 @@ class DetectRootClientToolTest {
         assertTrue(ok.output.contains("APatch 11039"))
     }
 }
+
+class DetectRootClientToolReasonTest {
+    @Test fun anotherCheckCanBePluggedInAndItsReasonIsShown() {
+        val tool = DetectRootClientTool(SuClientCheck { SuClientReport(SuClientFamily.UNAVAILABLE, null, "it was declined in VictorSuite") })
+        val r = tool.execute(emptyMap())
+        kotlin.test.assertIs<ai.droidcommand.agent.ToolResult.Failure>(r)
+        kotlin.test.assertTrue(r.reason.contains("it was declined in VictorSuite"))
+        val ok = DetectRootClientTool(SuClientCheck { parseSuClientResponse("27.0:MAGISKSU") }).execute(emptyMap())
+        kotlin.test.assertIs<ai.droidcommand.agent.ToolResult.Success>(ok)
+    }
+}
