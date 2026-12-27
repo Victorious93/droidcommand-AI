@@ -593,8 +593,13 @@ DroidCommand AI
 │                            (ROOT level, owner approval every time).
 │                            Registered in the CLI (2026-12-25), where ROOT is
 │                            never granted, so it is refused and `su` never
-│                            runs; not registered in :app yet. NEXT: the :app
-│                            registration and an explicit-tap screen
+│                            runs. Registered in :app (2026-12-27) with
+│                            VictorSuiteSuClientCheck: VictorSuite's shell
+│                            broker runs `su -v` as a root one-shot after the
+│                            owner approves on VictorSuite's screen; the app
+│                            never spawns su (shell-route guard forbids
+│                            SuClientDetector and the default constructor in
+│                            :app). NEXT: an explicit-tap screen
 │                            (FLEET_REMAINING_WORK.md P2).
 │
 ├── core-termux               (added 2026-09-13) Fills
