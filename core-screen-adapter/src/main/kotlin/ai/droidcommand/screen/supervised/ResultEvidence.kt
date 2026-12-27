@@ -2,7 +2,8 @@ package ai.droidcommand.screen.supervised
 
 /**
  * Pure checks that turn a claimed side effect plus a FRESH reading into a [StepOutcome]
- * (Pilot roadmap P0 item 2, second slice: launch, install, transfer and delivery claims).
+ * (Pilot roadmap P0 item 2: launch, install, transfer and delivery claims in the second slice; settings read-back and
+ * value-and-unit claims in the third).
  *
  * Rules shared by every function here:
  * - An executor failure is [StepOutcome.FAILED] whatever the reading says.
@@ -19,6 +20,12 @@ object ResultEvidence {
 
     /** Destination file state read back after a transfer or download. */
     data class FileState(val path: String, val sizeBytes: Long, val sha256: String? = null)
+
+    /** A setting read back from the device after a change; [key] names what was read. */
+    data class SettingState(val key: String, val value: String)
+
+    /** A value read from a field on screen or from a service, with the field it came from and its unit, if any. */
+    data class Reading(val field: String, val value: String, val unit: String? = null)
 
     /** A delivery receipt reported by the receiving side. */
     data class Receipt(val messageId: String, val delivered: Boolean)
@@ -72,5 +79,43 @@ object ResultEvidence {
         receipt == null || receipt.messageId != messageId -> StepOutcome.UNVERIFIED
         receipt.delivered -> StepOutcome.VERIFIED
         else -> StepOutcome.FAILED
+    }
+
+    /**
+     * A settings change is proven only by reading the same setting back. A reading of a different key is not proof
+     * (the field asked for was not read), so it stays [StepOutcome.UNVERIFIED]; the same key with another value is
+     * [StepOutcome.FAILED]. Values compare after trimming and collapsing runs of whitespace, exactly otherwise.
+     */
+    fun setting(executed: Boolean, key: String, expectedValue: String, observed: SettingState?): StepOutcome = when {
+        !executed -> StepOutcome.FAILED
+        observed == null || observed.key != key -> StepOutcome.UNVERIFIED
+        sameValue(observed.value, expectedValue) -> StepOutcome.VERIFIED
+        else -> StepOutcome.FAILED
+    }
+
+    /**
+     * A claimed value is checked against a fresh reading of the relevant field AND unit. A reading of another field
+     * is no proof ([StepOutcome.UNVERIFIED]); so is a reading in another unit, because no conversion is attempted
+     * here (5 km is not shown to equal 3 mi, nor to differ from it). A claim with a unit and a reading with none,
+     * or the reverse, also stays unverified. Same field and unit with another value is [StepOutcome.FAILED].
+     * Numbers compare by value ("5" equals "5.0"); anything else compares as trimmed text.
+     */
+    fun value(executed: Boolean, field: String, expectedValue: String, expectedUnit: String?, observed: Reading?): StepOutcome = when {
+        !executed -> StepOutcome.FAILED
+        observed == null || observed.field != field -> StepOutcome.UNVERIFIED
+        !sameUnit(observed.unit, expectedUnit) -> StepOutcome.UNVERIFIED
+        sameValue(observed.value, expectedValue) -> StepOutcome.VERIFIED
+        else -> StepOutcome.FAILED
+    }
+
+    private fun sameUnit(a: String?, b: String?): Boolean = a?.trim().orEmpty() == b?.trim().orEmpty()
+
+    private fun sameValue(a: String, b: String): Boolean {
+        val x = a.trim()
+        val y = b.trim()
+        val nx = x.toBigDecimalOrNull()
+        val ny = y.toBigDecimalOrNull()
+        if (nx != null && ny != null) return nx.compareTo(ny) == 0
+        return x.replace(Regex("\\s+"), " ") == y.replace(Regex("\\s+"), " ")
     }
 }
