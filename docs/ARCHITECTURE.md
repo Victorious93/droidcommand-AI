@@ -2116,4 +2116,4 @@ that are deliberately **not** `FleetCatalog` members, so they never enter the Fl
 JVM-tested; `:app` compiled and launched on the CI emulator, **never run on a phone**. What each repo must publish for a button to work:
 `docs/FLEET_DOWNLOADS.md`.
 
-| core-screen-adapter: `ResultEvidence` (Pilot P0 item 2, 2026-12-27) | IMPLEMENTED (JVM tests written, not run locally; CI first run) — NOT RUNTIME VERIFIED | Pure launch/install/transfer/delivery claim checks returning `StepOutcome`; missing proof is `UNVERIFIED`, never retried. Not yet wired into runs. |
+| core-screen-adapter: `ResultEvidence` (Pilot P0 item 2, 2026-12-27) | IMPLEMENTED (JVM tests written, not run locally; CI first run) — NOT RUNTIME VERIFIED | Pure launch/install/transfer/delivery/setting/value claim checks returning `StepOutcome`; missing proof is `UNVERIFIED`, never retried. Not yet wired into runs. |
