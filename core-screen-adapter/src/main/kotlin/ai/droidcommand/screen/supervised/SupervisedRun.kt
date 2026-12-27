@@ -268,12 +268,22 @@ private fun actionKey(a: PhoneAction): Any = when (a) {
     is PhoneAction.HandBack -> "handback"
 }
 
-/** What "the screen did not change" means: same app, same labelled elements. Capture time and screenshot path are ignored. */
+/**
+ * What "the screen did not change" means: same app, same labelled elements. Capture time and screenshot path are
+ * ignored, and so is the system status-bar clock, which ticks every minute and says nothing about progress.
+ */
 private data class ScreenKey(val packageName: String, val elements: List<LabeledElement>) {
     companion object {
-        fun of(o: ScreenObservation) = ScreenKey(o.packageName, o.elements)
+        fun of(o: ScreenObservation) = ScreenKey(o.packageName, o.elements.filterNot(::isStatusBarClock))
     }
 }
+
+/**
+ * The status-bar clock: an element of the system UI package whose resource name is "clock" (for example
+ * `com.android.systemui:id/clock`). A clock inside an app is the app's content and is not matched.
+ */
+internal fun isStatusBarClock(e: LabeledElement): Boolean =
+    e.packageName == "com.android.systemui" && e.resourceId.substringAfterLast('/').equals("clock", ignoreCase = true)
 
 /** Times one step may run in a row on an unchanged screen before the next proposal of it is handed back. */
 private const val MAX_UNCHANGED_REPEATS = 3
