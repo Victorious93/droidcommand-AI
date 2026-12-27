@@ -58,19 +58,37 @@ class BrokerOneShot(
             override fun onState(state: String, reason: String?, binding: String?) {
                 synchronized(lock) {
                     when (state) {
-                        "open" -> if (binding != expectBinding) { bindingOk = false; endState = "failed"; endReason = "VictorSuite approved different parameters"; done.countDown() }
-                        "denied", "revoked", "expired", "failed", "closed" -> { if (endState == null) { endState = state; endReason = reason }; done.countDown() }
+                        "open" -> if (binding != expectBinding) {
+                            bindingOk = false
+                            endState = "failed"
+                            endReason = "VictorSuite approved different parameters"
+                            done.countDown()
+                        }
+                        "denied", "revoked", "expired", "failed", "closed" -> {
+                            if (endState == null) {
+                                endState = state
+                                endReason = reason
+                            }
+                            done.countDown()
+                        }
                     }
                 }
             }
+
             override fun onOutput(data: ByteArray, channel: String) {
                 if (channel != "stdout" && channel != "tty") return
                 synchronized(lock) {
                     val room = maxStdoutChars - out.length
                     val text = String(data, Charsets.UTF_8)
-                    if (text.length > room) { out.append(text, 0, room.coerceAtLeast(0)); truncated = true } else out.append(text)
+                    if (text.length > room) {
+                        out.append(text, 0, room.coerceAtLeast(0))
+                        truncated = true
+                    } else {
+                        out.append(text)
+                    }
                 }
             }
+
             override fun onExit(status: Int) {
                 synchronized(lock) { exit = status }
             }
@@ -82,7 +100,10 @@ class BrokerOneShot(
             return Outcome.TimedOut
         }
         synchronized(lock) {
-            if (!bindingOk) { broker.close(sid, "binding mismatch"); return Outcome.NotRun(endReason ?: "binding mismatch") }
+            if (!bindingOk) {
+                broker.close(sid, "binding mismatch")
+                return Outcome.NotRun(endReason ?: "binding mismatch")
+            }
             val code = exit
             return when {
                 endState == "denied" -> Outcome.Declined(endReason)

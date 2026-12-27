@@ -24,7 +24,9 @@ class BrokerOneShotTest {
         override fun input(sessionId: String, data: ByteArray) = Unit
         override fun resize(sessionId: String, cols: Int, rows: Int) = Unit
         override fun signal(sessionId: String, name: String) = Unit
-        override fun close(sessionId: String, reason: String) { closed += sessionId }
+        override fun close(sessionId: String, reason: String) {
+            closed += sessionId
+        }
     }
 
     private var n = 0
