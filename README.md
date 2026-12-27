@@ -156,6 +156,7 @@ here unless the audit says what was actually run.
 | 🎙️ **Voice** | STT/TTS logic and on-device neural voice wrappers (never run on a device) |
 | 💬 **Communications** | `core-communications`: owner-grant based `communications.*` capabilities for VictorBots/VictorSMS — JVM-tested; Android transport built but never run ([`docs/COMPANION_COMMS.md`](docs/COMPANION_COMMS.md)) |
 | ⚙️ **System Settings** | Typed System/Secure/Global editor with journal, readback and rollback, plus whole-table JSON backups with a restore preview ([`docs/SYSTEM_SETTINGS.md`](docs/SYSTEM_SETTINGS.md)) |
+| 🧩 **Small-model broker** | Phase 2 groundwork so phones with 3 to 4 GB of RAM can run small task models without hurting RAM stability, with VictorSMS always first. The contract, a pure-JVM simulation, and an Advanced settings preview live under `core-llm-local/.../broker/`. Models → **Advanced** shows the settings, can switch the VictorSMS priority lock and thermal back-off, and has **Reset to defaults**. Choices are not saved and are not connected to real model runs. The simulation keeps one resident base model and switches tasks by hot-swapping a LoRA adapter; VictorSMS jobs run before other waiting jobs; SMS jobs never go to a PC; every result is a draft for approval (`needsApproval = true`, `sent = false`). Not wired to llama.cpp, LiteRT-LM or the real model runtime, and not tested on a phone or emulator. See [`docs/SMALL_MODEL_BROKER.md`](docs/SMALL_MODEL_BROKER.md) |
 | 💳 **Billing** | Entitlement logic (`core-billing`); Play Billing glue and UI not built |
 | ⌨️ **CLI** | Device-free Pilot/Forge entrypoint (`:cli`) |
 
@@ -319,6 +320,7 @@ docs/                Architecture, audit, security, fleet, manual, integration p
 | [`docs/SIGNING.md`](docs/SIGNING.md) | Debug vs release signing |
 | [`docs/KAI_INTEGRATION.md`](docs/KAI_INTEGRATION.md) · [`docs/KAI_INTEGRATION_PLAN.md`](docs/KAI_INTEGRATION_PLAN.md) | Kai capability map and phased plan (Phase 2 needs owner approval) |
 | [`docs/QUICK_OFFLINE_COMMANDS.md`](docs/QUICK_OFFLINE_COMMANDS.md) | Short on-phone commands (flashlight, volume, alarm) after a confirm tap |
+| [`docs/SMALL_MODEL_BROKER.md`](docs/SMALL_MODEL_BROKER.md) | Small-model broker contract, JVM simulation and Advanced settings preview |
 
 ## 🏷️ Status conventions
 
