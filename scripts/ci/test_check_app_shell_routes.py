@@ -21,6 +21,8 @@ BAD = {
     "process_builder": 'ProcessBuilder("sh", "-c", cmd).start()',
     "runtime_exec": 'Runtime.getRuntime().exec("sh")',
     "allowlist_without_termux": "AllowlistShellExecutor { setOf(\"ls\") }",
+    "in_process_su_check": "register(DetectRootClientTool(SuClientDetector()))",
+    "default_root_check": "register(DetectRootClientTool())",
 }
 
 
@@ -41,7 +43,8 @@ class GuardTest(unittest.TestCase):
 
     def test_comments_and_the_null_root_tool_pass(self):
         root = self.tree("// ProcessBuilderShellExecutor in a comment\n * ShizukuTool.all(shell)\nregister(RootTool(NullRootExecutor()))\n"
-                         "register(AutomationShellTool(AllowlistShellExecutor(termux) { advanced.shellAllowlist() }))")
+                         "register(AutomationShellTool(AllowlistShellExecutor(termux) { advanced.shellAllowlist() }))\n"
+                         "register(DetectRootClientTool(VictorSuiteSuClientCheck { BrokerOneShot(broker) }))")
         self.assertEqual(guard.scan(root), [])
 
     def test_allowlisted_file_only_allows_its_own_pattern(self):
