@@ -24,7 +24,14 @@ enum class SuClientFamily(val label: String) {
 data class SuClientReport(
     val family: SuClientFamily,
     val version: String?,
+    /** For [SuClientFamily.UNAVAILABLE] only: why the check could not run, in words safe to show the owner. */
+    val reason: String? = null,
 )
+
+/** One way to run the `su -v` check. [SuClientDetector] runs it in this process; the Android app routes it through VictorSuite. */
+fun interface SuClientCheck {
+    fun detect(): SuClientReport
+}
 
 private val SU_VERSION_LINE = Regex("[A-Za-z0-9._+() -]{1,96}:(MAGISKSU|KernelSU|APatch)")
 private val NUMERIC_VERSION = Regex("[0-9]{1,8}(?:\\.[0-9]{1,8}){0,3}")
@@ -52,7 +59,8 @@ fun parseSuClientResponse(raw: String?): SuClientReport {
 }
 
 /**
- * Runs `su -v` once and classifies the answer with [parseSuClientResponse].
+ * Runs `su -v` once in THIS process and classifies the answer with [parseSuClientResponse]. For the JVM `cli` only: the
+ * Android app must not spawn su itself (scripts/ci/check_app_shell_routes.py) and uses a VictorSuite-routed [SuClientCheck].
  *
  * Explicit use only: on a real device, invoking `su` can show the root
  * manager's authorization prompt, so this must never run from a passive or
@@ -65,8 +73,10 @@ class SuClientDetector(
     private val suExecutable: String = "su",
     private val timeoutMillis: Long = 5_000,
     private val maxResponseChars: Int = 128,
-) {
-    fun detect(isCancelled: () -> Boolean = { false }): SuClientReport {
+) : SuClientCheck {
+    override fun detect(): SuClientReport = detect { false }
+
+    fun detect(isCancelled: () -> Boolean): SuClientReport {
         val result = runProcess(listOf(suExecutable, "-v"), timeoutMillis, isCancelled)
         val raw = (result as? ProcessRunResult.Ran)
             ?.takeIf { it.exitCode == 0 }

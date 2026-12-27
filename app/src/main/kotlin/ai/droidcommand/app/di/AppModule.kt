@@ -123,6 +123,7 @@ import ai.droidcommand.remotecontrol.RemoteStatusTray
 import ai.droidcommand.remotecontrol.ReplayGuard
 import ai.droidcommand.remotecontrol.StubRemoteActionExecutor
 import ai.droidcommand.remotecontrol.UnifiedLocalBackupStore
+import ai.droidcommand.root.DetectRootClientTool
 import ai.droidcommand.root.NullRootExecutor
 import ai.droidcommand.root.RootTool
 import ai.droidcommand.security.ApprovalPrompt
@@ -316,6 +317,14 @@ object AppModule {
             ),
         )
         register(RootTool(NullRootExecutor()))
+        // Which root manager answers `su -v`: VictorSuite runs it after the owner approves (never this process). Root-gated like RootTool.
+        register(
+            DetectRootClientTool(
+                ai.droidcommand.app.root.VictorSuiteSuClientCheck {
+                    ai.droidcommand.fleet.worker.BrokerOneShot(ai.droidcommand.app.fleet.VictorSuiteBrokerClient(context))
+                },
+            ),
+        )
         register(TermuxTool(termux))
         register(VictorSuiteBuildReadinessTool(termux))
         // Fixed-purpose Shizuku operations only. The arbitrary-command kind (run_shizuku_command) is not registered: a privileged
