@@ -21,6 +21,19 @@ object BlockedButtons {
         "install",
         "install anyway",
         "confirm payment",
+        // Orders, subscriptions and money transfers (Pilot P0 item 3: ambiguous sends or purchases).
+        "place order",
+        "place your order",
+        "order now",
+        "confirm order",
+        "submit order",
+        "complete order",
+        "subscribe",
+        "start free trial",
+        "donate",
+        "donate now",
+        "send money",
+        "transfer money",
     )
 
     fun blockedLabel(raw: String): String? {

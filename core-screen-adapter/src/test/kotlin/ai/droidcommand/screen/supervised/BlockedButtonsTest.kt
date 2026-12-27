@@ -34,4 +34,25 @@ class BlockedButtonsTest {
         assertNull(BlockedButtons.blockedLabel(""))
         assertNull(BlockedButtons.blockedLabel("   "))
     }
+
+    @Test
+    fun `order, subscription and money-transfer labels are blocked`() {
+        val labels = listOf(
+            "Place order", "Place your order", "Order now", "Confirm order", "Submit order",
+            "Complete order", "Subscribe", "Start free trial", "Donate", "Donate now",
+            "Send money", "Transfer money", "Subscribe now",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+    }
+
+    @Test
+    fun `look-alike labels that do not send or buy stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Unsubscribe"))
+        assertFalse(BlockedButtons.isBlocked("Orders"))
+        assertFalse(BlockedButtons.isBlocked("Order history"))
+        assertFalse(BlockedButtons.isBlocked("Donations"))
+        assertFalse(BlockedButtons.isBlocked("Subscriptions"))
+    }
 }
