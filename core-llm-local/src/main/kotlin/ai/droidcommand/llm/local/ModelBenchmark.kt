@@ -37,6 +37,12 @@ class ModelBenchmark(private val nanoTime: () -> Long = System::nanoTime) {
     }
 }
 
+/** Fixed, offline exercises. No chat history, tools or free-form prompts. */
+enum class LabTask(val title: String, val prompt: String, internal val expected: String) {
+    LAST_WORD("Last word", "Return only the last word of: amber blue green", "green"),
+    QUANTITY("Quantity", "Send 3 boxes to Albany. Return only the number of boxes as a digit.", "3"),
+}
+
 /** Warm-run measurements. A backend callback is not necessarily one tokenizer token. */
 data class WarmBenchmarkSample(
     val backend: BackendKind,
@@ -46,12 +52,14 @@ data class WarmBenchmarkSample(
     /** Highest observed resident memory for the app process, including the already-loaded model. */
     val observedPeakRssBytes: Long? = null,
     val generatedTokens: Int? = null,
+    val exactMatch: Boolean? = null,
 )
 
 internal fun measureWarmBenchmark(
     backend: InferenceBackend,
     cancelled: () -> Boolean,
     memoryProbe: ProcessMemoryProbe? = null,
+    task: LabTask? = null,
     nanoTime: () -> Long,
 ): WarmBenchmarkSample? {
     if (cancelled()) return null
@@ -62,8 +70,10 @@ internal fun measureWarmBenchmark(
     var first: Long? = null
     var deltas = 0
     val maxTokens = 32
+    val answer = task?.let { StringBuilder() }
+    var truncated = false
     val generatedTokens = backend.generateWithTokenCount(
-        GenerationRequest(null, listOf(Message(Role.USER, "Count from one to one hundred.")), maxTokens, 0.0),
+        GenerationRequest(null, listOf(Message(Role.USER, task?.prompt ?: "Count from one to one hundred.")), maxTokens, 0.0),
     ) { delta ->
         if (cancelled()) {
             false
@@ -71,6 +81,9 @@ internal fun measureWarmBenchmark(
             if (delta.isNotEmpty()) {
                 if (first == null) first = nanoTime()
                 deltas++
+                if (answer != null) {
+                    if (delta.length > 128 - answer.length) truncated = true else answer.append(delta)
+                }
             }
             if (memory != null) {
                 val now = nanoTime()
@@ -94,6 +107,7 @@ internal fun measureWarmBenchmark(
         deltas,
         peak,
         generatedTokens?.takeIf { it in 1..maxTokens },
+        exactMatch = task?.let { !truncated && answer.toString().trim() == it.expected },
     )
 }
 

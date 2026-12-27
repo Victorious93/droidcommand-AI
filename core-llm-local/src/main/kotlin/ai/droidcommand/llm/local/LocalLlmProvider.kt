@@ -312,8 +312,8 @@ class LocalLlmProvider(
 
     /** Measures only a context already loaded through ordinary admission. Never loads or switches a model. */
     @Synchronized
-    internal fun benchmarkWarm(cancelled: () -> Boolean, nanoTime: () -> Long): WarmBenchmarkSample? =
-        if (loaded) measureWarmBenchmark(backend, cancelled, peakProbe, nanoTime) else null
+    internal fun benchmarkWarm(cancelled: () -> Boolean, nanoTime: () -> Long, task: LabTask? = null): WarmBenchmarkSample? =
+        if (loaded) measureWarmBenchmark(backend, cancelled, peakProbe, task, nanoTime) else null
 
     /** Releases the native context; the next call reloads (and re-verifies) the model. */
     @Synchronized
@@ -415,6 +415,11 @@ class LocalProviderPool(
         cancelled: () -> Boolean = { false },
         nanoTime: () -> Long = System::nanoTime,
     ): WarmBenchmarkSample? = providers[modelId]?.benchmarkWarm(cancelled, nanoTime)
+
+    /** Same resident-only path as the standard speed test. */
+    @Synchronized
+    fun runLabTask(modelId: String, task: LabTask, cancelled: () -> Boolean): WarmBenchmarkSample? =
+        providers[modelId]?.benchmarkWarm(cancelled, System::nanoTime, task)
 
     /** Unloads [modelId] if it is loaded, e.g. before its file is deleted. */
     @Synchronized

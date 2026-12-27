@@ -15,6 +15,8 @@ data class VoiceSettings(
     val neuralVoiceId: String? = null,
     val wakeWord: WakeWordSettings = WakeWordSettings(),
     val approval: VoiceApprovalSettings = VoiceApprovalSettings(),
+    /** Optional local speaker verification. OFF by default. */
+    val voiceId: VoiceIdSettings = VoiceIdSettings(),
 ) {
     /**
      * The settings that may actually take effect in a build with [features]: an option the build cannot honour
@@ -24,7 +26,11 @@ data class VoiceSettings(
         ttsEngine = if (features.neuralTts) ttsEngine else TtsEngineChoice.SYSTEM,
         wakeWord = if (features.wakeWord) wakeWord else WakeWordSettings(),
         approval = approval.copy(allowApproveByVoice = approval.enabled && approval.allowApproveByVoice),
+        voiceId = voiceId.normalized(),
     )
+
+    /** Settings as applied after a settings backup restore: Voice ID is forced OFF (see [VoiceIdSettings.restored]). */
+    fun restoredFromBackup(): VoiceSettings = copy(voiceId = VoiceIdSettings.restored(voiceId))
 }
 
 interface VoiceSettingsStore {

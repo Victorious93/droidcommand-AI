@@ -173,3 +173,24 @@ Wake word starts **either way**; on denial the screen states that the notificati
 "wake word on" line still shows). The decision rule (`shouldAskNotificationPermission`) is JVM-tested (1 test). `:app:assembleDebug`,
 `:app:lintDebug` and `:app:testDebugUnitTest` pass. **Not seen on a device:** the prompt, the denied path, and Android's
 behaviour after repeated denials (the system stops showing the dialog; the app then just takes the denied path).
+
+
+## 8. Optional local Voice ID (speaker verification) — 2026-12-26
+
+This addresses the earlier note "No speaker verification exists" (§3, V4). Clean-room work by Victorious.
+
+- **What it is.** An optional, **off-by-default**, fully local speaker check for voice commands. Code: `core-voice/VoiceId.kt` (`VoiceIdManager`, `VoiceFeaturesExtractor`, `VoiceprintProfile`, `FileVoiceprintStore`).
+- **Features.** Pure Kotlin, no model download and no network: 25 ms frames, log-mel filterbank (26 bands, with a spectral floor), 13 MFCCs, and pitch by autocorrelation. A voiceprint is the average over voiced frames of the MFCC means and spreads, the voiced-frame ratio, and the median pitch and its spread (29 numbers).
+- **Matching.** Pearson correlation of MFCC means c1..c12 (loudness-independent spectral shape), times a pitch-agreement factor. Default threshold 0.80; configurable from 0.60 to 0.995.
+- **Enrollment and management.** `enroll` needs at least 2 usable local samples and saves only the compact profile (never raw audio). `clear` deletes it. The profile is stored in app-private storage (`filesDir/voice-id/voiceprint.txt`). A damaged profile counts as invalid.
+- **Where it applies.** `VoiceController` takes an optional `VoiceIdManager` and `UtteranceAudioSource`. When Voice ID is off (default) or no gate is wired, transcripts are delivered exactly as before. When it is on, a final transcript is passed on only if the check allows it; otherwise it is dropped and `VoiceState.error` shows the reason. `:app` wires this in `ChatViewModel`, which covers the mic button, the voice assistant and hands-free wake-word commands.
+- **Fails closed when on.** Blocked when: no voiceprint is enrolled; the profile is damaged; no audio was captured; the audio is shorter than 0.6 s, contains NaN/Infinity, has an unsupported sample rate, or is silent/too quiet; the score is below the threshold; or any internal error happens. Every enabled decision is written to a local audit log with the reason and rounded score only — never audio or transcript text.
+- **Restore safety.** `VoiceSettings.restoredFromBackup()` always turns Voice ID off. The settings backup file does not carry voice settings today, and Android backup is disabled for the app. Un-enrolling leaves Voice ID on but blocking (not enrolled) until a voice is enrolled again or it is turned off.
+- **Settings.** `VoiceSettings.voiceId` is persisted in `voice_prefs` (missing = off). Settings shows a "Voice ID (speaker check)" switch, whether a voiceprint is enrolled, and a "Clear enrolled voiceprint" button.
+
+**Honest limits:**
+- This is a lightweight local voiceprint. It is **not** a cryptographic biometric and **not** anti-spoofing or replay-proof: a recording of the enrolled voice can pass.
+- Audio for the check comes from `SpeechRecognizer.onBufferReceived`. Many recognition services never call that callback; then no audio is available and, while Voice ID is on, voice commands are blocked. Whether the phone's recognizer supplies buffers, and at what sample rate (16 kHz is assumed), is not verified.
+- There is no enrollment recording screen yet; enrollment is available through `VoiceIdManager.enroll` only.
+- Voice approvals use their own speech path and are not gated by Voice ID. They stay deny-only.
+- Tested only with synthetic harmonic waveforms on the JVM. Not compiled-and-run on a phone, and no real voices were measured, so real false-accept and false-reject rates are unknown.

@@ -97,8 +97,17 @@ data class RecordedStep(
     val packageName: String? = null,
     val beforeThumb: String = "",
     val afterThumb: String = "",
+    /** Optional check on the screen after this step ran. Null keeps old behavior. */
+    val expect: ExpectedResult? = null,
 ) {
-    fun summary(): String = when (kind) {
+    fun summary(): String = baseSummary() + expectSuffix()
+
+    private fun expectSuffix(): String {
+        val e = expect ?: return ""
+        return " (then check: " + e.describe() + ")"
+    }
+
+    private fun baseSummary(): String = when (kind) {
         RecordedKind.TAP -> "Tap ${target?.describe() ?: "(missing)"}: $reason"
         RecordedKind.TYPE -> "Type ${text?.length ?: 0} characters: $reason"
         RecordedKind.SCROLL -> "Scroll ${direction?.name?.lowercase() ?: "?"}: $reason"
@@ -189,5 +198,40 @@ object RecordingCapture {
             )
             is PhoneAction.Done, is PhoneAction.HandBack -> null
         }
+    }
+}
+
+/**
+ * Optional expected result for the screen **after** a recorded step ran.
+ * At least one of [label], [text], [contentDescription], [resourceId],
+ * [packageName] must be set. A mismatch always stops replay (fail closed);
+ * [onMismatch] may only be "stop". Secrets are never stored here.
+ */
+data class ExpectedResult(
+    val label: String = "",
+    val text: String = "",
+    val contentDescription: String = "",
+    val resourceId: String = "",
+    val packageName: String = "",
+    val onMismatch: String = STOP,
+) {
+    fun hasCheck(): Boolean =
+        label.isNotBlank() || text.isNotBlank() || contentDescription.isNotBlank() ||
+            resourceId.isNotBlank() || packageName.isNotBlank()
+
+    fun hasElementCheck(): Boolean =
+        label.isNotBlank() || text.isNotBlank() || contentDescription.isNotBlank() ||
+            resourceId.isNotBlank()
+
+    /** Short description for the step list, with secret shapes masked. */
+    fun describe(): String {
+        val visible = label.ifBlank { text }.ifBlank { contentDescription }
+            .ifBlank { resourceId.substringAfterLast('/') }
+            .ifBlank { packageName }
+        return SecretRedaction.redactText(visible).ifBlank { "screen" }
+    }
+
+    companion object {
+        const val STOP = "stop"
     }
 }

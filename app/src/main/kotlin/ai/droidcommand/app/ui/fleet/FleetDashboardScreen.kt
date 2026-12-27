@@ -68,6 +68,7 @@ fun FleetDashboardScreen(
     onOpenPairing: () -> Unit,
     onOpenOrchestrator: () -> Unit,
     onOpenConnectDevice: () -> Unit = {},
+    onOpenWhoSharesWhat: () -> Unit = {},
     onOpenPasswordPairing: () -> Unit = {},
     onOpenActivity: () -> Unit = {},
     viewModel: FleetDashboardViewModel = hiltViewModel(),
@@ -106,6 +107,7 @@ fun FleetDashboardScreen(
         onOpenPairing = onOpenPairing,
         onOpenOrchestrator = onOpenOrchestrator,
         onOpenConnectDevice = onOpenConnectDevice,
+        onOpenWhoSharesWhat = onOpenWhoSharesWhat,
         activityTile = { ActivityTile(onOpen = onOpenActivity) },
         remotePcTile = { RemotePcTile() },
         botSmsTile = { VictorSmsBotsCard() },
@@ -122,6 +124,7 @@ fun FleetDashboardContent(
     onOpenPairing: () -> Unit,
     onOpenOrchestrator: () -> Unit,
     onOpenConnectDevice: () -> Unit = {},
+    onOpenWhoSharesWhat: () -> Unit = {},
     activityTile: @Composable () -> Unit = {},
     remotePcTile: @Composable () -> Unit = {},
     botSmsTile: @Composable () -> Unit = {},
@@ -192,6 +195,10 @@ fun FleetDashboardContent(
             onClick = onOpenConnectDevice,
             modifier = Modifier.fillMaxWidth().testTag("fleet_connect_device"),
         ) { Text("Connect a computer or another phone") }
+        DroidSecondaryButton(
+            onClick = onOpenWhoSharesWhat,
+            modifier = Modifier.fillMaxWidth().testTag("fleet_who_shares_what"),
+        ) { Text("Who shares what") }
         activityTile()
         remotePcTile()
         DroidCard(modifier = Modifier.testTag("fleet_auto_update")) {
