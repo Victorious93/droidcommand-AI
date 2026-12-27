@@ -4,7 +4,7 @@ Save a supervised phone-control run as a list of steps, then play it back later 
 
 Idea only from [droidrun/Mobilerun](https://github.com/droidrun/Mobilerun) (MIT). No source was copied.
 
-**Not run on a real phone.** JVM tests cover the file format, the on-screen matcher, secret-field redaction, per-step approval, import-starts-off, the default-off switch, restore-forces-off, and the first-step match check.
+**Not run on a real phone.** JVM tests cover the file format, the on-screen matcher, secret-field redaction, per-step approval, import-starts-off, the default-off switch, restore-forces-off, the first-step match check, and optional expected-result checks after each step.
 
 ## How to turn it on and use it
 
@@ -100,5 +100,61 @@ Plain JSON. No scripts, no tokens, no screenshot bytes (only local paths). This 
 | `enabled` | Ignored on import: imported files always start off. |
 
 Unknown JSON fields are refused. Export is this JSON only. Delete asks you to confirm.
+
+## Optional expected-result check (still version 1)
+
+Idea only from [jo-duchan/tapflow](https://github.com/jo-duchan/tapflow) (MIT). No source was copied.
+
+Any step may add an optional `"expect"` object. It says what the screen should show **after** that step ran. Recordings without `expect` load and replay exactly as before. The file version stays `1`, and a step without `expect` is saved without that field.
+
+```json
+{
+  "index": 1,
+  "kind": "tap",
+  "reason": "open search",
+  "target": {
+    "label": "Search",
+    "text": "Search",
+    "contentDescription": "",
+    "resourceId": "com.google.android.apps.maps:id/search_omnibox",
+    "className": "android.widget.Button",
+    "packageName": "com.google.android.apps.maps",
+    "bounds": "[10,20][90,60]"
+  },
+  "beforeThumb": "",
+  "afterThumb": "",
+  "expect": {
+    "label": "",
+    "text": "Coffee results",
+    "contentDescription": "",
+    "resourceId": "",
+    "packageName": "com.google.android.apps.maps",
+    "onMismatch": "stop"
+  }
+}
+```
+
+| `expect` field | Meaning |
+|---|---|
+| `label` | Visible label of an element that must be on the screen after the step (text, else content description, else the resource-id name). |
+| `text` | Exact `text` of an element that must be on the screen after the step. |
+| `contentDescription` | Exact content description of an element that must be on the screen after the step. |
+| `resourceId` | Exact resource-id of an element that must be on the screen after the step. |
+| `packageName` | The app that must be in front after the step. |
+| `onMismatch` | Optional. May only be `"stop"`. A mismatch always stops replay. |
+
+Rules:
+
+- At least one of `label`, `text`, `contentDescription`, `resourceId`, `packageName` must be set. Unknown fields inside `expect` are refused. `expect: null` means no check.
+- An `expect` that looks like a password, sign-in code, or card number is refused, and the refusal does not repeat it.
+- After a step with `expect` runs, replay reads the screen once more (also after the last step) and checks it. This read never taps.
+- If the expected result is there, replay goes on. The next step still needs your **Approve this step** tap.
+- If it is not there, replay **stops** and hands control back with a short reason. It never continues and never taps the next step.
+- If the screen cannot be read, screen access is off, the dump is incomplete, or the screen is sensitive (password, sign-in code, payment, login, permission, settings), the check **fails closed** and replay stops.
+- Check reasons and log lines are fixed sentences. They never repeat screen text or the expected values.
+- Per-step approval, secret-field redaction, default-off, import-starts-off, restore-forces-off, and no raw coordinate taps are unchanged. There is still no background or unattended replay.
+- Saving a recording does not add `expect` by itself. Add it by editing the exported JSON, then import it (imported recordings start off).
+
+**Not run on a real phone.** JVM tests cover version 1 files with and without expected results, matching and mismatching post-step screens, sensitive screens, missing screen access, incomplete dumps, and refused secret expectations.
 
 See also `docs/SCREEN_CONTROL_RESEARCH.md`.

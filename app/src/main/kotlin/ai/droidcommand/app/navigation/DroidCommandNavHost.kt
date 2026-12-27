@@ -21,6 +21,7 @@ import ai.droidcommand.app.ui.fleet.ConnectDeviceScreen
 import ai.droidcommand.app.ui.fleet.FleetDashboardScreen
 import ai.droidcommand.app.ui.fleet.FleetOrchestratorScreen
 import ai.droidcommand.app.ui.fleet.FleetScreen
+import ai.droidcommand.app.ui.fleet.WhoSharesWhatScreen
 import ai.droidcommand.app.ui.help.HelpScreen
 import ai.droidcommand.app.ui.logs.LogsScreen
 import ai.droidcommand.app.ui.memory.MemoryScreen
@@ -117,6 +118,7 @@ object Routes {
     /** Activity opened from one chat: only that chat's row (plan R3 step 3). The actor id is URL-encoded. */
     const val ACTIVITY_FOR_CHAT = "fleet/activity/chat/{actor}"
     const val CONNECT_DEVICE = "fleet/connect"
+    const val WHO_SHARES_WHAT = "fleet/continuity"
     const val HELP = "help"
     const val MODELS = "models"
     const val PC_HOSTS = "settings/pc-hosts"
@@ -335,6 +337,7 @@ fun DroidCommandNavHost(
                     onOpenPairing = { navController.navigate(Routes.FLEET_PAIRING) },
                     onOpenOrchestrator = { navController.navigate(Routes.FLEET_ORCHESTRATOR) },
                     onOpenConnectDevice = { navController.navigate(Routes.CONNECT_DEVICE) },
+                    onOpenWhoSharesWhat = { navController.navigate(Routes.WHO_SHARES_WHAT) },
                     onOpenPasswordPairing = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
                     onOpenActivity = { navController.navigate(Routes.ACTIVITY) },
                 )
@@ -347,6 +350,7 @@ fun DroidCommandNavHost(
             composable(Routes.FLEET_PAIRING) { FleetScreen() }
             composable(Routes.FLEET_ORCHESTRATOR) { FleetOrchestratorScreen() }
             composable(Routes.CONNECT_DEVICE) { ConnectDeviceScreen() }
+            composable(Routes.WHO_SHARES_WHAT) { WhoSharesWhatScreen() }
         }
     }
 }

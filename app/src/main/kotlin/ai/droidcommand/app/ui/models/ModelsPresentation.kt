@@ -145,6 +145,11 @@ internal object ModelsPresentation {
         fallbackFrom: BackendKind? = null,
     ): List<String> {
         if (sample == null || currentId == null || currentId != testedId) return emptyList()
+        return sampleLines(sample, fallbackFrom)
+    }
+
+    fun sampleLines(sample: WarmBenchmarkSample?, fallbackFrom: BackendKind? = null): List<String> {
+        if (sample == null) return emptyList()
         val ran = backendLabel(sample.backend)
         val engine = if (fallbackFrom == null) {
             "Engine that ran: $ran"

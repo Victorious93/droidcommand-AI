@@ -67,6 +67,20 @@ fun VoiceSettingsSection(viewModel: VoiceSettingsViewModel = hiltViewModel()) {
         note = "Not available: every action that asks for approval in this app is treated as destructive, and destructive actions can only be approved on screen.",
         onChange = viewModel::setApproveByVoice,
     )
+    ToggleCard(
+        title = "Voice ID (speaker check)",
+        checked = s.voiceId.enabled,
+        enabled = true,
+        note = "Optional and off by default. When on, a voice command is used only if the captured audio matches the voiceprint enrolled on this phone. Runs fully on this phone. It is a lightweight voice check, not a secure biometric: a recording of the enrolled voice could pass. " +
+            (if (ui.voiceIdEnrolled) "A voiceprint is enrolled." else "No voiceprint is enrolled, so while Voice ID is on, voice commands are blocked.") +
+            " Audio for the check comes from the speech recognizer, which may not share it; then voice commands are blocked while Voice ID is on.",
+        onChange = viewModel::setVoiceId,
+    )
+    if (ui.voiceIdEnrolled) {
+        DroidCard {
+            DroidSecondaryButton(onClick = viewModel::clearVoiceId) { Text("Clear enrolled voiceprint") }
+        }
+    }
     SectionLabel("Voice models")
     if (ui.models.isEmpty()) {
         Note("No voice models are listed.")
