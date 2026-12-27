@@ -15,7 +15,11 @@ Shared fleet standard: [victorious-fleet CLAUDE.md](https://github.com/Victoriou
 
 Concrete work an agent can pick up. Re-check the default branch, open pull requests, and these sources before starting, because another agent may already be on the item.
 
-- No open issue is filed. Read `README.md` and the open pull requests, then pick the next unfinished item recorded there and name it in your pull request.
+- Record the exact VictorLinux commit/build, DroidCommand APK version + SHA-256, VictorSuite APK version + SHA-256, Android API level, device model, signing key/fingerprint and connection type (LAN/VPN). (from `docs/FLEET_REMAINING_WORK.md`)
+- Verify VictorSuite → Remote shell access owner switch, DroidCommand caller certificate pin, and distinct Terminal / One-shot grants; verify the app displays permission-needed on wrong/missing scopes, and that root remains separately disabled unless intentio... (from `docs/FLEET_REMAINING_WORK.md`)
+- Pair DroidCommand's worker to a locally running VictorLinux coordinator; compare the complete TLS fingerprint before confirming. Enable the worker explicitly and run `victor-fleet doctor --device DEVICE_ID`. (from `docs/FLEET_REMAINING_WORK.md`)
+- Execute a harmless command via `victor-fleet exec DEVICE_ID --shell 'printf hello'`; observe a real on-device approval dialog, then capture stdout, stderr, real exit status, and the audit trail. Repeat with a nonzero exit status. (from `docs/FLEET_REMAINING_WORK.md`)
+- Test denial, timeout, disconnect/reconnect, app force-stop, service restart, unpair, revoked trust, wrong certificate, disabled worker, and missing/outdated VictorSuite. Confirm no success without execution or approval, no fallback to raw `RUN_COMMAND`, no... (from `docs/FLEET_REMAINING_WORK.md`)
 
 ## Fleet rules for coding agents
 
