@@ -25,7 +25,7 @@ class SavedPcCommandsTest {
             "export PASSWORD=hunter2",
             "curl --token abc https://x",
             "mysql -u root -phunter2",
-            "git clone https://don:hunter2@example.com/r.git",
+            "git clone https://alex:hunter2@example.com/r.git",
             "echo '-----BEGIN OPENSSH PRIVATE KEY-----'",
         ).forEach { assertIs<SaveCheck.Refused>(SavedPcCommands.check("x", it), it) }
     }

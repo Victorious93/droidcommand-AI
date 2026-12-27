@@ -18,7 +18,7 @@ class OpenPcRequestTest {
     @Test
     fun `sftp request carries an optional absolute path`() {
         assertEquals(mapOf("profileId" to "7Q2M4KX9TB5N", "mode" to "sftp"), OpenPcRequest.build("7Q2M4KX9TB5N", PcMode.SFTP).extras)
-        assertEquals("/home/don", OpenPcRequest.build("7Q2M4KX9TB5N", PcMode.SFTP, "/home/don").extras["path"])
+        assertEquals("/home/alex", OpenPcRequest.build("7Q2M4KX9TB5N", PcMode.SFTP, "/home/alex").extras["path"])
     }
 
     @Test
