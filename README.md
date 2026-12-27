@@ -83,7 +83,7 @@ flowchart LR
 
 Authoritative status lives in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
 [`docs/AUDIT_2026-09-05.md`](docs/AUDIT_2026-09-05.md) (read the addenda at the bottom first). Session
-orientation: [`CLAUDE.md`](CLAUDE.md).
+orientation: [`AGENTS.md`](AGENTS.md).
 
 ## 🛰️ Fleet controller
 
