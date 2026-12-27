@@ -88,6 +88,7 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
     var tab by rememberSaveable { mutableStateOf(ModelsTab.PHONE) }
     var hideTooBig by rememberSaveable { mutableStateOf(false) }
     var trainingCenter by rememberSaveable { mutableStateOf(false) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val picker = rememberLauncherForActivityResult(OpenGgufDocument()) { uri ->
         uri?.let(viewModel::importUri)
@@ -105,6 +106,11 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
     BackHandler(enabled = trainingCenter) { trainingCenter = false }
     if (trainingCenter) {
         TrainingCenterPanel(state, viewModel, onBack = { trainingCenter = false })
+        return
+    }
+    BackHandler(enabled = advanced) { advanced = false }
+    if (advanced) {
+        AdvancedModelsPanel(onBack = { advanced = false })
         return
     }
 
@@ -132,6 +138,12 @@ fun ModelsScreen(viewModel: ModelsViewModel = hiltViewModel()) {
                             subtitle = "See your model and run an on-phone benchmark",
                             modifier = Modifier.testTag("models_open_training_center"),
                             onClick = { trainingCenter = true },
+                        )
+                        DroidListRow(
+                            title = "Advanced",
+                            subtitle = "Small-model broker settings: VictorSMS priority, RAM budget, thermal back-off",
+                            modifier = Modifier.testTag("models_open_advanced"),
+                            onClick = { advanced = true },
                         )
                     }
                     PhoneTab(state, viewModel, onPick = { picker.launch(Unit) }, onBrowse = { tab = ModelsTab.CATALOG })
