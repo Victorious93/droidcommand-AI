@@ -7,9 +7,9 @@ internal fun row(vararg overrides: Pair<String, String?>): Map<String, String?> 
     val base = linkedMapOf<String, String?>(
         c.SCHEMA_VERSION to "1",
         c.PROFILE_ID to "7Q2M4KX9TB5N",
-        c.NAME to "don-ubuntu",
-        c.USER to "don",
-        c.HOSTS to "192.168.1.42,don-ubuntu.local,100.101.7.12",
+        c.NAME to "alex-ubuntu",
+        c.USER to "alex",
+        c.HOSTS to "192.168.1.42,alex-ubuntu.local,100.101.7.12",
         c.PORT to "22",
         c.HOST_KEYS to HK,
         c.CAPS to "sftp",

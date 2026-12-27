@@ -68,7 +68,7 @@ class N8nClient(
             return N8nOutcome.Failed("${workflow.name} is switched off in n8n. Turn it on there, then try again.")
         }
         val method = webhook.httpMethod.uppercase()
-        val payload = normalizeJsonObject(jsonBody) ?: return N8nOutcome.Failed("The JSON must be an object, like {\"name\":\"Don\"}.")
+        val payload = normalizeJsonObject(jsonBody) ?: return N8nOutcome.Failed("The JSON must be an object, like {\"name\":\"Alex\"}.")
         if (method == "GET" || method == "HEAD") {
             return N8nOutcome.Failed("${workflow.name} uses $method. This screen only sends JSON with POST, PUT, or PATCH.")
         }
