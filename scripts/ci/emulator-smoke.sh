@@ -80,6 +80,16 @@ bounded 180s bash -c 'until [[ "$(timeout 15s adb shell getprop sys.boot_complet
 
 # Streamed adb install: Gradle's connected split-installer failed on the 208 MB x86_64 APK locally
 # ("Failed to install-write all apks").
+apk_digest() {
+  if command -v sha256sum >/dev/null; then
+    sha256sum < "$1" | awk '{print $1}'
+  else
+    shasum -a 256 < "$1" | awk '{print $1}'
+  fi
+}
+tested_digest=$(apk_digest "$APP_APK")
+[[ "$tested_digest" =~ ^[0-9a-f]{64}$ ]] || exit 1
+printf '%s\n' "$tested_digest" > "$OUT/tested-apk.txt"
 bounded 600s adb install -r -t -d --no-incremental "$APP_APK"
 bounded 300s adb install -r -t -d --no-incremental "$TEST_APK"
 
@@ -273,5 +283,10 @@ fi
     echo "- Live fleet check, DroidCommand AI to VictorSuite's shell broker (VictorSuite commit \`$(cat "$ROOT/victorsuite-apk/REF" 2>/dev/null || echo local)\`; owner taps and the coordinator simulated):"
     cat "$OUT/victorsuite-live-verdict.md"
   fi
+  [[ "$(apk_digest "$APP_APK")" == "$tested_digest" ]] || {
+    echo "::error::APK changed during emulator validation" >&2
+    exit 1
+  }
+  echo "- Tested debug APK SHA-256: $tested_digest"
 } > "$OUT/validation-summary.md"
 echo "VALIDATION PASSED"
