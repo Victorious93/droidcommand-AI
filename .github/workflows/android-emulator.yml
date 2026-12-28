@@ -258,7 +258,13 @@ jobs:
           [[ "$(stat -c %s "$apk")" -le 300000000 ]] || { echo "::error::APK exceeds the 300 MB emulator upload limit"; exit 1; }
           mkdir -p emulator-apk
           cp "$apk" emulator-apk/app-x86_64-debug.apk
-          (cd emulator-apk && sha256sum app-x86_64-debug.apk > SHA256SUMS)
+          expected=$(cat emulator-logs/tested-apk.txt)
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          (
+            cd emulator-apk
+            printf '%s  app-x86_64-debug.apk\n' "$expected" > SHA256SUMS
+            sha256sum --check --strict SHA256SUMS
+          )
 
       - name: Upload verified x86_64 emulator APK
         if: success() && steps.emulator_apk.outcome == 'success'
