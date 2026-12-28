@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.FilterChip
@@ -78,6 +79,7 @@ fun AdvancedScreen(
     onOpenBrain: () -> Unit = {},
     onOpenTools: () -> Unit = {},
     onOpenSecurity: () -> Unit = {},
+    onOpenPhoneSecurity: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenN8n: () -> Unit = {},
     onOpenToolbox: () -> Unit = {},
@@ -102,6 +104,7 @@ fun AdvancedScreen(
         onOpenBrain = onOpenBrain,
         onOpenTools = onOpenTools,
         onOpenSecurity = onOpenSecurity,
+        onOpenPhoneSecurity = onOpenPhoneSecurity,
         onOpenLogs = onOpenLogs,
         onOpenN8n = onOpenN8n,
         onOpenToolbox = onOpenToolbox,
@@ -129,6 +132,7 @@ private fun AdvancedContent(
     onOpenBrain: () -> Unit,
     onOpenTools: () -> Unit,
     onOpenSecurity: () -> Unit,
+    onOpenPhoneSecurity: () -> Unit,
     onOpenLogs: () -> Unit,
     onOpenN8n: () -> Unit,
     onOpenToolbox: () -> Unit,
@@ -352,6 +356,14 @@ private fun AdvancedContent(
 
         SectionLabel("Security")
         DroidGroup {
+            DroidListRow(
+                title = "Phone security",
+                subtitle = "Screen lock, encryption, patch age, debugging and VPN. Read only.",
+                icon = Icons.Filled.Shield,
+                onClick = onOpenPhoneSecurity,
+                modifier = Modifier.testTag("advanced_phone_security"),
+            )
+            DroidRowDivider()
             DroidListRow(
                 title = "Security tools",
                 subtitle = "Metasploit and the Social-Engineer Toolkit, with a readiness check.",

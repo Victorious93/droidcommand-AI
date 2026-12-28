@@ -31,6 +31,7 @@ import ai.droidcommand.app.ui.n8n.N8nScreen
 import ai.droidcommand.app.ui.notes.NotesScreen
 import ai.droidcommand.app.ui.onboarding.FirstRunScreen
 import ai.droidcommand.app.ui.pchost.PcHostScreen
+import ai.droidcommand.app.ui.phonesecurity.PhoneSecurityScreen
 import ai.droidcommand.app.ui.plan.PlanScreen
 import ai.droidcommand.app.ui.settings.AdvancedScreen
 import ai.droidcommand.app.ui.settings.SettingsScreen
@@ -104,6 +105,7 @@ object Routes {
     const val METASPLOIT = "tools/metasploit"
     const val SETOOLKIT = "tools/setoolkit"
     const val SECURITY = "tools/security"
+    const val PHONE_SECURITY = "advanced/phone-security"
     const val SETTINGS = "settings"
     const val ADVANCED = "advanced"
     const val MEMORY = "memory"
@@ -261,6 +263,7 @@ fun DroidCommandNavHost(
                     onOpenLogs = { navController.navigate(Routes.LOGS) },
                 )
             }
+            composable(Routes.PHONE_SECURITY) { PhoneSecurityScreen() }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     onOpenHelp = { navController.navigate(Routes.HELP) },
@@ -278,6 +281,7 @@ fun DroidCommandNavHost(
                     onOpenBrain = { navController.navigate(Routes.NOTES) },
                     onOpenTools = { navController.navigate(Routes.TOOLS) },
                     onOpenSecurity = { navController.navigate(Routes.SECURITY) },
+                    onOpenPhoneSecurity = { navController.navigate(Routes.PHONE_SECURITY) },
                     onOpenLogs = { navController.navigate(Routes.LOGS) },
                     onOpenN8n = { navController.navigate(Routes.N8N) },
                     onOpenToolbox = { navController.navigate(Routes.SYSTEM_TOOLBOX) },
