@@ -48,6 +48,8 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ### Open tasks (from the previous AGENTS.md)
 
+- 2026-12-28 — Owner approved 50-product competitive review follow-through. Use `docs/RIVAL_FEATURE_PLAN.md` grouped priorities and existing Pilot/Training Center/Fleet milestones. Release and physical acceptance first; do not duplicate VictorBots or VictorLinux ownership.
+
 Concrete work an agent can pick up. Re-check the default branch, open pull requests, and these sources before starting, because another agent may already be on the item.
 
 - No open issue is filed. Read `README.md` and the open pull requests, then pick the next unfinished item recorded there and name it in your pull request.
@@ -127,6 +129,8 @@ Keep this section current: check off or remove items when they ship, and add new
 ## Changelog
 
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
+
+- 2026-12-28 — Victorious: documented 50-product audit follow-through. Fleet Guide handoff: grouped roadmap references only; no new runtime feature or hardware verification.
 
 - 2026-12-27 — Victorious: merged the earlier separate agent files (Claude tasks, ChatGPT tasks, and the shared handoff log) into this single AGENTS.md. The earlier handoff notes are kept below.
 

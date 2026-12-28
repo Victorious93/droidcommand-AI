@@ -321,6 +321,7 @@ docs/                Architecture, audit, security, fleet, manual, integration p
 | [`docs/KAI_INTEGRATION.md`](docs/KAI_INTEGRATION.md) · [`docs/KAI_INTEGRATION_PLAN.md`](docs/KAI_INTEGRATION_PLAN.md) | Kai capability map and phased plan (Phase 2 needs owner approval) |
 | [`docs/QUICK_OFFLINE_COMMANDS.md`](docs/QUICK_OFFLINE_COMMANDS.md) | Short on-phone commands (flashlight, volume, alarm) after a confirm tap |
 | [`docs/SMALL_MODEL_BROKER.md`](docs/SMALL_MODEL_BROKER.md) | Small-model broker contract, JVM simulation and Advanced settings preview |
+| [`docs/RIVAL_FEATURE_PLAN.md`](docs/RIVAL_FEATURE_PLAN.md) | 50-product competitive design priorities, linked to existing acceptance gates (planned) |
 
 ## 🏷️ Status conventions
 
