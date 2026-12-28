@@ -73,6 +73,19 @@ class GuardTest(unittest.TestCase):
                 '/*\n * ProcessBuilder("sh")\n */\n/* a */ // ProcessBuilder("sh")\nval ok = 1')
         self.assertEqual(guard.scan(self.tree(body)), [])
 
+    def test_code_after_the_end_of_a_multiline_block_comment_is_still_caught(self):
+        for body in ('/* why\n */ ProcessBuilder("sh").start()',
+                     '/**\n * note\n */ Runtime.getRuntime().exec("sh")',
+                     '/*\n * a\n */ /* b */ val e = ProcessBuilderShellExecutor(policy)',
+                     '/*\n*/ProcessBuilder("sh")'):
+            with self.subTest(body):
+                self.assertTrue(guard.scan(self.tree(body)), body)
+
+    def test_the_closing_line_of_a_multiline_block_comment_with_no_code_still_passes(self):
+        body = ('/*\n * ProcessBuilder("sh")\n */\n/**\n * Runtime.getRuntime().exec("sh")\n */   \n'
+                '/*\n */ // ProcessBuilder("sh")\nval ok = 1')
+        self.assertEqual(guard.scan(self.tree(body)), [])
+
     def test_allowlisted_file_only_allows_its_own_pattern(self):
         rel = "kotlin/ai/droidcommand/app/shizuku/ToolboxRuntime.kt"
         self.assertEqual(guard.scan(self.tree("ProcessBuilder(argv).start()", rel)), [])
