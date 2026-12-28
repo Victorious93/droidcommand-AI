@@ -62,12 +62,27 @@ def strip_line_comment(line: str) -> str:
     return line
 
 
+def after_leading_block_comments(line: str) -> str:
+    """For a line that starts with /* ... */, return what follows the closing */ so code after it is still scanned.
+
+    A block comment that is not closed on this line is left alone (the whole line is a comment line).
+    """
+    rest = line.lstrip()
+    while rest.startswith("/*"):
+        end = rest.find("*/", 2)
+        if end < 0:
+            return line
+        rest = rest[end + 2:].lstrip()
+    return rest if rest != line.lstrip() else line
+
+
 def scan(root: pathlib.Path):
     main = root / "app" / "src" / "main"
     problems = []
     for path in sorted(list(main.rglob("*.kt")) + list(main.rglob("*.java"))):
         rel = path.relative_to(main).as_posix()
         for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            line = after_leading_block_comments(line)
             if COMMENT.match(line):
                 continue
             code = strip_line_comment(line)
