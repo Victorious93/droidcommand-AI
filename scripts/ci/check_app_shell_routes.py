@@ -44,6 +44,24 @@ ALLOWED = {
 COMMENT = re.compile(r"^\s*(//|\*|/\*)")
 
 
+def strip_line_comment(line: str) -> str:
+    """Cut a trailing // comment, but not a // inside a string or char literal (for example a URL)."""
+    i, n, quote = 0, len(line), None
+    while i < n:
+        ch = line[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "/" and line.startswith("//", i):
+            return line[:i]
+        i += 1
+    return line
+
+
 def scan(root: pathlib.Path):
     main = root / "app" / "src" / "main"
     problems = []
@@ -52,7 +70,7 @@ def scan(root: pathlib.Path):
         for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             if COMMENT.match(line):
                 continue
-            code = line.split("//", 1)[0]
+            code = strip_line_comment(line)
             for pattern, why in FORBIDDEN:
                 if re.search(pattern, code) and (rel, pattern) not in ALLOWED:
                     problems.append(f"app/src/main/{rel}:{lineno}: {why}")
