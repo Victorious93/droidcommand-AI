@@ -52,6 +52,7 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 Concrete work an agent can pick up. Re-check the default branch, open pull requests, and these sources before starting, because another agent may already be on the item.
 
+- Phone security page, later phases (each waits on the owner's pick): 2 fleet status (Island, wipe switches, root check button through VictorSuite); 3 apps with risky permissions (needs a package-visibility choice: QUERY_ALL_PACKAGES, a Shizuku/VictorSuite listing with approval, or fleet apps only); 4 buttons that open the matching Android Settings screen.
 - No open issue is filed. Read `README.md` and the open pull requests, then pick the next unfinished item recorded there and name it in your pull request.
 
 ### Still open (from the former Claude guide)
@@ -131,6 +132,7 @@ Keep this section current: check off or remove items when they ship, and add new
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
 
 - 2026-12-28 — Claude (hourly fleet build): fixed a gap in the CI shell-route guard (`scripts/ci/check_app_shell_routes.py`): a `//` inside a string (for example a URL) hid the rest of the line from the scan, so a forbidden call after it passed. The trailing-comment cut now skips string and char literals. Two new tests (failed before the fix, 3 cases); the real app tree still passes. Python only; Gradle not run. README: no user-visible change. Fleet Guide handbook: CI guard only, the PR description carries the entry.
+- 2026-12-28 — Victorious: Phone security page, phase 1 (read-only, no new permission): screen lock, storage encryption, patch age, developer options, USB debugging, VPN up. Logic in `core-security` `PhoneSecurityReview` (JVM-tested); Android reads in `:app` `AndroidPhoneSecurityFacts`; page under Advanced → Security. Not run on a phone.
 - 2026-12-28 — Victorious: documented 50-product audit follow-through. Fleet Guide handoff: grouped roadmap references only; no new runtime feature or hardware verification.
 
 - 2026-12-27 — Victorious: merged the earlier separate agent files (Claude tasks, ChatGPT tasks, and the shared handoff log) into this single AGENTS.md. The earlier handoff notes are kept below.
