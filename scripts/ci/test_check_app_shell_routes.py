@@ -47,6 +47,20 @@ class GuardTest(unittest.TestCase):
                          "register(DetectRootClientTool(VictorSuiteSuClientCheck { BrokerOneShot(broker) }))")
         self.assertEqual(guard.scan(root), [])
 
+    def test_a_bypass_after_a_slash_slash_inside_a_string_is_still_caught(self):
+        for line in ('val u = "https://example.com"; ProcessBuilder("sh").start()',
+                     "val u = \"a//b\" + ProcessBuilder(\"sh\").start()",
+                     "val c = '\"'; val u = \"x//y\"; ProcessBuilder(\"sh\")"):
+            with self.subTest(line):
+                self.assertTrue(guard.scan(self.tree(line)), line)
+
+    def test_a_real_trailing_comment_is_still_ignored(self):
+        for line in ('val ok = 1 // ProcessBuilder("sh")',
+                     'val u = "https://example.com" // ProcessBuilder("sh")',
+                     'val q = "say \\"hi\\"" // Runtime.getRuntime().exec("sh")'):
+            with self.subTest(line):
+                self.assertEqual(guard.scan(self.tree(line)), [], line)
+
     def test_allowlisted_file_only_allows_its_own_pattern(self):
         rel = "kotlin/ai/droidcommand/app/shizuku/ToolboxRuntime.kt"
         self.assertEqual(guard.scan(self.tree("ProcessBuilder(argv).start()", rel)), [])
