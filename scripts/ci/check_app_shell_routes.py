@@ -76,13 +76,24 @@ def after_leading_block_comments(line: str) -> str:
     return rest if rest != line.lstrip() else line
 
 
+def after_block_comment_end(line: str) -> str:
+    """For a continuation line of a multi-line block comment (starts with *), return what follows its closing */.
+
+    A line such as ` */ ProcessBuilder("sh").start()` ends the comment and then runs code, so that code is scanned.
+    A line with no closing */ is left alone (it is still inside the comment).
+    """
+    if line.lstrip().startswith("*") and "*/" in line:
+        return line[line.index("*/") + 2:]
+    return line
+
+
 def scan(root: pathlib.Path):
     main = root / "app" / "src" / "main"
     problems = []
     for path in sorted(list(main.rglob("*.kt")) + list(main.rglob("*.java"))):
         rel = path.relative_to(main).as_posix()
         for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            line = after_leading_block_comments(line)
+            line = after_leading_block_comments(after_block_comment_end(line))
             if COMMENT.match(line):
                 continue
             code = strip_line_comment(line)
