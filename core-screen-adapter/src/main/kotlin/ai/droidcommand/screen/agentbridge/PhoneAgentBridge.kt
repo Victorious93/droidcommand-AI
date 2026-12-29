@@ -79,12 +79,15 @@ class PhoneAgentBridge(
         var lastObservation: ScreenObservation? = null
         var observedAtMs = 0L
 
-        // Stall guard (each step gets its own SupervisedRun, so the run's own counters never see a second step).
-        /** The screen the last executed step ran on. */
+        /*
+         * Stall guard. Each step gets its own SupervisedRun, so the run's own counters never see a second step.
+         * lastRanScreen: the screen the last executed step ran on.
+         * unchangedStreak: steps in a row whose next reading showed the same screen.
+         * unchangedComparedAt: the steps value unchangedStreak was last updated for, so a retried proposal is not
+         * counted twice.
+         */
         var lastRanScreen: ScreenKey? = null
-        /** Steps in a row whose next reading showed the same screen. */
         var unchangedStreak = 0
-        /** The [steps] value [unchangedStreak] was last updated for, so a retried proposal is not counted twice. */
         var unchangedComparedAt = 0
     }
 
