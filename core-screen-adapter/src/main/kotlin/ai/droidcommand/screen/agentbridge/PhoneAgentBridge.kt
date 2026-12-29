@@ -10,6 +10,7 @@ import ai.droidcommand.screen.supervised.PendingStep
 import ai.droidcommand.screen.supervised.PerformResult
 import ai.droidcommand.screen.supervised.PhoneScreenAccess
 import ai.droidcommand.screen.supervised.PhoneStepExecutor
+import ai.droidcommand.screen.supervised.ScreenKey
 import ai.droidcommand.screen.supervised.ScreenObservation
 import ai.droidcommand.screen.supervised.SecretRedaction
 import ai.droidcommand.screen.supervised.SupervisedLimits
@@ -77,6 +78,14 @@ class PhoneAgentBridge(
         var steps = 0
         var lastObservation: ScreenObservation? = null
         var observedAtMs = 0L
+
+        // Stall guard (each step gets its own SupervisedRun, so the run's own counters never see a second step).
+        /** The screen the last executed step ran on. */
+        var lastRanScreen: ScreenKey? = null
+        /** Steps in a row whose next reading showed the same screen. */
+        var unchangedStreak = 0
+        /** The [steps] value [unchangedStreak] was last updated for, so a retried proposal is not counted twice. */
+        var unchangedComparedAt = 0
     }
 
     fun readScreen(client: String): BridgeReply = guarded { readLocked(cleanClient(client)) }
@@ -182,6 +191,17 @@ class PhoneAgentBridge(
             else -> return BridgeReply("The step could not be planned: ${plan.describe()}", refused = true)
         }
 
+        // Three steps in a row each left the screen as it was: nothing is working. Hand back before the owner is asked
+        // again; the session ends, so the next read asks the owner to allow a new one.
+        if (noteUnchanged(s, ScreenKey.of(observed)) >= MAX_UNCHANGED_STEPS) {
+            gate.stop("Three steps did not change the screen")
+            log(s, pending.action.auditSummary(), "hand_back", "not run")
+            session = null
+            return BridgeReply(
+                "Three steps in a row did not change the screen. Check the app and do this step yourself. The session ended; nothing more was done.",
+                refused = true,
+            )
+        }
         if (stopped()) {
             gate.stop("Owner stopped")
             session = null
@@ -220,6 +240,7 @@ class PhoneAgentBridge(
         s.steps += 1
         return when (result) {
             is PerformResult.Ok -> {
+                s.lastRanScreen = ScreenKey.of(observed)
                 gate.executed(true, result.detail)
                 log(s, action.auditSummary(), "allowed", "ok: ${result.detail}")
                 BridgeReply("Done: ${action.auditSummary()} (${result.detail}). Read the screen again before the next step.")
@@ -243,6 +264,18 @@ class PhoneAgentBridge(
             if (c !is CaptureResult.Ok || !ExcludedPackages.isOwnApp(c.observation.packageName) || nowMs() >= deadline) return c
             sleep(SETTLE_POLL_MS)
         }
+    }
+
+    /**
+     * Updates and returns the count of steps in a row that left the screen unchanged: compares the reading [now] with the
+     * screen the last executed step ran on, once per executed step. A changed screen, or no step yet, resets it to zero.
+     */
+    private fun noteUnchanged(s: Session, now: ScreenKey): Int {
+        if (s.unchangedComparedAt != s.steps) {
+            s.unchangedComparedAt = s.steps
+            s.unchangedStreak = if (s.lastRanScreen == now) s.unchangedStreak + 1 else 0
+        }
+        return s.unchangedStreak
     }
 
     private fun liveSession(): Session? {
@@ -301,6 +334,9 @@ class PhoneAgentBridge(
 
     companion object {
         const val SESSION_IDLE_MS = 10 * 60_000L
+
+        /** Executed steps in a row that may leave the screen unchanged before the next one is handed back. */
+        const val MAX_UNCHANGED_STEPS = 3
         const val SETTLE_MS = 4_000L
         const val SETTLE_POLL_MS = 250L
         const val OFF_MESSAGE =
