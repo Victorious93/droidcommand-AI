@@ -115,3 +115,13 @@ Real in this check: both APKs, the binder, VictorSuite's package + certificate p
 ## Mobile AI comparisons · 26 December 2026
 
 The [Training Center checklist](AI_TRAINING_CENTER.md) tracks RAM guards, session results and on-phone validation. Use the [shared comparison protocol](https://github.com/Victorious93/fleet-manifest/blob/main/docs/specs/MOBILE_AI.md) for task quality and failure counts. Compare warm runs with warm runs. Keep generated text out of evidence and retain owner control over model selection. No physical results or automatic VictorRoute promotion yet.
+
+## Victorious Continuity
+
+Planned under the [shared fleet roadmap](https://github.com/Victorious93/fleet-manifest/blob/main/ROADMAP.md#victorious-continuity). Phase numbers follow the fleet plan.
+
+- [ ] **Phase 1.** Build a “Who shares what” view for simultaneous phone and PC sessions. Distinguish paired, reachable and authorized. Start sharing off. Enforce peer, direction, capability and expiry at the source, with immediate revocation and redacted audit records.
+- [ ] **Phases 2–3.** Filter notifications by app and destination. Offer one target for document, link or pending automation handoff. Check request identity, expiry and duplicate delivery before dispatch. Require fresh approval on the receiving device for privileged actions.
+- [ ] **Phases 5–6.** Show VictorRoute recommendations and exclusions, allow model selection within policy and distinguish discovery, network, trust and permission failures.
+
+Pair two phones and a PC. Revoke one peer with a request pending. Verify reconnect cannot replay it, the other grants survive and direct phone sharing works with the PC off.
