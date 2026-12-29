@@ -229,6 +229,79 @@ class SupervisedRunTest {
         assertIs<SupervisedDecision.ReadScreen>(s.executed(true, "tapped"))
     }
 
+    private fun ranJson(s: SupervisedRun, screen: ScreenObservation, json: String) {
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(screen))
+        val pending = (s.ingestModel(json, screen) as AfterPlan.AwaitingApproval).pending
+        assertIs<ApproveDecision.Run>(s.approve(pending.id))
+        assertIs<SupervisedDecision.ReadScreen>(s.executed(true, "done"))
+    }
+
+    private val tapStep = """{"action":"tap","element":1,"reason":"go"}"""
+    private val scrollStep = """{"action":"scroll","direction":"down","reason":"look"}"""
+    private val backStep = """{"action":"back","reason":"leave"}"""
+
+    @Test
+    fun `three different steps that each left the screen unchanged hand the run back`() {
+        val s = run()
+        s.start("find it")
+        ranJson(s, maps, tapStep)
+        ranJson(s, maps, scrollStep)
+        ranJson(s, maps, backStep)
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(maps))
+        val fourth = s.ingestModel("""{"action":"home","reason":"try"}""", maps)
+        assertIs<AfterPlan.HandBack>(fourth)
+        assertTrue(fourth.reason.contains("Three steps in a row"))
+        assertIs<SupervisedState.HandedBack>(s.state)
+        assertNull(s.pending)
+    }
+
+    @Test
+    fun `two unchanged steps are not enough`() {
+        val s = run()
+        s.start("find it")
+        ranJson(s, maps, tapStep)
+        ranJson(s, maps, scrollStep)
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(maps))
+        assertIs<AfterPlan.AwaitingApproval>(s.ingestModel(backStep, maps))
+    }
+
+    @Test
+    fun `a change in the middle resets the unchanged streak`() {
+        val s = run()
+        s.start("find it")
+        ranJson(s, maps, tapStep)
+        ranJson(s, maps, scrollStep)
+        ranJson(s, results, backStep) // the screen changed after the scroll: progress
+        ranJson(s, results, tapStep)
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(results))
+        assertIs<AfterPlan.AwaitingApproval>(s.ingestModel(scrollStep, results))
+    }
+
+    @Test
+    fun `a rejected model reply for the same reading does not count twice`() {
+        val s = run()
+        s.start("find it")
+        ranJson(s, maps, tapStep)
+        ranJson(s, maps, scrollStep)
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(maps))
+        assertIs<AfterPlan.Invalid>(s.ingestModel("not a step", maps))
+        assertIs<AfterPlan.Invalid>(s.ingestModel("still not a step", maps))
+        assertIs<AfterPlan.AwaitingApproval>(s.ingestModel(backStep, maps))
+    }
+
+    @Test
+    fun `a new run forgets the unchanged streak`() {
+        val s = run()
+        s.start("find it")
+        ranJson(s, maps, tapStep)
+        ranJson(s, maps, scrollStep)
+        ranJson(s, maps, backStep)
+        s.stop()
+        s.start("again")
+        assertIs<AfterObservation.AskModel>(s.ingestObservation(maps))
+        assertIs<AfterPlan.AwaitingApproval>(s.ingestModel(tapStep, maps))
+    }
+
     @Test
     fun `a run that flips between two screens is handed back at the sixth reading`() {
         val s = run()

@@ -23,6 +23,14 @@ class SupervisedRun(
     private var lastRan: Pair<Any, ScreenKey>? = null
     private var lastRanCount = 0
 
+    /**
+     * Steps in a row (whatever they were) after which the next reading showed the same screen as the one the step ran on.
+     * [unchangedComparedAt] is the [stepsTaken] value the streak was last updated for, so a retried model reply for the
+     * same reading never counts twice.
+     */
+    private var unchangedStreak = 0
+    private var unchangedComparedAt = 0
+
     /** The screens the last steps ran on, oldest first, kept to [ALTERNATION_WINDOW] entries. */
     private val recentScreens = ArrayDeque<ScreenKey>()
 
@@ -61,6 +69,8 @@ class SupervisedRun(
         recentScrolls.clear()
         lastRan = null
         lastRanCount = 0
+        unchangedStreak = 0
+        unchangedComparedAt = 0
         recentScreens.clear()
         autoStepsInARow = 0
         state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
@@ -135,6 +145,12 @@ class SupervisedRun(
                     // proposing it. Hand the phone back instead of tapping or typing again.
                     if (lastRanCount >= MAX_UNCHANGED_REPEATS && lastRan == actionKey(action) to ScreenKey.of(observation)) {
                         val reason = "The same step ran $lastRanCount times and the screen did not change. Check the app and do this step yourself."
+                        state = SupervisedState.HandedBack(reason)
+                        return AfterPlan.HandBack(reason)
+                    }
+                    // Three steps in a row, even different ones, each left the screen as it was: nothing is working.
+                    if (noteUnchanged(ScreenKey.of(observation)) >= MAX_UNCHANGED_REPEATS) {
+                        val reason = "Three steps in a row did not change the screen. Check the app and do this step yourself."
                         state = SupervisedState.HandedBack(reason)
                         return AfterPlan.HandBack(reason)
                     }
@@ -225,6 +241,18 @@ class SupervisedRun(
         }
         state = SupervisedState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
         return SupervisedDecision.ReadScreen
+    }
+
+    /**
+     * Updates and returns the count of steps in a row that left the screen unchanged. Compares the reading [now] with the
+     * screen the last step ran on, once per executed step; a changed screen, or no step yet, resets it to zero.
+     */
+    private fun noteUnchanged(now: ScreenKey): Int {
+        if (unchangedComparedAt != stepsTaken) {
+            unchangedComparedAt = stepsTaken
+            unchangedStreak = if (lastRan?.second == now) unchangedStreak + 1 else 0
+        }
+        return unchangedStreak
     }
 
     /**
