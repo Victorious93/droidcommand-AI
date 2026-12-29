@@ -129,6 +129,8 @@ default JVM build.
 
 ## ✨ Features
 
+- **Training Center memory preview** — Models → On this phone warns when GGUF cache details are missing. For tight or oversized estimates, it can show a shorter context and estimated RAM without changing the saved profile.
+
 Honesty grades: **IMPLEMENTED / PARTIAL / STUB / PLANNED** — see the audit docs. A feature is not “working”
 here unless the audit says what was actually run.
 

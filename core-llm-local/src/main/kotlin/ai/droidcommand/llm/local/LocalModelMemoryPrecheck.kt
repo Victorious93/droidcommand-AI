@@ -48,6 +48,8 @@ data class MemoryPrecheckRequest(
     val alreadyLoaded: Boolean = false,
 )
 
+data class ContextPreview(val tokens: Int, val estimatedTotalBytes: Long)
+
 data class MemoryPrecheckResult(
     val verdict: MemoryPrecheckVerdict,
     val modelId: String,
@@ -77,6 +79,8 @@ data class MemoryPrecheckResult(
     val startedLoad: Boolean = false,
     val startedPcRequest: Boolean = false,
     val startedCloudFallback: Boolean = false,
+    val usesCacheFloor: Boolean = false,
+    val contextPreview: ContextPreview? = null,
 )
 
 object LocalModelMemoryPrecheck {
@@ -122,13 +126,25 @@ object LocalModelMemoryPrecheck {
                 )
             else -> Suggestion.none()
         }
+        val floor = (request.kvBytesPerToken ?: 0L) < RamFit.KV_BYTES_PER_TOKEN
+        val preview = if (!floor && !request.alreadyLoaded && headroom != null &&
+            verdict != MemoryPrecheckVerdict.FITS
+        ) {
+            listOf(4096, 2048, 1024, 512).firstNotNullOfOrNull { tokens ->
+                if (tokens >= request.contextTokens) return@firstNotNullOfOrNull null
+                val fit = RamFit.assess(file, tokens, total, headroom, request.kvBytesPerToken)
+                if (fit.verdict == RamFitVerdict.FITS) ContextPreview(tokens, fit.estimatedBytes) else null
+            }
+        } else null
         val summary = buildString {
+            if (floor) append("Cache dimensions unavailable. Context memory is a lower bound. ")
             append(estimateBody(modelBytes, contextBytes, estimated, request.contextTokens, total, headroom))
             append(' ')
             append(
                 when (verdict) {
                     MemoryPrecheckVerdict.FITS ->
-                        "Looks like this model can fit. $ESTIMATE_NOT_GUARANTEE"
+                        if (floor) "Actual memory use may be higher. $ESTIMATE_NOT_GUARANTEE"
+                        else "Looks like this model can fit. $ESTIMATE_NOT_GUARANTEE"
                     MemoryPrecheckVerdict.TIGHT ->
                         "RAM looks tight, so the app may still be killed. $ESTIMATE_NOT_GUARANTEE"
                     MemoryPrecheckVerdict.TOO_LARGE ->
@@ -149,6 +165,8 @@ object LocalModelMemoryPrecheck {
             totalRamBytes = total,
             summary = summary,
             suggestion = suggestion.text,
+            usesCacheFloor = floor,
+            contextPreview = preview,
             suggestedModelId = suggestion.modelId,
             suggestedModelLabel = suggestion.modelLabel,
             allowLoad = allowLoad,
@@ -186,6 +204,7 @@ object LocalModelMemoryPrecheck {
                 "Could not estimate memory for this model ($missing was not available). " +
                 "$ESTIMATE_NOT_GUARANTEE This is not a claim that the model fits. The model was not loaded.",
             suggestion = null,
+            usesCacheFloor = contextBytes != null && (request.kvBytesPerToken ?: 0L) < RamFit.KV_BYTES_PER_TOKEN,
             allowLoad = false,
             allowWarmBenchmark = request.alreadyLoaded,
             claimsFits = false,

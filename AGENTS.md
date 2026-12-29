@@ -46,6 +46,8 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ## Roadmap / Status
 
+- Training Center memory preview implemented. Verify the shorter context estimate and missing cache warning on two phones. Context changes remain manual.
+
 ### Open tasks (from the previous AGENTS.md)
 
 - 2026-12-28 — Owner approved 50-product competitive review follow-through. Use `docs/RIVAL_FEATURE_PLAN.md` grouped priorities and existing Pilot/Training Center/Fleet milestones. Release and physical acceptance first; do not duplicate VictorBots or VictorLinux ownership.
@@ -130,6 +132,8 @@ Keep this section current: check off or remove items when they ship, and add new
 ## Changelog
 
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
+
+- 2026-12-29 — Victorious added a lower-bound warning and shorter context RAM preview to Models. No load, fallback or settings changes. Physical checks pending.
 
 - 2026-12-29 — Claude (hourly fleet build): Pilot P0 item 3 (stop stalled runs), partial: `SupervisedRun` (`core-screen-adapter`) now hands the run back after three steps in a row, of any kind, that each left the screen unchanged (status-bar clock ignored; a retried model reply or a new run does not count). 5 new JVM tests; 200 module tests pass when compiled and run standalone with kotlinc 2.3.21 and JUnit 4, not through Gradle (plugin download refused here). Not run on a phone. README: no user-visible feature line (Pilot internals; see `docs/PILOT_ROADMAP.md`). Fleet Guide handoff: Pilot now stops sooner when taps do nothing; roadmap item 3 still open (not tied to verified outcomes, MCP path counter).
 - 2026-12-28 (c) — Claude (hourly fleet build): fixed a third gap in the CI shell-route guard (`scripts/ci/check_app_shell_routes.py`): a continuation line of a multi-line block comment that closes and then runs code (` */ ProcessBuilder("sh").start()`) was skipped whole because it starts with `*`. Code after the closing `*/` is now scanned; closing lines with no code still pass. Two new tests (4 bypass cases failed before the fix); the real app tree and all 27 `scripts/ci` tests pass. Python only, no app change, nothing run on a phone. Fleet Guide handoff: CI hardening only, no user-visible change.
