@@ -23,9 +23,10 @@ class ModelRouter(private val providers: List<LlmProvider>) : LlmProvider {
     override val config: LlmConfig = providers.first().config
 
     override fun complete(request: LlmRequest): LlmResponse {
+        val safe = ModelInputGuard.protect(request)
         var lastError: LlmResponse.Error? = null
         for (provider in providers) {
-            val response = provider.complete(request)
+            val response = provider.complete(safe)
             if (response !is LlmResponse.Error) return response
             lastError = response
             if (!fallsBackOn(response.error)) return response

@@ -502,6 +502,11 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/screen_control_service" />
         </service>
+        <!-- Notification Stop during an active Pilot or phone-control run. Not exported: only this app's
+             immutable PendingIntent reaches it. Routes through EmergencyStop. -->
+        <receiver
+            android:name=".mode.RunStopReceiver"
+            android:exported="false" />
         <receiver
             android:name=".fleet.install.FleetInstallReceiver"
             android:exported="false" />

@@ -19,6 +19,17 @@ class ReplayRun(
     var stepsTaken: Int = 0
         private set
 
+    /** Step that just ran and whose optional expected result is waiting for the next screen read. */
+    private var checkingStep: RecordedStep? = null
+
+    /** Last expected-result check outcome, for logs. Never holds screen text. */
+    var lastExpectedResult: ExpectedResultCheck.Result? = null
+        private set
+
+    /** True while replay is waiting to read the screen after a step that has an expected result. */
+    val awaitingExpectedResult: Boolean
+        get() = checkingStep != null && state is ReplayState.Reading
+
     val pending: PendingStep?
         get() = (state as? ReplayState.AwaitingApproval)?.pending
 
@@ -40,6 +51,8 @@ class ReplayRun(
         this.recording = recording
         runId = "replay-${nowMs()}"
         stepsTaken = 0
+        checkingStep = null
+        lastExpectedResult = null
         state = ReplayState.Previewing(recording)
         return ReplayDecision.ShowSteps(recording.steps)
     }
@@ -72,6 +85,20 @@ class ReplayRun(
             return stopAfter("This step timed out.")
         }
         val rec = recording ?: return stopAfter("No recording is loaded.")
+        checkingStep?.let { done ->
+            checkingStep = null
+            val expect = done.expect
+            val result = if (expect == null) {
+                ExpectedResultCheck.screenUnavailable()
+            } else {
+                ExpectedResultCheck.evaluate(expect, observation)
+            }
+            lastExpectedResult = result
+            if (!result.passed) {
+                state = ReplayState.Mismatch(result.reason)
+                return AfterObservation.HandBack(result.reason)
+            }
+        }
         if (stepsTaken >= rec.steps.size) {
             val msg = "Replay finished."
             state = ReplayState.Done(msg)
@@ -171,6 +198,15 @@ class ReplayRun(
             return ReplayDecision.Stopped(detail)
         }
         val rec = recording
+        val justDone = rec?.steps?.getOrNull(stepsTaken - 1)
+        if (justDone?.expect != null) {
+            // Read the screen once more so the expected result can be checked,
+            // even after the last step. Nothing is tapped by this read.
+            checkingStep = justDone
+            state = ReplayState.Reading(deadlineMs = nowMs() + stepTimeoutMs)
+            return ReplayDecision.ReadScreen
+        }
+        checkingStep = null
         if (rec == null || stepsTaken >= rec.steps.size) {
             val msg = "Replay finished (${executing.pending.index} steps)."
             state = ReplayState.Done(msg)
@@ -180,7 +216,23 @@ class ReplayRun(
         return ReplayDecision.ReadScreen
     }
 
+    /**
+     * The screen could not be read after a step (no screen access or capture
+     * failed). If that step had an expected result, the check fails closed.
+     */
+    fun screenUnavailable(reason: String): ReplayDecision {
+        if (checkingStep != null) {
+            checkingStep = null
+            val result = ExpectedResultCheck.screenUnavailable()
+            lastExpectedResult = result
+            state = ReplayState.Mismatch(result.reason)
+            return ReplayDecision.Stopped(result.reason)
+        }
+        return stop(reason)
+    }
+
     fun stop(reason: String = "Owner stopped"): ReplayDecision {
+        checkingStep = null
         state = ReplayState.Stopped(reason)
         return ReplayDecision.Stopped(reason)
     }

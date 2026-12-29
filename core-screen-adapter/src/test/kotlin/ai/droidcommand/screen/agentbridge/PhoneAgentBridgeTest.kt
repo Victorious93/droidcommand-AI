@@ -264,6 +264,37 @@ class PhoneAgentBridgeTest {
     }
 
     @Test
+    fun `stop while an approval is open and just before dispatch runs nothing`() {
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        lateinit var host: PhoneAgentBridge
+        val stopping = object : OwnerApprover by owner {
+            override fun approveStep(client: String, step: PendingStep, timeoutMs: Long): OwnerAnswer {
+                cancelled.set(true)
+                return OwnerAnswer.ALLOWED
+            }
+        }
+        host = PhoneAgentBridge(
+            { on },
+            phone,
+            stopping,
+            log,
+            nowMs = { now },
+            settleMs = 0,
+            sleep = {},
+            stopped = { cancelled.get() },
+        )
+        assertFalse(host.readScreen("claude-code").refused)
+        val r = host.act(
+            "claude-code",
+            mapOf("action" to "tap", "element" to idOf(notes, "New note").toString(), "reason" to "start a note"),
+        )
+        assertTrue(r.refused)
+        assertTrue(r.text.contains("stopped", ignoreCase = true))
+        assertTrue(phone.performed.isEmpty())
+        assertFalse(r.text.contains("New note"))
+    }
+
+    @Test
     fun `a refused screen read drops the preceding snapshot`() {
         assertFalse(bridge.readScreen("test").refused)
         phone.screens = mutableListOf(screen("com.example.shop", "Pay now"))
@@ -271,5 +302,28 @@ class PhoneAgentBridgeTest {
         phone.screens = mutableListOf(notes)
         assertTrue(bridge.act("test", mapOf("action" to "back")).refused)
         assertTrue(owner.stepAsks.isEmpty())
+    }
+
+    @Test
+    fun `MCP screen text never includes synthetic tokens cards or screenshot paths`() {
+        val dirty = UiDumpParser.parse(
+            """
+            <hierarchy>
+              <node package="com.example.notes" class="android.widget.FrameLayout" bounds="[0,0][1000,2000]">
+                <node text="New note" clickable="true" class="android.widget.Button" package="com.example.notes" bounds="[10,100][500,180]"/>
+                <node text="Bearer abcdefghijklmnopqrstuv" clickable="false" class="android.widget.TextView" package="com.example.notes" bounds="[10,200][500,280]"/>
+                <node text="4111111111111111" clickable="false" class="android.widget.TextView" package="com.example.notes" bounds="[10,300][500,380]"/>
+              </node>
+            </hierarchy>
+            """.trimIndent(),
+        ).copy(screenshotPath = "/cache/mcp.png")
+        phone.screens = mutableListOf(dirty)
+        val r = bridge.readScreen("claude-code")
+        assertFalse(r.refused, r.text)
+        for (secret in listOf("abcdefghijklmnopqrstuv", "4111111111111111", "/cache/mcp.png")) {
+            assertFalse(secret in r.text, "leaked $secret in: ${r.text}")
+        }
+        assertTrue("New note" in r.text)
+        assertTrue(r.text.contains("omitted for privacy") || r.text.contains("[redacted]") || r.text.contains("[private]"))
     }
 }

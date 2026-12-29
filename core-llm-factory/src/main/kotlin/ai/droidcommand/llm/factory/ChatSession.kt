@@ -28,6 +28,7 @@ import ai.droidcommand.llm.LlmProvider
 import ai.droidcommand.llm.LlmRequest
 import ai.droidcommand.llm.LlmResponse
 import ai.droidcommand.llm.MemoryExtractionService
+import ai.droidcommand.llm.ModelInputGuard
 import ai.droidcommand.llm.ModelRouter
 import ai.droidcommand.llm.OnDeviceStage
 import ai.droidcommand.llm.ProviderType
@@ -1056,12 +1057,14 @@ class ChatSession(
                 val response = try {
                     val active = provider ?: attempt.provider().also { provider = it }
                     active.completeStreaming(
-                        LlmRequest(
-                            systemPrompt = prepared.system,
-                            messages = messages,
-                            tools = tools,
-                            temperature = requestTemperature,
-                            maxOutputTokens = requestMaxOutputTokens,
+                        ModelInputGuard.protect(
+                            LlmRequest(
+                                systemPrompt = prepared.system,
+                                messages = messages,
+                                tools = tools,
+                                temperature = requestTemperature,
+                                maxOutputTokens = requestMaxOutputTokens,
+                            ),
                         ),
                         onTextDelta = { delta ->
                             sawText = true

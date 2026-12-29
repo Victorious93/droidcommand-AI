@@ -83,7 +83,7 @@ flowchart LR
 
 Authoritative status lives in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
 [`docs/AUDIT_2026-09-05.md`](docs/AUDIT_2026-09-05.md) (read the addenda at the bottom first). Session
-orientation: [`CLAUDE.md`](CLAUDE.md).
+orientation: [`AGENTS.md`](AGENTS.md).
 
 ## 🛰️ Fleet controller
 
@@ -138,11 +138,11 @@ here unless the audit says what was actually run.
 | 🔌 **LLM providers** | Anthropic, OpenAI, Google Gemini, Groq, on-device (llama.cpp/GGUF by default, optional LiteRT-LM for `.litertlm` files you already have), and **PC-hosted** models (Ollama / OpenAI-compatible) behind one factory; an owner **inference policy** decides where text may go ([`docs/INFERENCE_POLICY.md`](docs/INFERENCE_POLICY.md), [`docs/PC_HOSTED_MODELS.md`](docs/PC_HOSTED_MODELS.md)). Optional **Model shelf** (off by default) searches Hugging Face for GGUF files and shows a Will-it-run estimate. Mock-server tests — **no live API calls in CI** |
 | 🛡️ **Security** | Fail-closed `SecurityPolicyEnforcer` / `SecureToolExecutor` (allow / require-approval / deny), grants, audit log, secrets vault ([`docs/SECURITY.md`](docs/SECURITY.md)) |
 | 🔨 **Build & deploy (Forge)** | Workspace/pipeline, local process executor (refuses Android project type), remote build delegation, APK lifecycle pipeline (real device executor PLANNED) |
-| 📱 **Execution targets** | Android device-control tools (ADB seam), shell allow-list, root-gated tools (`NullRootExecutor` default), Termux `RUN_COMMAND`, Shizuku |
+| 📱 **Execution targets** | Android device-control tools (ADB seam), shell allow-list, root-gated tools (`NullRootExecutor` default), Termux `RUN_COMMAND`, Shizuku. The in-app root check (`su -v`, to see which root manager answers) runs through VictorSuite, never inside DroidCommand. VictorSuite runs it only when its privileged switch is on, the Privileged scope is granted to DroidCommand, and the owner approves that exact command on VictorSuite's screen. The tool stays root-gated and still needs owner approval. |
 | 🧰 **Security-tooling clients** | HackerAI, Pentest-Swarm, Metasploit and SET modules — all routed through the secure executor |
 | 🤖 **Bots & skills** | Helper-bot maker, skills, templates, MCP client, n8n bridge. A `SKILL.md` (or a zip with plain-text notes) can be imported from phone storage after a preview and an explicit tap; the switch is **off by default**, scripts are never run, and listed tools never grant permissions |
 | 🕒 **Check-ins** | `core-checkins`: notify-only scheduled check-ins. Each runs a short prompt on a timer, saves a history note and may show a notification. **Off by default**; the model is offered no tools, cannot approve anything and cannot start another run |
-| 📱 **Supervised phone control** | The AI looks at this phone's screen (Accessibility first, then Shizuku) and proposes **one** tap, type, scroll, Back, Home, or open-app step. You approve steps on a card. Optional Accessibility screenshot previews stay in the app cache. MCP reads and execution checks use the tree only. **Off by default**; restoring a settings backup forces it off. Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. Never run on a real phone in this repo |
+| 📱 **Supervised phone control** | The AI looks at this phone's screen (Accessibility first, then Shizuku) and proposes **one** tap, type, scroll, Back, Home, or open-app step. You approve steps on a card. Optional Accessibility screenshot previews stay in the app cache. MCP reads and execution checks use the tree only. **Off by default**; restoring a settings backup forces it off. Login, passwords, codes, captchas, payment, permission dialogs and system settings are handed back to you. Place-order, subscribe, start-free-trial, donate, send-money and transfer-money buttons are handed back too, rather than proposed as taps. Look-alike labels such as Unsubscribe, Orders, Order history and Subscriptions stay allowed. Never run on a real phone in this repo |
 | 🚦 **Trusted autonomy** | Off by default and after restore. With the floating Stop button attached, up to eight vertical scrolls can run on a single identified scrollable view using Android scroll actions. A repeated screen stops the run. All taps, typing, app launches, navigation, MCP steps and replay steps still require approval. No physical-device validation yet. |
 | 🎙️ **Voice fast path** | After the wake word (or a hands-free voice round), simple requests skip the AI. `VoiceFastPath` (in `core-quick-commands`) answers the time and date on the phone, and sends a sentence that matches a quick offline command to the usual quick-command card. It uses rules only (the local model is never asked), so it is fast and cannot invent an action. A command runs hands-free only if you already ticked **Don't ask again** for that harmless action; Do Not Disturb and alarms always need a tap; anything mentioning messages, calls, pay, Wi-Fi or delete goes to the AI as before. **Off by default**; a settings restore forces it off. JVM-tested; never run on a real phone |
 | ⚡ **Event triggers** | `core-triggers`: "when this happens, do that." Watches notifications from an app you pick (texts too, via your SMS app), optionally only when they contain a word, or the charger being plugged in or unplugged. Then it reads the notification aloud, offers a quick offline command with a **Do it** button, or offers a phone-control task you still start and approve. Only flashlight, volume and battery can run without asking, and only if you tick that box. It never sends, calls or pays; it ignores its own, ongoing and excluded-app notifications; and each rule has a 1-minute cooldown, 20 runs a day, and a shared 30-an-hour cap. Needs Notification access. **Off by default**; a settings restore forces it off. JVM-tested; never run on a real phone |
@@ -156,6 +156,8 @@ here unless the audit says what was actually run.
 | 🎙️ **Voice** | STT/TTS logic and on-device neural voice wrappers (never run on a device) |
 | 💬 **Communications** | `core-communications`: owner-grant based `communications.*` capabilities for VictorBots/VictorSMS — JVM-tested; Android transport built but never run ([`docs/COMPANION_COMMS.md`](docs/COMPANION_COMMS.md)) |
 | ⚙️ **System Settings** | Typed System/Secure/Global editor with journal, readback and rollback, plus whole-table JSON backups with a restore preview ([`docs/SYSTEM_SETTINGS.md`](docs/SYSTEM_SETTINGS.md)) |
+| 🛡️ **Phone security** | Advanced → **Phone security**: a read-only look at this phone's screen lock, storage encryption, security patch age (90 / 180 day limits), developer options, USB debugging and whether a VPN is up. Standard Android calls only, no new permission, changes nothing. The VPN line can't tell which VPN it is. Phase 1 of 4; not yet run on a phone |
+| 🧩 **Small-model broker** | Phase 2 groundwork so phones with 3 to 4 GB of RAM can run small task models without hurting RAM stability, with VictorSMS always first. The contract, a pure-JVM simulation, and an Advanced settings preview live under `core-llm-local/.../broker/`. Models → **Advanced** shows the settings, can switch the VictorSMS priority lock and thermal back-off, and has **Reset to defaults**. Choices are not saved and are not connected to real model runs. The simulation keeps one resident base model and switches tasks by hot-swapping a LoRA adapter; VictorSMS jobs run before other waiting jobs; SMS jobs never go to a PC; every result is a draft for approval (`needsApproval = true`, `sent = false`). Not wired to llama.cpp, LiteRT-LM or the real model runtime, and not tested on a phone or emulator. See [`docs/SMALL_MODEL_BROKER.md`](docs/SMALL_MODEL_BROKER.md) |
 | 💳 **Billing** | Entitlement logic (`core-billing`); Play Billing glue and UI not built |
 | ⌨️ **CLI** | Device-free Pilot/Forge entrypoint (`:cli`) |
 
@@ -319,6 +321,8 @@ docs/                Architecture, audit, security, fleet, manual, integration p
 | [`docs/SIGNING.md`](docs/SIGNING.md) | Debug vs release signing |
 | [`docs/KAI_INTEGRATION.md`](docs/KAI_INTEGRATION.md) · [`docs/KAI_INTEGRATION_PLAN.md`](docs/KAI_INTEGRATION_PLAN.md) | Kai capability map and phased plan (Phase 2 needs owner approval) |
 | [`docs/QUICK_OFFLINE_COMMANDS.md`](docs/QUICK_OFFLINE_COMMANDS.md) | Short on-phone commands (flashlight, volume, alarm) after a confirm tap |
+| [`docs/SMALL_MODEL_BROKER.md`](docs/SMALL_MODEL_BROKER.md) | Small-model broker contract, JVM simulation and Advanced settings preview |
+| [`docs/RIVAL_FEATURE_PLAN.md`](docs/RIVAL_FEATURE_PLAN.md) | 50-product competitive design priorities, linked to existing acceptance gates (planned) |
 
 ## 🏷️ Status conventions
 
@@ -352,3 +356,9 @@ under GPL-3.0's Bison exception; see [`third_party/vulkan-shaderc/NOTICE.md`](th
 ---
 
 <p align="center"><sub>Victorious Framework · droidcommand-AI</sub></p>
+
+## Security checks
+
+`.github/workflows/security-scan.yml` scans for committed secrets (gitleaks, full git history) and known-vulnerable dependencies (osv-scanner, plus direct Gradle dependencies) on every pull request, on pushes to `main` and weekly. It is report-only: findings show as warnings and in the run summary, with secret values redacted, and never block a merge.
+
+The shell-route guard (`scripts/ci/check_app_shell_routes.py`) fails the build if `:app` wires a shell path that bypasses VictorSuite. It reads past comments, including code that follows the end of a multi-line block comment (Python tests in `scripts/ci/`; CI only, no app change).

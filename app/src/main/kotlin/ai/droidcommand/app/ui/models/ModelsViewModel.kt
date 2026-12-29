@@ -26,6 +26,7 @@ import ai.droidcommand.llm.local.HuggingFaceRepoHit
 import ai.droidcommand.llm.local.HuggingFaceSearchResult
 import ai.droidcommand.llm.local.BackendKind
 import ai.droidcommand.llm.local.InferenceException
+import ai.droidcommand.llm.local.LabTask
 import ai.droidcommand.llm.local.LocalBenchmarkGate
 import ai.droidcommand.llm.local.LocalModelMemoryPrecheck
 import ai.droidcommand.llm.local.MemoryPrecheckCandidate
@@ -103,6 +104,14 @@ data class ModelBenchmarkUi(
     val unsupportedBackend: Boolean = false,
 )
 
+data class LabTrial(
+    val task: LabTask,
+    val modelLabel: String,
+    val contextTokens: Int,
+    val sample: WarmBenchmarkSample?,
+    val stopped: Boolean,
+)
+
 data class ModelsUiState(
     val installed: List<ImportedModel> = emptyList(),
     val activeId: String? = null,
@@ -132,6 +141,7 @@ data class ModelsUiState(
     val shelfEnabled: Boolean = false,
     val pendingDownload: PendingModelDownload? = null,
     val offerSpeedTestId: String? = null,
+    val labTrials: List<LabTrial> = emptyList(),
     val savedSpeedTests: Map<String, SavedSpeedTest> = emptyMap(),
     val liteRtInstalled: List<LiteRtModelRecord> = emptyList(),
     val fasterEngineEnabled: Boolean = false,
@@ -405,6 +415,13 @@ class ModelsViewModel @Inject constructor(
         runSpeedTest(id, requireActive = true)
     }
 
+    fun runLabTask(task: LabTask) {
+        val id = mutableState.value.activeId ?: return
+        runSpeedTest(id, requireActive = true, task = task)
+    }
+
+    fun clearLabTrials() = mutableState.update { it.copy(labTrials = emptyList()) }
+
     fun runOfferedSpeedTest() {
         val id = mutableState.value.offerSpeedTestId ?: return
         runSpeedTest(id, requireActive = false)
@@ -417,7 +434,7 @@ class ModelsViewModel @Inject constructor(
      * Results stay on this phone; nothing is uploaded. A too-large or unknown RAM estimate never loads,
      * unloads, starts a PC request, or falls back to the cloud.
      */
-    private fun runSpeedTest(id: String, requireActive: Boolean) {
+    private fun runSpeedTest(id: String, requireActive: Boolean, task: LabTask? = null) {
         val current = mutableState.value
         if (current.benchmark.running || current.nativeProblem != null || current.installed.none { it.id == id }) return
         if (requireActive && current.activeId != id) return
@@ -434,10 +451,11 @@ class ModelsViewModel @Inject constructor(
                 val report = withContext(Dispatchers.IO) {
                     // Never create a provider or load a model for this test.
                     val report = LocalBenchmarkGate.run(memoryRequest(model, current.installed)) {
-                        runtime.resources.pool?.benchmarkWarm(id, cancelled = { !isActive })
+                        val pool = runtime.resources.pool
+                        if (task == null) pool?.benchmarkWarm(id, cancelled = { !isActive }) else pool?.runLabTask(id, task) { !isActive }
                     }
                     val sample = report.sample
-                    if (sample != null) persistSpeedTest(id, sample)
+                    if (sample != null && task == null) persistSpeedTest(id, sample)
                     report
                 }
                 result = ModelBenchmarkUi(
@@ -459,11 +477,17 @@ class ModelsViewModel @Inject constructor(
                 val finished = result
                 val show = isActive
                 val saved = withContext(Dispatchers.IO + NonCancellable) {
-                    if (finished.sample != null) speedTests.load().associateBy { it.modelId } else null
+                    if (task == null && finished.sample != null) speedTests.load().associateBy { it.modelId } else null
                 }
                 mutableState.update { ui ->
                     ui.copy(
-                        benchmark = if (show) finished else ModelBenchmarkUi(),
+                        labTrials = if (task == null) {
+                            ui.labTrials
+                        } else {
+                            val trial = LabTrial(task, model.label, model.metadata.contextTokens, finished.sample.takeIf { show }, !show)
+                            (listOf(trial) + ui.labTrials).take(10)
+                        },
+                        benchmark = if (show) finished.copy(sample = finished.sample.takeIf { task == null }) else ModelBenchmarkUi(),
                         savedSpeedTests = saved ?: ui.savedSpeedTests,
                         memoryPrecheck = finished.precheck ?: ui.memoryPrecheck,
                     )
@@ -622,7 +646,7 @@ class ModelsViewModel @Inject constructor(
         when (outcome) {
             is ImportOutcome.Imported -> {
                 selectForChat(outcome.model.id)
-                val suffix = ramSuffix(outcome.model.metadata.sizeBytes, outcome.model.metadata.contextTokens) +
+                val suffix = ramSuffix(outcome.model) +
                     outcome.note?.let { " $it" }.orEmpty()
                 mutableState.update {
                     it.copy(importing = false, installed = models, activeId = outcome.model.id, status = "Imported ${outcome.model.label}. Chat now runs on this device.$suffix")
@@ -687,9 +711,9 @@ class ModelsViewModel @Inject constructor(
         }
     }.getOrNull()
 
-    private fun ramSuffix(sizeBytes: Long?, contextTokens: Int): String {
-        val size = sizeBytes ?: return ""
-        val fit = willItRun(size, contextTokens, phone(runtime.resources.memory?.snapshot()))
+    private fun ramSuffix(model: ImportedModel): String {
+        val size = model.metadata.sizeBytes ?: return ""
+        val fit = WillItRun.assess(size, model.metadata.contextTokens, phone(runtime.resources.memory?.snapshot()), model.kvBytesPerToken)
         return if (fit.verdict == WillItRunVerdict.TOO_BIG || fit.verdict == WillItRunVerdict.TIGHT) " ${fit.reason}" else ""
     }
 
@@ -708,10 +732,11 @@ class ModelsViewModel @Inject constructor(
             modelLabel = model.label,
             fileBytes = model.metadata.sizeBytes,
             contextTokens = model.metadata.contextTokens,
+            kvBytesPerToken = model.kvBytesPerToken,
             totalRamBytes = total,
             availableRamBytes = available,
             smallerCandidates = installed.filter { it.id != model.id }.map { row ->
-                MemoryPrecheckCandidate(row.id, row.label, row.metadata.sizeBytes, row.metadata.contextTokens)
+                MemoryPrecheckCandidate(row.id, row.label, row.metadata.sizeBytes, row.metadata.contextTokens, row.kvBytesPerToken)
             },
             configuredPcHostLabel = configuredPcHostLabel(),
             alreadyLoaded = runtime.resources.pool?.isLoaded(model.id) == true,

@@ -1,6 +1,9 @@
 package ai.droidcommand.app.di
 
+import ai.droidcommand.activity.ActivityActor
 import ai.droidcommand.activity.ActivityApprovalPrompt
+import ai.droidcommand.activity.ActivityEvent
+import ai.droidcommand.activity.ActivityKind
 import ai.droidcommand.activity.ActivityLog
 import ai.droidcommand.activity.InMemoryActivityLog
 import ai.droidcommand.agent.AgentStateMachine
@@ -15,6 +18,7 @@ import ai.droidcommand.app.approval.VoiceApprovalPrompt
 import ai.droidcommand.app.automation.AiPromptTool
 import ai.droidcommand.app.automation.AllowlistShellExecutor
 import ai.droidcommand.app.automation.AutomationShellTool
+import ai.droidcommand.app.deviceconnect.VaultContinuityStore
 import ai.droidcommand.app.deviceconnect.VaultDeviceConnectStore
 import ai.droidcommand.app.fleet.AndroidMessengerChannel
 import ai.droidcommand.app.fleet.AndroidPackageIdentityResolver
@@ -22,7 +26,9 @@ import ai.droidcommand.app.fleet.SharedPreferencesPairedNodeStore
 import ai.droidcommand.app.litert.LiteRtModelRuntime
 import ai.droidcommand.app.localmodels.LocalModelRuntime
 import ai.droidcommand.app.mode.AdvancedModeStore
+import ai.droidcommand.app.mode.AndroidRunStopNotifier
 import ai.droidcommand.app.mode.EngineModes
+import ai.droidcommand.app.mode.RunStopNotifier
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.prefs.SECURITY_BACKEND_API_KEY_SECRET_ID
 import ai.droidcommand.app.prefs.SecurityBackend
@@ -36,6 +42,7 @@ import ai.droidcommand.app.shizuku.embedded.EmbeddedShizukuStarter
 import ai.droidcommand.app.shizuku.embedded.ShizukuStartNotifier
 import ai.droidcommand.app.shizuku.embedded.WirelessAdbClient
 import ai.droidcommand.app.status.PersistingRemoteStatusTray
+import ai.droidcommand.app.supervised.agent.AgentApprovals
 import ai.droidcommand.app.systemsettings.SystemSettingsRuntime
 import ai.droidcommand.app.termux.AndroidPendingIntentRunCommandClient
 import ai.droidcommand.app.theme.DataStoreThemePreferenceStore
@@ -49,6 +56,7 @@ import ai.droidcommand.config.ThemePreferenceStore
 import ai.droidcommand.config.VaultPasswordPairingStore
 import ai.droidcommand.conversations.RoomConversationStore
 import ai.droidcommand.deviceconnect.DeviceConnectService
+import ai.droidcommand.deviceconnect.continuity.ContinuityTrustManager
 import ai.droidcommand.fleet.messenger.ExternalNodeTransport
 import ai.droidcommand.fleet.messenger.FleetMessengerController
 import ai.droidcommand.fleet.messenger.MessengerBridgeClient
@@ -115,16 +123,19 @@ import ai.droidcommand.remotecontrol.RemoteStatusTray
 import ai.droidcommand.remotecontrol.ReplayGuard
 import ai.droidcommand.remotecontrol.StubRemoteActionExecutor
 import ai.droidcommand.remotecontrol.UnifiedLocalBackupStore
+import ai.droidcommand.root.DetectRootClientTool
 import ai.droidcommand.root.NullRootExecutor
 import ai.droidcommand.root.RootTool
 import ai.droidcommand.security.ApprovalPrompt
 import ai.droidcommand.security.DefaultActionRisks
+import ai.droidcommand.security.EmergencyStop
 import ai.droidcommand.security.FleetCommandTool
 import ai.droidcommand.security.JsonFileAuditLog
 import ai.droidcommand.security.PasswordPairingService
 import ai.droidcommand.security.SecureToolExecutor
 import ai.droidcommand.security.SecurityPolicy
 import ai.droidcommand.security.SecurityPolicyEnforcer
+import ai.droidcommand.security.VolumeDownEmergencyStop
 import ai.droidcommand.securitybackend.SecurityBackendClient
 import ai.droidcommand.securitybackend.SecurityBackendConfig
 import ai.droidcommand.setoolkit.LinuxBackendSetExecutor
@@ -306,6 +317,14 @@ object AppModule {
             ),
         )
         register(RootTool(NullRootExecutor()))
+        // Which root manager answers `su -v`: VictorSuite runs it after the owner approves (never this process). Root-gated like RootTool.
+        register(
+            DetectRootClientTool(
+                ai.droidcommand.app.root.VictorSuiteSuClientCheck {
+                    ai.droidcommand.fleet.worker.BrokerOneShot(ai.droidcommand.app.fleet.VictorSuiteBrokerClient(context))
+                },
+            ),
+        )
         register(TermuxTool(termux))
         register(VictorSuiteBuildReadinessTool(termux))
         // Fixed-purpose Shizuku operations only. The arbitrary-command kind (run_shizuku_command) is not registered: a privileged
@@ -553,6 +572,11 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideContinuityTrustManager(vault: EncryptedSecretsVault): ContinuityTrustManager =
+        ContinuityTrustManager(VaultContinuityStore(vault))
+
+    @Provides
+    @Singleton
     fun provideConversationStore(@ApplicationContext context: Context): ConversationStore = RoomConversationStore.create(context)
 
     /** Knowledge-graph phase K1 storage. Backs K2 (retrieval), K3 (extraction) and K4 (the Memory screen) — see docs/KNOWLEDGE_GRAPH_PHASE_SCOPE.md. */
@@ -634,6 +658,47 @@ object AppModule {
     @Singleton
     fun provideAuditLog(@ApplicationContext context: Context): JsonFileAuditLog =
         JsonFileAuditLog(context.filesDir.toPath().resolve("audit").resolve("audit.jsonl"))
+
+    /**
+     * Single cancellation path for Pilot, supervised phone control, MCP phone-control steps,
+     * notification Stop, floating Stop, optional local voice stop, and the opt-in double Volume Down
+     * gesture. Stop reasons are control labels only — never screen text.
+     */
+    @Provides
+    @Singleton
+    fun provideEmergencyStop(
+        auditLog: JsonFileAuditLog,
+        activityLog: ActivityLog,
+        approvalPrompt: ComposeApprovalPrompt,
+    ): EmergencyStop {
+        val stop = EmergencyStop(
+            auditLog = auditLog,
+            activity = { record ->
+                activityLog.append(
+                    ActivityEvent(
+                        actor = ActivityActor("dc:stop", "Emergency stop"),
+                        runId = record.runId,
+                        kind = ActivityKind.RUN_CANCELLED,
+                        summary = record.reason,
+                        detail = record.outstandingRemote.size.takeIf { it > 0 }?.let { "$it remote item(s) still listed" },
+                        atMillis = System.currentTimeMillis(),
+                    ),
+                )
+            },
+        )
+        stop.addCancelHook { approvalPrompt.cancelCurrent() }
+        stop.addCancelHook { AgentApprovals.cancelAll() }
+        return stop
+    }
+
+    @Provides
+    @Singleton
+    fun provideVolumeDownEmergencyStop(): VolumeDownEmergencyStop = VolumeDownEmergencyStop()
+
+    @Provides
+    @Singleton
+    fun provideRunStopNotifier(@ApplicationContext context: Context): RunStopNotifier =
+        AndroidRunStopNotifier(context)
 
     /**
      * EXTERNAL_NODE Messenger transport (`core-fleet-messenger`). The pairing store starts empty.

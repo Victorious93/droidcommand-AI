@@ -22,8 +22,8 @@ class PcOnlineProbeTest {
             if (host == "192.168.1.42") throw ConnectException("refused")
         })
         val state = probe.check(profile())
-        assertEquals(PcOnlineState.Online("don-ubuntu.local"), state)
-        assertEquals(listOf("192.168.1.42:22", "don-ubuntu.local:22"), calls)
+        assertEquals(PcOnlineState.Online("alex-ubuntu.local"), state)
+        assertEquals(listOf("192.168.1.42:22", "alex-ubuntu.local:22"), calls)
     }
 
     @Test

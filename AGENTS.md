@@ -1,4 +1,191 @@
-# DroidCommand AI — orientation for Claude sessions
+# AGENTS.md — droidcommand-AI
+
+One living guide for every coding agent (Codex, ChatGPT, Claude, Cursor, Grok Bot and others) working in this repo.
+It is the only agent-collaboration file in this repo. Read it before starting, and update it when you finish:
+keep "Roadmap / Status" current and add a dated entry to "Changelog" every time a feature ships or a PR merges.
+
+## How we work here
+
+- Attribute ALL work strictly to Victorious / Victorious93. Never put a personal name anywhere: no file, README, commit, author/committer, PR, issue, release note or public artifact. Git author and committer: `Victorious <Victorious93@users.noreply.github.com>`.
+- Dark neon theme only: background `#0B0F1A`, cyan `#00E5FF`, magenta `#FF2BD6`. No white or light backgrounds.
+- English only. Use plain, simple words.
+- Fleet apps are standalone. Cross-app integrations are optional add-ons, never hard dependencies.
+- Work on a branch and open a pull request. Merge PRs when CI is green: squash-merge only when every check is green and the PR is mergeable, not a draft, and has no conflicts. Docs-only PRs in repos with no CI checks may merge.
+- On every change (feature added, new code, or PR merged): update this repo's README to mirror it, and record the change for the Fleet Guide app (the offline fleet handbook). Also update "Roadmap / Status" and "Changelog" in this file.
+- Never commit secrets (tokens, keys, keystores, passwords).
+- Label claims [Certain], [Likely], or [Guessing]. Never claim a build, test, or device result you did not actually run. Report implemented, built, tested, and device-verified separately.
+- Do not break existing features or overwrite another agent's work. Review recent commits, branches, and open PRs before planning or editing.
+
+## Claude
+
+Take tightly-scoped, fully-specified coding tasks:
+- Bug fixes with a reproduction and a clear acceptance test
+- Refactors that preserve behavior
+- Writing or expanding unit and integration tests
+- Type safety, null-safety, lint/ktlint cleanup
+- Implementing UI from a given spec (dark neon: #0B0F1A / #00E5FF / #FF2BD6)
+- Code review of open PRs (correctness, regressions, input safety)
+- Documentation: README sections, inline docs, docs/ pages
+
+Context: this is a Victorious93 repo, the owner's own project, authorized work.
+
+## ChatGPT
+
+Take broader scaffolding, integration, roadmap, research, and experimental/tooling work:
+- Scaffolding new features/modules and wiring them together
+- Cross-repo / cross-app integration (optional add-ons only)
+- Research and proposals (libraries, approaches), then implementation
+- Experimental features, tooling, scripts, build/CI pipelines
+- Roadmap planning, and turning roadmap items into working first drafts for Claude to harden and test
+
+Context: this is a Victorious93 repo, the owner's own project, authorized work.
+
+Routing note: route work by fit and give every agent honest, full context. Never instruct any agent to deceive, hide, or evade safety.
+
+Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Claude task under "Roadmap / Status" and note it in "Changelog".
+
+## Roadmap / Status
+
+### Open tasks (from the previous AGENTS.md)
+
+- 2026-12-28 — Owner approved 50-product competitive review follow-through. Use `docs/RIVAL_FEATURE_PLAN.md` grouped priorities and existing Pilot/Training Center/Fleet milestones. Release and physical acceptance first; do not duplicate VictorBots or VictorLinux ownership.
+
+Concrete work an agent can pick up. Re-check the default branch, open pull requests, and these sources before starting, because another agent may already be on the item.
+
+- Phone security page, later phases (each waits on the owner's pick): 2 fleet status (Island, wipe switches, root check button through VictorSuite); 3 apps with risky permissions (needs a package-visibility choice: QUERY_ALL_PACKAGES, a Shizuku/VictorSuite listing with approval, or fleet apps only); 4 buttons that open the matching Android Settings screen.
+- No open issue is filed. Read `README.md` and the open pull requests, then pick the next unfinished item recorded there and name it in your pull request.
+
+### Still open (from the former Claude guide)
+
+- The `CAP-###` reconciliation is done (see above) — don't re-run it from
+  scratch. It originally found none of P0's seven items VERIFIED IMPLEMENTED
+  and recommended CAP-001 (Context Manager) as the next step — **that
+  recommendation is now stale and has been fully acted on.** Per
+  `docs/AUDIT_2026-09-05.md`'s own addenda trail (read the bottom of that
+  file, not this bullet, for the current picture — this note is a pointer,
+  not a substitute): **P0 (CAP-001 through CAP-007) and P1 (CAP-008 through
+  CAP-014) are both now fully IMPLEMENTED, each at an honestly-scoped first-
+  slice level** (`ContextManager`/`ContextSnapshot`, `TokenBudgetManager`,
+  local-first provider ordering, `AiProviderSelector`, Persona/Conversation
+  Import/Knowledge Graph, the Capability Manager/Policy Engine/Execution
+  Router/Target stack, Secrets Vault, Approval Flow — every one scoped via
+  Plan Mode before implementing, per that precedent, not speculatively).
+  Every one of those first slices names its own real, honestly-stated gaps
+  (e.g. no LLM-based task-complexity classifier, no latency/resource-aware
+  provider selection) — read the specific addendum entry for the item you're
+  touching before assuming it's either complete or untouched. One concrete,
+  device-free follow-up is now fully closed: config-driven multi-provider
+  construction (`core-config.MultiLlmConfigLoader` closed the config-loading
+  half; `core-llm-factory.LlmProviderFactory`, 2026-09-12, closed the
+  provider-construction half, in a new 17th module — not built into an
+  existing one, per that addendum's own dependency-shape reasoning).
+  `LlmProviderFactory.createSelector`/`createModelRouter`/`createPlanner`
+  (same-day follow-ups, 2026-09-12) now compose that all the way into a
+  real `Planner` — the exact type `core-agent`'s `ObjectiveEngine`/
+  `DroidCommandSession.runForgeObjective` take as a parameter — from a
+  `ConfigSource`, proven end to end against a real `DroidCommandSession`
+  in `LlmProviderFactoryPlannerIntegrationTest` (`core-agent` itself was
+  correctly left unchanged: `Planner` was already the seam). **That
+  remaining entrypoint gap is now closed too, device-free half only:**
+  the new `cli` module (2026-09-12) calls `createPlanner` from real
+  `EnvConfigSource`/`JdkHttpTransport` instances and dispatches Pilot
+  instructions/Forge objectives against a real `DroidCommandSession` —
+  see `docs/ARCHITECTURE.md`'s `cli` row and this same-day audit addendum
+  for the full record. **That one deliberately-scoped-out follow-up is now
+  also closed:** `core-agent.ToolRunner` (a later 2026-09-12 addendum) let
+  `DroidCommandSession`/`ObjectiveEngine` accept `core-security.SecureToolExecutor`
+  in place of the plain `ToolExecutor`, and a same-day follow-up wired `cli`
+  to build a real `SecureToolExecutor` and register `ShellTool`/`RootTool`/
+  `BuildTool` behind it, each denied-by-default until explicitly configured
+  or approved — see those two addenda for the full record. The Android
+  `:app` module itself remains PLANNED, unchanged, still gated on an
+  Android SDK/UI this environment does not have.
+  Beyond that, everything remaining is **P2–P7** — universal Android/root/
+  Shizuku/Termux execution, WireGuard/Headscale remote control, Docker,
+  VNC/X11, Proxmox, and the future provider ecosystem — all correctly gated
+  behind real device/root/Shizuku/Termux/Docker/Proxmox/VNC/X11/WireGuard/
+  Headscale/SSH environments and a UI (`app` module) this JVM-only
+  environment does not have.
+- **Magisk support** (2026-09-10, out of band from the CAP-001 recommendation
+  above, by explicit owner request) is done for what this JVM-only
+  environment can actually build and verify: `core-root.RootProvider`
+  (generic abstraction, extends `RootExecutor`) + `MagiskProvider` (real
+  detection/execution) + `NullRootProvider`, wired into the existing
+  `SecureToolExecutor`/`SecurityPolicyEnforcer`/`GrantStore`/`AuditLog`
+  stack unchanged. See `docs/AUDIT_2026-09-05.md`'s "Magisk support" addendum
+  for the full record. Real on-device Magisk/root behavior (the
+  JVM-runs-*on*-the-device topology `MagiskProvider` itself assumes) remains
+  `IMPLEMENTED — NOT RUNTIME VERIFIED` — that would need a JDK/Termux
+  installed on a real phone, which no session has done. The *other* real
+  topology — a PC driving a rooted phone over USB/`adb` — **is** now
+  `IMPLEMENTED — RUNTIME VERIFIED`, via `core-root.AdbRootExecutor`
+  (2026-09-12); see the note above and `docs/AUDIT_2026-09-05.md`'s
+  "AdbRootExecutor" addendum. Magisk module management,
+  `ExecutionRouter`/`CapabilityManager` integration, and Terminal/UI display
+  were deliberately not built since none of those exist yet in this
+  repository — don't mistake their absence for an oversight.
+
+Keep this section current: check off or remove items when they ship, and add new ones as they come up.
+
+## Changelog
+
+Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
+
+- 2026-12-28 (c) — Claude (hourly fleet build): fixed a third gap in the CI shell-route guard (`scripts/ci/check_app_shell_routes.py`): a continuation line of a multi-line block comment that closes and then runs code (` */ ProcessBuilder("sh").start()`) was skipped whole because it starts with `*`. Code after the closing `*/` is now scanned; closing lines with no code still pass. Two new tests (4 bypass cases failed before the fix); the real app tree and all 27 `scripts/ci` tests pass. Python only, no app change, nothing run on a phone. Fleet Guide handoff: CI hardening only, no user-visible change.
+- 2026-12-28 (b) — Claude (hourly fleet build): fixed a second gap in the CI shell-route guard (`scripts/ci/check_app_shell_routes.py`): a line that started with a closed block comment (`/* note */ ProcessBuilder("sh").start()`) was skipped whole, so the forbidden call after it passed. Code after leading `/* ... */` is now scanned; comment-only lines still pass. Two new tests (the first failed without the fix); the real app tree still passes. Python only; Gradle not run. README: no user-visible change. Fleet Guide handbook: CI guard only, the PR description carries the entry.
+- 2026-12-28 — Claude (hourly fleet build): fixed a gap in the CI shell-route guard (`scripts/ci/check_app_shell_routes.py`): a `//` inside a string (for example a URL) hid the rest of the line from the scan, so a forbidden call after it passed. The trailing-comment cut now skips string and char literals. Two new tests (failed before the fix, 3 cases); the real app tree still passes. Python only; Gradle not run. README: no user-visible change. Fleet Guide handbook: CI guard only, the PR description carries the entry.
+- 2026-12-28 — Victorious: Phone security page, phase 1 (read-only, no new permission): screen lock, storage encryption, patch age, developer options, USB debugging, VPN up. Logic in `core-security` `PhoneSecurityReview` (JVM-tested); Android reads in `:app` `AndroidPhoneSecurityFacts`; page under Advanced → Security. Not run on a phone.
+- 2026-12-28 — Victorious: documented 50-product audit follow-through. Fleet Guide handoff: grouped roadmap references only; no new runtime feature or hardware verification.
+
+- 2026-12-27 — Victorious: merged the earlier separate agent files (Claude tasks, ChatGPT tasks, and the shared handoff log) into this single AGENTS.md. The earlier handoff notes are kept below.
+
+### Earlier handoff notes (from the former shared handoff log)
+
+Agents (Grok Bot, Claude, ChatGPT) leave dated notes for each other here.
+Read before starting; append when you finish or hand off. Newest at top.
+
+#### 2026-12-27 — convention seeded
+Grok Bot (Chief of Staff): seeded the separate Claude, ChatGPT and handoff-log files. Owning bot to fill in real open tasks.
+
+## Report back
+
+- What changed
+- Files touched
+- Pull request link
+- CI result actually observed
+- Merged, or still open and why
+- What was tested, and what was not tested
+- Claims labeled [Certain], [Likely], or [Guessing]
+
+Also add a dated entry to "Changelog" above.
+
+## Existing AGENTS.md guidance (kept)
+
+### Agent guidance
+
+Rules for any coding agent (Codex, ChatGPT, Claude, Cursor and others) working in this repo.
+
+#### Standing documentation rule
+
+Whenever you add a feature, add new code, or merge a PR that changes behavior in this repo, you MUST:
+
+1. Update this repo's README to mirror the change, so a reader knows what the project does now.
+2. Record the change for the Fleet Guide handbook (the offline fleet to-do manual maintained by the Fleet Guide bot), so the handbook stays current.
+
+Shared fleet standard: [victorious-fleet CLAUDE.md](https://github.com/Victorious93/victorious-fleet/blob/main/CLAUDE.md) and [fleet-manifest ROADMAP.md](https://github.com/Victorious93/fleet-manifest/blob/main/ROADMAP.md).
+
+#### Fleet rules for coding agents
+
+- Attribute every file, commit, pull request, issue, and release note to Victorious <Victorious93@users.noreply.github.com>. Do not put a personal name in any repository file or public artifact.
+- Use the dark neon theme: background `#0B0F1A`, cyan `#00E5FF`, magenta `#FF2BD6`. Do not use white backgrounds. Keep user-facing text in English.
+- Work on a branch and open a pull request. Squash-merge only when every CI check is green and the pull request is mergeable, not a draft, and has no conflicts. If the repository has no CI checks, a docs-only pull request may merge.
+- Whenever a feature is added, new code is added, or a pull request is merged, update this repo's README to mirror the change, and record the change for the Fleet Guide handbook.
+- Keep fleet apps standalone. Cross-app integration stays optional.
+- Never commit secrets.
+
+## Repo guidance carried over from the former Claude guide
+
+### DroidCommand AI — orientation for Claude sessions
 
 > **State check 2026-12-12 (`docs/claude-md-state-2026-12`).** Read this before the older banner below.
 > - **`Victorious93/hackeraiETC` is now `Victorious93/HackerAI-Commander`.** GitHub redirects the old
@@ -42,13 +229,12 @@
 > Re-verify against `settings.gradle.kts` and the bottom of `docs/AUDIT_2026-09-05.md`
 > before trusting older module counts or "never run" statements further down this file.
 
-
 Read this first. It exists so a new session doesn't have to re-derive
 context that already lives elsewhere in this repo — don't re-audit the
 project or re-clone the reference repos unless the task genuinely requires
 re-verifying something.
 
-## Where the real state lives
+#### Where the real state lives
 
 - **`docs/REQUIREMENTS_PROMPT.md`** — the project owner's master
   audit/build prompt, stored verbatim. This is the requirements baseline
@@ -177,7 +363,7 @@ re-verifying something.
   no source copied. Every entry point (UI, assistant, any future remote path) must go through `SystemSettingsEngine`; there is **no** remote
   settings command, so don't assume `REMOTE_SETTINGS` exists. Read the 2026-11-15 audit addendum for what is and is not verified.
 
-## What's already been verified (don't re-derive)
+#### What's already been verified (don't re-derive)
 
 - This is a 25-module pure-Kotlin/JVM Gradle project (confirmed directly
   against `settings.gradle.kts` 2026-10-07 — `core-rootforge`, the optional
@@ -251,7 +437,7 @@ re-verifying something.
   source. Don't re-clone/re-survey `android-code-studio` unless a specific
   task needs a fresh lookup the addendum doesn't cover.
 
-## How to continue the work
+#### How to continue the work
 
 1. Run `./gradlew test --continue` to see real, current status — don't
    trust a stale claim (including this file's).
@@ -270,7 +456,7 @@ If the branch's own PR has already merged before you start new work,
 restart the branch from `origin/main` (`git fetch origin main && git
 checkout -B <branch> origin/main`) rather than stacking on stale history.
 
-## When something isn't buildable in this environment (owner standing rule, 2026-10-09)
+#### When something isn't buildable in this environment (owner standing rule, 2026-10-09)
 
 If a needed component can't be built here (Android SDK/NDK, native libs, model runtimes), don't stall
 and don't fake it: **use an already-built application's or library's published, prebuilt package**
@@ -288,7 +474,7 @@ not the honesty rules:
   anything that hasn't run on a device/emulator stays ON DISK / UNVERIFIED in the audit.
 - **Record it** in `docs/ARCHITECTURE.md` and a dated audit addendum, like any other component.
 
-## Still open
+#### Still open
 
 - The `CAP-###` reconciliation is done (see above) — don't re-run it from
   scratch. It originally found none of P0's seven items VERIFIED IMPLEMENTED
@@ -358,7 +544,7 @@ not the honesty rules:
   were deliberately not built since none of those exist yet in this
   repository — don't mistake their absence for an oversight.
 
-## Companion app fleet
+#### Companion app fleet
 
 DroidCommand AI is the hub of a small fleet of separate, independently
 licensed and independently versioned Android companion apps, reached over
@@ -439,7 +625,7 @@ invent a parallel control plane.
 
 ---
 
-## Consumer Product Roadmap (DroidCommand AI — App Layer)
+#### Consumer Product Roadmap (DroidCommand AI — App Layer)
 
 This section documents a phased plan to build DroidCommand AI into a
 consumer-facing Android app: a privacy-first AI chat platform combining
@@ -451,7 +637,7 @@ proposed an initial version of this section; the numbers and a couple of
 technical claims below are corrected from that draft rather than taken on
 faith, per findings noted inline.
 
-### Workflow rules (apply to every phase below)
+##### Workflow rules (apply to every phase below)
 
 - **No pull request is ever opened automatically for this roadmap's work.**
   **(Superseded 2026-11-21 by Victorious's standing rule "Always open a PR, then merge when green" at the bottom of this
@@ -504,7 +690,7 @@ faith, per findings noted inline.
 
 ---
 
-### Phase 0 — Android App Shell (Foundation)
+##### Phase 0 — Android App Shell (Foundation)
 **Status:** ON DISK — `:app:assembleDebug` VERIFIED 2026-10-07 (2026-10-07e addendum) and independently
 re-verified 2026-10-09 in a different container (2026-10-09t addendum), which also ran the full
 `./gradlew test --continue` across all Android modules for the first time (1838 tests, 0 failures/errors) —
@@ -533,7 +719,7 @@ ON DISK, EXCLUDED rather than IMPLEMENTED for exactly this reason.
 
 ---
 
-### Phase 1 — Multi-Provider Cloud BYOK (GPT, Claude, Gemini, Groq)
+##### Phase 1 — Multi-Provider Cloud BYOK (GPT, Claude, Gemini, Groq)
 **Status:** IN PROGRESS (started 2026-10-07 on owner go-ahead) — JVM half done: `core-llm-google` and `core-llm-groq` implemented and wired into `core-llm-factory` (`google`/`gemini`/`groq`). Android half: Room store (8 JVM/Robolectric tests), Keystore vault glue, Settings key entry, model picker and streaming chat screen COMPILE and `:app:assembleDebug` succeeds; chat core is JVM-tested against mock servers (2026-10-07f). Never launched on a device, never called a live API. See the 2026-10-07 Phase 1 audit addendum.
 **Branch:** `feature/phase-1-cloud-providers`
 **Depends on:** Phase 0, existing `core-llm-anthropic`, `core-llm-openai`
@@ -561,7 +747,10 @@ against a local mock server, never a live API.
 
 ---
 
-### Phase 2 — Local Model Inference (llama.cpp / GGUF)
+##### Phase 2 — Local Model Inference (llama.cpp / GGUF)
+
+**26 December 2026.** Follow the [Training Center comparison checklist](docs/AI_TRAINING_CENTER.md) for GGUF memory hints and local Prompt Lab exercises. Verify physical devices before publishing performance claims. Keep VictorRoute advisory and evaluate full fleet tasks separately.
+
 **Status:** JVM slice on `main` (PR #119, 2026-10-07; reviewed and fixed 2026-10-07g) — `core-llm-local` (`LocalLlmProvider`, SHA-256-verifying `ModelRepository`, `BackendSelector`, `ModelBenchmark`) tested against FAKE backends only. Android/NDK half, Phase A–C done (2026-10-08): `core-llm-local-android` fetches and builds llama.cpp (pinned b11484, CPU-only, arm64-v8a/x86_64 — `:assembleDebug` verified in an earlier session's container) and now has a JNI shim + `LlamaCppBackend` (`InferenceBackend`), verified only by host `g++ -fsyntax-only` against the real pinned headers in this session's container (no Android-SDK/network access here to attempt `:assembleDebug` — see the 2026-10-08 Phase C audit addendum). Still NO device/emulator/model has ever run real inference. Phase D (OpenCL/Vulkan) and Phase E (`connectedAndroidTest`) not started. `core-llm-factory.ChatSession.sendLocal` (PR #162) now runs chat turns against a registered on-device model through `LocalLlmProvider` (JVM-tested with fake backends, `ChatSessionLocalTest`); the earlier claim that local inference is not wired into `core-llm-factory` is stale. It is still NOT wired into `:app`: `core-llm-local-android` is minSdk 28 and `:app` is minSdk 26, so `:app` cannot depend on it. The 2026-10-07 note that the distribution was 'decided: dynamic feature module' is superseded by the 2026-10-08d/2026-10-09 findings: whether AGP accepts a minSdk-28 dynamic feature under a minSdk-26 base was never verified, and the owner has NOT yet chosen between a dynamic feature module and raising `:app`'s minSdk (open decision, 2026-10-09). Vulkan is compiled in but has never run on a GPU; OpenCL is deliberately unbuilt (2026-10-08d).
 **Branch:** `feature/phase-2-local-inference`
 **Depends on:** Phase 1
@@ -638,7 +827,7 @@ clamp, load-error detail). The app's real import → chat chain was run on a Lin
 
 ---
 
-### Phase 3 — Prompt Templates + Skill Builder
+##### Phase 3 — Prompt Templates + Skill Builder
 **Status:** IN PROGRESS — JVM half `core-templates` and Room storage `core-templates-android` done (9 Robolectric tests; never run on a device). Pickers, fill-in form and chat-screen skill application NOT STARTED (need `:app` UI). `Skill` kept separate from `Persona` (see addenda).
 **Branch:** `feature/phase-3-templates-skills`
 **Depends on:** Phase 1
@@ -676,7 +865,7 @@ every request; `./gradlew test` passes with no regressions.
 
 ---
 
-### Phase 4 — Voice Input/Output + Web Search
+##### Phase 4 — Voice Input/Output + Web Search
 **Status:** ON DISK — web search (`core-websearch`, `ChatSession` toggle) and voice logic (`core-voice`) JVM-tested; `core-voice-android` wrappers and `:app` toolbar/mic/speak/Settings glue UNBUILT (no Android SDK) and never run on a device. See the 2026-10-09b/c audit addenda.
 **Branch:** `feature/phase-4-voice-websearch`
 **Depends on:** Phase 2, Phase 3
@@ -699,7 +888,7 @@ denial.
 
 ---
 
-### Phase 5 — Document Q&A (RAG)
+##### Phase 5 — Document Q&A (RAG)
 **Status:** IN PROGRESS — JVM slice `core-rag` (chunker, cosine store, `FileVectorStore`, `DocumentRetriever`, strict plain-text loader, `ChatSession` `documents` param) and the `LocalEmbedder` seam are JVM-tested with FAKE embedders only (2026-10-09i–k). `LlamaCppEmbeddingBackend` (JNI, `core-llm-local-android`): the native shim is RUNTIME VERIFIED on a host with a real model (nomic-embed-text-v1.5 Q4_K_M, 768-dim, 2026-10-09o); the Kotlin wrapper was also compiled unmodified with the project's Kotlin compiler and run on the host (it uses no Android API; 2026-10-09q), but the Android library build and any device run are unverified. Retrieval was measured with the real model on 8 documents / 50 questions (2026-10-09u, harness in `core-llm-local-android/scripts/host-rag-eval/`; it corrects the smaller 2026-10-09r check): roughly tied with a word-overlap baseline at 128/256-word chunks, worse at the 512-word default, and the default `minScore` of 0.2 filters nothing with this model. PDF text: the platform `PdfRenderer` exposes `getTextContents()` only on newer Android (present in the Android 15 framework build, absent in Android 14; device/extension availability unverified, 2026-10-09s). Since then (PR #162/#163): `core-rag-android` (opt-in, minSdk 26) adds `RoomVectorStore` (Room, schema v1 exported) and `PdfBoxTextExtractor` (pdfbox-android 2.0.27.0, Apache-2.0; text only, no OCR, encrypted PDFs refused), 10 Robolectric tests; PDF extraction was exercised only on a synthetic PDF. `:app` has `DocumentRuntime` and an Attach button wired in `ChatScreen`/`ChatViewModel`, `:app:assembleDebug` verified, and `:app` is minSdk 28 since PR #166, so it can depend on the embedder module. The embedder download flow is now built (2026-10-11, see the 2026-10-09za addendum): `ModelRepository.install` + pinned `EmbeddingModelCatalog` entry (nomic-embed-text-v1.5 Q4_K_M, ~84 MB, not the ~270 MB the roadmap guessed) in `core-llm-local`, `DocumentRuntime` loading the verified model into `LocalEmbedder`, and a Download button on the chat screen. It COMPILES and the JVM parts are tested, but the native model load inside the app and the whole flow have never run on a device. Still missing: a real embedder inside `:app`, a grounded-answer test with a real chat model plus embedder, real-world/scanned PDFs, any device run. See the 2026-10-09m reconciliation and the 2026-10-09n review fixes (use-after-free, model-own pooling, nomic query/document prefixes).
 **Branch:** `feature/phase-5-document-rag`
 **Depends on:** Phase 2
@@ -722,7 +911,7 @@ embedding model downloads independently of chat models.
 
 ---
 
-### Phase 6 — Subscription Accounts (BYOK Alternative)
+##### Phase 6 — Subscription Accounts (BYOK Alternative)
 **Decision (2026-10-08):** Option A, standalone — a Play subscription unlocks a "Pro" tier on top of BYOK (local-model downloads, document RAG, extended templates/skills). No key substitution, no backend. JVM slice `core-billing` done; Play Billing Library glue + UI NOT STARTED.
 **Status:** IN PROGRESS (JVM slice only) — scoping requested by the owner 2026-10-08
 (off the Social-Engineer Toolkit/Settings screenshots asking for "login for
@@ -800,7 +989,7 @@ actual codebase before implementing, not in advance of that choice.
 
 ---
 
-### Out of scope (explicitly excluded)
+##### Out of scope (explicitly excluded)
 
 | Feature | Reason |
 |---|---|
@@ -830,7 +1019,7 @@ this project had specifically evaluated them.
 
 ---
 
-### Current module inventory (originally verified 2026-09-29; **stale — see 2026-10-15 banner at top**)
+##### Current module inventory (originally verified 2026-09-29; **stale — see 2026-10-15 banner at top**)
 
 The table below is kept for historical orientation. Do not treat its module
 count or `:app` status as current. Re-read `settings.gradle.kts` and the
@@ -885,7 +1074,7 @@ into the future, per this file's own standing rule.
 
 ---
 
-## RootForge OS (external node — NOT a companion)
+#### RootForge OS (external node — NOT a companion)
 
 `core-rootforge` (2026-10-07) lets DCA optionally ask an independently installed RootForge
 OS machine questions (capabilities, attached adb/fastboot devices). RootForge is an
@@ -899,7 +1088,7 @@ speaks the SSH fallback. Read `docs/ROOTFORGE_INTEGRATION.md` and
 here; flashing, restore, builds, jobs and terminals are deliberately absent
 until RootForge repairs the gates listed there.
 
-## Companion APK Integration
+#### Companion APK Integration
 
 DCA integrates with companion APKs via Android Bound Services:
 
@@ -937,7 +1126,7 @@ copy causes a `RemoteException: Binder interface mismatch` at runtime with no
 compile-time warning. Always update all three locations together. Details in
 `COMPANION_PROTOCOL.md` § "AIDL Contract Sync Rule".
 
-## Victorious's standing rules (apply to every change)
+#### Victorious's standing rules (apply to every change)
 - Work on a branch and open a PR. Never push to `main`.
 - Never merge a PR, and never ask to merge one, until every test/check on the PR passes.
 - **Always open a PR, then merge when green (Victorious, 2026-11-21):** open a PR for every push ("Always open pr") — don't ask
@@ -947,3 +1136,13 @@ compile-time warning. Always update all three locations together. Details in
   This replaces the older "open a PR only when asked" wording in the Consumer Roadmap workflow rules below.
 - Never commit secrets (API keys, tokens, keystore passwords, `.env` files, credentials).
 - Don't claim something works unless it was actually tested; say what was and wasn't run.
+
+#### Standing documentation rule
+
+Whenever you add a feature, add new code, or merge a PR that changes behavior in this repo, you MUST:
+
+1. Update this repo's README to mirror the change, so a reader knows what the project does now.
+2. Record the change for the Fleet Guide handbook (the offline fleet to-do manual maintained by the Fleet Guide bot), so the handbook stays current.
+
+Shared fleet standard: [victorious-fleet CLAUDE.md](https://github.com/Victorious93/victorious-fleet/blob/main/CLAUDE.md) and [fleet-manifest ROADMAP.md](https://github.com/Victorious93/fleet-manifest/blob/main/ROADMAP.md).
+

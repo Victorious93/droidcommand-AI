@@ -89,6 +89,7 @@ Real in this check: both APKs, the binder, VictorSuite's package + certificate p
 
 - [x] `core-root` `SuClientDetector` tells Magisk, KernelSU (and KernelSU Next) and APatch apart from `su -v` ([#535](https://github.com/Victorious93/droidcommand-AI/pull/535), ported from Victorious93/VictorRoot). JVM-tested with fake `su` scripts only.
 - **2026-12-24 (branch `auto/next-1224`):** `core-root` `DetectRootClientTool` (`detect_root_client`) exposes the detector as a read-only tool behind the existing root gate (`requiresRoot`, ROOT level, so it is denied unless root is switched on and the owner approves each run; takes no input). Not registered in the CLI or the app yet, and no screen. 8 JVM tests with fake `su` scripts, including the real `SecureToolExecutor` gate (root off, owner denial: `su` never runs). Not run on a device. The two items below stay open.
+- **2026-12-25 (branch `auto/cli-detect-root-client`):** `detect_root_client` is registered in the CLI session (`cli` `Main.kt`). The CLI never grants the ROOT category, so the tool is refused before any approval prompt and `su` is never run (2 JVM tests, `DetectRootClientWiringTest`; `MainTest`'s exact tool list updated). Still not registered in `:app` and no screen. Not run on a device.
 - [ ] Hook it into a screen or tool: show the detected root manager in the app's root/device diagnostics on an explicit tap, and/or expose it as a read-only tool behind the existing root gate. It must never run from an automatic health check, because `su` can show the manager's prompt.
 - [ ] Verify on a rooted phone with each manager available to the owner (Magisk, KernelSU, APatch).
 
@@ -110,6 +111,10 @@ Real in this check: both APKs, the binder, VictorSuite's package + certificate p
 5. Update this document when a milestone changes. For repo-specific details, prefer the current source and local docs over older chat descriptions.
 
 **Known blockers:** access to physical paired Android/PC test hardware through this GitHub-only workflow; verified signed companion releases and compatible plugin certificates; final release acceptance testing. **No hardware results are claimed here.**
+
+## Mobile AI comparisons · 26 December 2026
+
+The [Training Center checklist](AI_TRAINING_CENTER.md) tracks RAM guards, session results and on-phone validation. Use the [shared comparison protocol](https://github.com/Victorious93/fleet-manifest/blob/main/docs/specs/MOBILE_AI.md) for task quality and failure counts. Compare warm runs with warm runs. Keep generated text out of evidence and retain owner control over model selection. No physical results or automatic VictorRoute promotion yet.
 
 ## Victorious Continuity
 

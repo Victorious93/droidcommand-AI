@@ -27,6 +27,8 @@ FORBIDDEN = [
     (r"\bProcessBuilder\s*\(", "spawns a process in DroidCommand's own sandbox"),
     (r"Runtime\.getRuntime\(\)\s*\.exec\s*\(", "spawns a process in DroidCommand's own sandbox"),
     (r"\bAllowlistShellExecutor\s*\{", "AllowlistShellExecutor must be given the VictorSuite TermuxExecutor"),
+    (r"\bSuClientDetector\b", "runs su -v in DroidCommand's own process; use VictorSuiteSuClientCheck"),
+    (r"\bDetectRootClientTool\s*\(\s*\)", "the default detector runs su in DroidCommand's own process; pass VictorSuiteSuClientCheck"),
 ]
 
 # (path relative to app/src/main, pattern) -> reason. Keep this list short and specific.
@@ -42,15 +44,59 @@ ALLOWED = {
 COMMENT = re.compile(r"^\s*(//|\*|/\*)")
 
 
+def strip_line_comment(line: str) -> str:
+    """Cut a trailing // comment, but not a // inside a string or char literal (for example a URL)."""
+    i, n, quote = 0, len(line), None
+    while i < n:
+        ch = line[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "/" and line.startswith("//", i):
+            return line[:i]
+        i += 1
+    return line
+
+
+def after_leading_block_comments(line: str) -> str:
+    """For a line that starts with /* ... */, return what follows the closing */ so code after it is still scanned.
+
+    A block comment that is not closed on this line is left alone (the whole line is a comment line).
+    """
+    rest = line.lstrip()
+    while rest.startswith("/*"):
+        end = rest.find("*/", 2)
+        if end < 0:
+            return line
+        rest = rest[end + 2:].lstrip()
+    return rest if rest != line.lstrip() else line
+
+
+def after_block_comment_end(line: str) -> str:
+    """For a continuation line of a multi-line block comment (starts with *), return what follows its closing */.
+
+    A line such as ` */ ProcessBuilder("sh").start()` ends the comment and then runs code, so that code is scanned.
+    A line with no closing */ is left alone (it is still inside the comment).
+    """
+    if line.lstrip().startswith("*") and "*/" in line:
+        return line[line.index("*/") + 2:]
+    return line
+
+
 def scan(root: pathlib.Path):
     main = root / "app" / "src" / "main"
     problems = []
     for path in sorted(list(main.rglob("*.kt")) + list(main.rglob("*.java"))):
         rel = path.relative_to(main).as_posix()
         for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            line = after_leading_block_comments(after_block_comment_end(line))
             if COMMENT.match(line):
                 continue
-            code = line.split("//", 1)[0]
+            code = strip_line_comment(line)
             for pattern, why in FORBIDDEN:
                 if re.search(pattern, code) and (rel, pattern) not in ALLOWED:
                     problems.append(f"app/src/main/{rel}:{lineno}: {why}")

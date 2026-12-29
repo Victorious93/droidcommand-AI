@@ -1,9 +1,13 @@
 package ai.droidcommand.llm
 
+import ai.droidcommand.agent.Message
+import ai.droidcommand.agent.Role
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 private class RoutedLlmProvider(private val response: LlmResponse, name: String = "scripted") : LlmProvider {
     override val config = LlmConfig(provider = name, model = "$name-1")
@@ -95,5 +99,57 @@ class ModelRouterTest {
         val router = ModelRouter(listOf(first, second))
 
         assertEquals("primary", router.config.provider)
+    }
+}
+
+private class RecordingRoutedProvider(private val response: LlmResponse, name: String) : LlmProvider {
+    override val config = LlmConfig(provider = name, model = "$name-1")
+    val requests = mutableListOf<LlmRequest>()
+
+    override fun complete(request: LlmRequest): LlmResponse {
+        requests += request
+        return response
+    }
+}
+
+class ModelRouterSecretTest {
+    private val password = "SuperSecretPassw0rd!"
+    private val bearer = "abcdefghijklmnopqrstuv"
+    private val apiKey = "sk-abcdefghijklmnopqrstuvwx"
+    private val otp = "482193"
+    private val pan = "4111111111111111"
+
+    private fun dirtyRequest() = LlmRequest(
+        systemPrompt = "password=$password",
+        messages = listOf(
+            Message(
+                Role.USER,
+                "Authorization: Bearer $bearer $apiKey verification code $otp $pan cvv 123 routing 021000021 account=987654321",
+            ),
+        ),
+    )
+
+    private fun assertNoSecrets(request: LlmRequest, label: String) {
+        val blob = listOfNotNull(request.systemPrompt) + request.messages.map { it.content }
+        val joined = blob.joinToString("\n")
+        for (secret in listOf(password, bearer, apiKey, otp, pan, "cvv 123", "021000021", "987654321")) {
+            assertFalse(secret in joined, "leaked $secret on $label: $joined")
+        }
+    }
+
+    @Test
+    fun `primary and fallback both receive a redacted copy, never the synthetic secrets`() {
+        val first = RecordingRoutedProvider(LlmResponse.Error(LlmError.Network("down")), "primary")
+        val second = RecordingRoutedProvider(LlmResponse.Text("ok"), "fallback")
+        val router = ModelRouter(listOf(first, second))
+
+        val result = router.complete(dirtyRequest())
+
+        assertEquals(LlmResponse.Text("ok"), result)
+        assertEquals(1, first.requests.size)
+        assertEquals(1, second.requests.size)
+        assertNoSecrets(first.requests.single(), "primary")
+        assertNoSecrets(second.requests.single(), "fallback")
+        assertTrue("[redacted]" in first.requests.single().messages.single().content)
     }
 }
