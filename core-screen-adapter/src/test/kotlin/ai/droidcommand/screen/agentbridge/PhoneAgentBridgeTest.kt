@@ -326,4 +326,61 @@ class PhoneAgentBridgeTest {
         assertTrue("New note" in r.text)
         assertTrue(r.text.contains("omitted for privacy") || r.text.contains("[redacted]") || r.text.contains("[private]"))
     }
+
+    private val back = mapOf("action" to "back", "reason" to "x")
+
+    /** Reads, then proposes one step, the way a coding agent loops. */
+    private fun readAndAct(): BridgeReply {
+        bridge.readScreen("claude-code")
+        return bridge.act("claude-code", back)
+    }
+
+    @Test
+    fun `three steps in a row that leave the screen as it was hand the fourth back without asking the owner`() {
+        repeat(3) { assertFalse(readAndAct().refused, "step ${it + 1}") }
+        val asksBefore = owner.stepAsks.size
+        val fourth = readAndAct()
+        assertTrue(fourth.refused)
+        assertTrue(fourth.text.contains("Three steps in a row did not change the screen"), fourth.text)
+        assertEquals(asksBefore, owner.stepAsks.size) // the owner is not asked to allow a fourth
+        assertEquals(3, phone.performed.size)
+        assertEquals("hand_back", log.all().last().approval)
+        // The session ended: the next read asks the owner to allow a new one, and its count starts again.
+        assertEquals(1, owner.sessionAsks.size)
+        assertFalse(readAndAct().refused)
+        assertEquals(2, owner.sessionAsks.size)
+        assertEquals(4, phone.performed.size)
+    }
+
+    @Test
+    fun `a changed screen resets the count`() {
+        val other = screen("com.example.notes", "Title", "Done")
+        // each step reads the screen twice: when the agent reads, and again after the owner's Allow
+        phone.screens = mutableListOf(notes, notes, notes, notes, other)
+        repeat(5) { assertFalse(readAndAct().refused, "step ${it + 1}") } // the pair on `notes` does not carry over
+        assertEquals(5, phone.performed.size)
+        assertTrue(readAndAct().refused) // two more unchanged readings on `other`: the next is the third
+    }
+
+    @Test
+    fun `an unchanged status-bar clock does not look like progress`() {
+        fun withClock(time: String) = screen(
+            "com.example.notes", "New note",
+            extra = "<node text=\"$time\" resource-id=\"com.android.systemui:id/clock\" package=\"com.android.systemui\" class=\"android.widget.TextView\" bounds=\"[0,0][100,40]\"/>",
+        )
+        phone.screens = mutableListOf("10:01", "10:01", "10:02", "10:02", "10:03", "10:03", "10:04").map(::withClock).toMutableList()
+        repeat(3) { assertFalse(readAndAct().refused, "step ${it + 1}") }
+        assertTrue(readAndAct().refused)
+    }
+
+    @Test
+    fun `a proposal the owner did not answer is not counted as a step`() {
+        repeat(2) { assertFalse(readAndAct().refused) }
+        owner.step = OwnerAnswer.TIMED_OUT
+        assertTrue(readAndAct().refused) // no answer, nothing ran
+        owner.step = OwnerAnswer.ALLOWED
+        assertFalse(readAndAct().refused) // the third executed step still runs
+        assertTrue(readAndAct().refused) // the fourth is handed back
+        assertEquals(3, phone.performed.size)
+    }
 }
