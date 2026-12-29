@@ -129,8 +129,11 @@ internal object ModelsPresentation {
         }
         lines += when (precheck.verdict) {
             MemoryPrecheckVerdict.FITS ->
-                if (precheck.usesCacheFloor) "Actual RAM use may be higher. Fit is uncertain."
-                else "Looks like this model can fit. This is an estimate, not a guarantee."
+                if (precheck.usesCacheFloor) {
+                    "Actual RAM use may be higher. Fit is uncertain."
+                } else {
+                    "Looks like this model can fit. This is an estimate, not a guarantee."
+                }
             MemoryPrecheckVerdict.TIGHT ->
                 "RAM looks tight, so the app may still be killed. This is an estimate, not a guarantee."
             MemoryPrecheckVerdict.TOO_LARGE ->

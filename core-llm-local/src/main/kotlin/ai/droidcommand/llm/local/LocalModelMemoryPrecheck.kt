@@ -135,7 +135,9 @@ object LocalModelMemoryPrecheck {
                 val fit = RamFit.assess(file, tokens, total, headroom, request.kvBytesPerToken)
                 if (fit.verdict == RamFitVerdict.FITS) ContextPreview(tokens, fit.estimatedBytes) else null
             }
-        } else null
+        } else {
+            null
+        }
         val summary = buildString {
             if (floor) append("Cache dimensions unavailable. Context memory is a lower bound. ")
             append(estimateBody(modelBytes, contextBytes, estimated, request.contextTokens, total, headroom))
@@ -143,8 +145,11 @@ object LocalModelMemoryPrecheck {
             append(
                 when (verdict) {
                     MemoryPrecheckVerdict.FITS ->
-                        if (floor) "Actual memory use may be higher. $ESTIMATE_NOT_GUARANTEE"
-                        else "Looks like this model can fit. $ESTIMATE_NOT_GUARANTEE"
+                        if (floor) {
+                            "Actual memory use may be higher. $ESTIMATE_NOT_GUARANTEE"
+                        } else {
+                            "Looks like this model can fit. $ESTIMATE_NOT_GUARANTEE"
+                        }
                     MemoryPrecheckVerdict.TIGHT ->
                         "RAM looks tight, so the app may still be killed. $ESTIMATE_NOT_GUARANTEE"
                     MemoryPrecheckVerdict.TOO_LARGE ->
