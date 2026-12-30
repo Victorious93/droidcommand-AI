@@ -18,6 +18,8 @@ import ai.droidcommand.fleet.worker.HashFilesOperation
 import ai.droidcommand.fleet.worker.LiveFeatures
 import ai.droidcommand.fleet.worker.PairingPayload
 import ai.droidcommand.fleet.worker.TerminalRelay
+import ai.droidcommand.fleet.worker.TrainingStatusReply
+import ai.droidcommand.fleet.worker.TrainingStatusTracker
 import ai.droidcommand.fleet.worker.WorkerConfig
 import ai.droidcommand.fleet.worker.WorkerIdentity
 import ai.droidcommand.fleet.worker.WorkerStateStore
@@ -118,13 +120,19 @@ class FleetWorkerEngine(
 
     private lateinit var worker: FleetWorker
 
+    /** The paired coordinator, shared by the worker loop and the read-only Training Center status. */
+    private val coordinator = StoredCoordinatorTransport(store, transportFor)
+
+    /** The phone's last-known Night School / training status for the current pairing. */
+    val trainingStatus = TrainingStatusTracker()
+
     init {
         val fleetPrompt = FleetApprovalPrompt(appPrompt, { worker.approvalPending(it) }, { worker.approvalResolved(it) })
         val prompt = BatchApprovalPrompt(fleetPrompt, approvals, offers = offers, onCovered = { worker.approvalCoveredByBatch() })
         val machine = AgentStateMachine()
         val runner = SecureToolExecutor(registry, ToolExecutor(registry, machine), machine, SecurityPolicyEnforcer(policy), prompt, auditLog = auditLog)
         worker = FleetWorker(
-            identity, StoredCoordinatorTransport(store, transportFor), probe, runner, store, operations, workRoot,
+            identity, coordinator, probe, runner, store, operations, workRoot,
             WorkerConfig(deviceName, appVersion),
             batch = approvals,
             onJobEvent = ::onJobEvent,
@@ -175,6 +183,7 @@ class FleetWorkerEngine(
     /** Forgets the coordinator on this phone (cancels jobs, ends batches, wipes the credential) and switches the worker off. */
     fun unpair() {
         worker.unpair()
+        trainingStatus.clear()
         settings.setWorkerEnabled(false)
         problem = null
         refresh()
@@ -211,6 +220,27 @@ class FleetWorkerEngine(
             val s = store.load()
             if (s.revoked) problem = "The coordinator revoked this phone. Pair again to use it."
             refresh()
+        }
+    }
+
+    /**
+     * Asks the paired PC once for its Training Center status (read-only; starts, stops and selects nothing). Uses the
+     * phone's own coordinator credential and pinned key. Unpaired or revoked: clears the status and returns it. A network
+     * or reply problem keeps the last receipt for this pairing and marks it as last known.
+     */
+    fun checkTrainingStatus(nowMs: Long = System.currentTimeMillis()): TrainingStatusTracker.View {
+        val s = store.load()
+        val credential = s.credential
+        if (s.deviceId == null || credential == null || s.revoked || s.coordinatorUrl == null || s.coordinatorSpkiSha256 == null) {
+            return trainingStatus.clear()
+        }
+        val pairing = "${s.deviceId}@${s.coordinatorSpkiSha256}"
+        return try {
+            trainingStatus.update(pairing, TrainingStatusReply.parse(coordinator.trainingStatus(credential)), nowMs)
+        } catch (e: FleetTransportException) {
+            trainingStatus.connectionLost(pairing)
+        } catch (e: IllegalArgumentException) {
+            trainingStatus.connectionLost(pairing)
         }
     }
 
@@ -289,4 +319,6 @@ internal class StoredCoordinatorTransport(
     override fun download(credential: String, artifactId: String) = current().download(credential, artifactId)
 
     override fun rotate(credential: String) = current().rotate(credential)
+
+    override fun trainingStatus(credential: String) = current().trainingStatus(credential)
 }

@@ -20,7 +20,10 @@ an owner-started run. It makes no new PC request and changes no settings or rout
 ## First end-to-end milestone
 
 On a test phone, use the paired-PC transport to show a read-only synthetic
-training receipt, including a disconnect and reconnect. Then, behind a
+training receipt, including a disconnect and reconnect. Built 30 Dec 2026, not yet
+run on a phone: the Night School row's Check button reads `GET /v1/training/receipt`
+from the paired coordinator ([VictorLinux #288](https://github.com/Victorious93/VictorLinux/pull/288))
+and keeps the last status, labeled, when the PC can't be reached. Then, behind a
 separate owner approval, start and cancel one synthetic CPU run. Only connect
 real owner-reviewed examples after the synthetic lifecycle passes. Training
 must never send or edit an SMS. A manual approval and rollback are required
@@ -54,7 +57,8 @@ Use Models → On this phone as the entry point. Keep benchmark runs explicit an
 
 - [ ] Check cold start, warm generation, cancel, unload and retry on a lower-memory phone and a second chipset. Record device, build, engine, model digest, quantization and context. Test a truncated file and a model over the RAM limit without requesting a remote fallback.
 - [x] Guard oversized estimates and keep cache dimensions for new GGUF imports ([#575](https://github.com/Victorious93/droidcommand-AI/pull/575), [#576](https://github.com/Victorious93/droidcommand-AI/pull/576)). Reimport older entries to capture the hint.
-- [ ] Label missing shape as a lower-bound estimate. Show the owner a smaller supported context before retrying and preserve the original profile.
+- [x] Label missing cache dimensions as a lower bound in the phone benchmark. Preview the largest shorter context among 4096, 2048, 1024 and 512 tokens that passes the comfortable RAM check. Skip previews for loaded models, unknown cache sizes and missing headroom. No profile edits or automatic retry.
+- [ ] Verify the preview on physical phones and add an owner-confirmed temporary context override for a retry.
 - [x] Add Prompt Lab under Performance Dashboard. After a local GGUF reply, select Last word or Quantity. Compare up to ten recent attempts across models in this session. Matching is case-sensitive after trimming whitespace. No sample and stopped attempts are distinct. The lab keeps no answer text and never replaces saved speed tests.
 - [ ] On two phones verify both prompts, model switching, cancellation, unavailable models, clearing results and session reset. Compare the [six fleet tasks](https://github.com/Victorious93/fleet-manifest/blob/main/docs/specs/MOBILE_AI.md) independently. The short exercises do not certify offline isolation or tool accuracy. Record first-token latency, decode rate, peak process memory, thermal state, task completion and incorrect tool use separately. Exclude warm-up from timings, keep failed attempts in the completion rate.
 - [ ] Pass task-specific evidence to VictorRoute only after provider policy checks. Keep manual overrides and distinguish phone-only, trusted PC and approved cloud results. Refuse a forbidden destination even if it benchmarks faster.
