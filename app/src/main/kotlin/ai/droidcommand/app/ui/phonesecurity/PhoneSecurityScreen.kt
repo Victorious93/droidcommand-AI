@@ -1,6 +1,8 @@
 package ai.droidcommand.app.ui.phonesecurity
 
+import ai.droidcommand.app.phonesecurity.AndroidPhoneHealthFacts
 import ai.droidcommand.app.phonesecurity.AndroidPhoneSecurityFacts
+import ai.droidcommand.app.phonesecurity.FleetSecurityRows
 import ai.droidcommand.app.ui.components.DroidGroup
 import ai.droidcommand.app.ui.components.DroidNote
 import ai.droidcommand.app.ui.components.DroidRowDivider
@@ -10,6 +12,7 @@ import ai.droidcommand.app.ui.components.SectionLabel
 import ai.droidcommand.app.ui.components.pillColors
 import ai.droidcommand.app.ui.theme.DroidTextButton
 import ai.droidcommand.security.CheckResult
+import ai.droidcommand.security.PhoneHealthReview
 import ai.droidcommand.security.PhoneSecurityFinding
 import ai.droidcommand.security.PhoneSecurityReview
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -42,20 +46,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import java.time.LocalDate
 
 /**
- * Phone security, phase 1: a read-only look at this phone's own security settings. It reads, it never changes a
- * setting, and it asks for no new permission. "Check again" re-reads, because the owner changes these in Android's
- * Settings, outside this app.
+ * Phone security: a read-only look at this phone's own security settings (phase 1) and its battery, storage, root and
+ * Island status (phase 2). It reads, it never changes a setting, and it asks for no new permission. "Check again"
+ * re-reads, because the owner changes these in Android's Settings, outside this app. Root and Island are checked only
+ * on a tap, because each asks another app (VictorSuite asks Allow first; VictorLaunch answers a read-only status).
  */
 @Composable
-fun PhoneSecurityScreen() {
+fun PhoneSecurityScreen(viewModel: PhoneSecurityViewModel = hiltViewModel()) {
     val context = LocalContext.current
     var checks by rememberSaveable { mutableIntStateOf(0) }
     val findings = remember(checks) {
         PhoneSecurityReview.review(AndroidPhoneSecurityFacts.read(context.applicationContext), LocalDate.now())
     }
+    val health = remember(checks) { PhoneHealthReview.review(AndroidPhoneHealthFacts.read(context.applicationContext)) }
+    val ui by viewModel.state.collectAsState()
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp)
@@ -64,7 +72,7 @@ fun PhoneSecurityScreen() {
     ) {
         ScreenTitle("Phone security")
         DroidNote(
-            "This page only reads what Android shows any app. It changes nothing and needs no extra permission.",
+            "This page only reads. It changes nothing and needs no extra permission. Root and Island are checked through VictorSuite and VictorLaunch only when you tap.",
             icon = Icons.Filled.Shield,
         )
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -75,6 +83,29 @@ fun PhoneSecurityScreen() {
             findings.forEachIndexed { i, f ->
                 if (i > 0) DroidRowDivider()
                 FindingRow(f)
+            }
+        }
+        SectionLabel("Battery and storage")
+        DroidGroup {
+            health.forEachIndexed { i, f ->
+                if (i > 0) DroidRowDivider()
+                FindingRow(f)
+            }
+        }
+        SectionLabel("Root and Island")
+        DroidGroup {
+            FindingRow(FleetSecurityRows.root(ui.root))
+            Row(modifier = Modifier.fillMaxWidth().padding(start = 54.dp, bottom = 8.dp)) {
+                DroidTextButton(onClick = viewModel::checkRoot, enabled = !ui.rootBusy, modifier = Modifier.testTag("phone_security_check_root")) {
+                    Text(if (ui.rootBusy) "Waiting for VictorSuite…" else "Check root")
+                }
+            }
+            DroidRowDivider()
+            FindingRow(FleetSecurityRows.island(ui.island, ui.islandProblem))
+            Row(modifier = Modifier.fillMaxWidth().padding(start = 54.dp, bottom = 8.dp)) {
+                DroidTextButton(onClick = viewModel::checkIsland, enabled = !ui.islandBusy, modifier = Modifier.testTag("phone_security_check_island")) {
+                    Text(if (ui.islandBusy) "Asking VictorLaunch…" else "Check Island")
+                }
             }
         }
     }
