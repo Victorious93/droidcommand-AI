@@ -15,12 +15,12 @@ import ai.droidcommand.app.fleet.VictorSuiteBrokerClient
 import ai.droidcommand.app.prefs.AdvancedPrefs
 import ai.droidcommand.app.victoriousos.VictoriousOsBinderClient
 import ai.droidcommand.config.EncryptedSecretsVault
-import ai.droidcommand.fleet.worker.HashFilesOperation
-import ai.droidcommand.fleet.worker.HttpsFleetTransport
 import ai.droidcommand.fleet.messenger.FleetMessengerController
 import ai.droidcommand.fleet.messenger.MutablePairedNodeStore
 import ai.droidcommand.fleet.messenger.PackageIdentityResolver
 import ai.droidcommand.fleet.messenger.PairedNodeGateway
+import ai.droidcommand.fleet.worker.HashFilesOperation
+import ai.droidcommand.fleet.worker.HttpsFleetTransport
 import ai.droidcommand.fleet.worker.LiveFeatures
 import ai.droidcommand.fleet.worker.LiveProtocol
 import ai.droidcommand.fleet.worker.PairingPayload
@@ -180,6 +180,8 @@ class FleetWorkerController @Inject constructor(
     fun checkTrainingStatus(): ai.droidcommand.fleet.worker.TrainingStatusTracker.View = engine.checkTrainingStatus()
 
     /** The last-known training status for the current pairing, without asking the PC. */
+    fun trainingDemo(pairing: String, runId: String, cancel: Boolean) = engine.trainingDemo(pairing, runId, cancel)
+
     val trainingStatusView: ai.droidcommand.fleet.worker.TrainingStatusTracker.View get() = engine.trainingStatus.view
 
     /**

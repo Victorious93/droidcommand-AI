@@ -244,6 +244,20 @@ class FleetWorkerEngine(
         }
     }
 
+    fun trainingDemo(pairing: String, runId: String, cancel: Boolean): TrainingStatusTracker.View {
+        val s = store.load()
+        val credential = requireNotNull(s.credential)
+        require(!s.revoked && s.deviceId != null && s.coordinatorSpkiSha256 != null && s.coordinatorUrl != null)
+        require(pairing == "${s.deviceId}@${s.coordinatorSpkiSha256}")
+        val view = trainingStatus.view
+        require(view.pairing == pairing && view.demo && !view.connectionLost && !view.keptOlder)
+        val active = view.receipt?.takeUnless { it.stage.terminal }
+        require(if (cancel) active?.runId == runId else active == null)
+        val reply = TrainingStatusReply.parse(coordinator.trainingDemo(credential, pairing, runId, cancel))
+        require(reply.receipt?.runId == runId)
+        return trainingStatus.update(pairing, reply.copy(demo = true), System.currentTimeMillis())
+    }
+
     /** Shows a problem on the Settings screen (for instance the service could not be started). Cleared by the next successful run. */
     fun reportProblem(text: String) {
         problem = text
@@ -296,8 +310,9 @@ internal class StoredCoordinatorTransport(
     private var cached: FleetTransport? = null
 
     @Synchronized
-    private fun current(): FleetTransport {
+    private fun current(expected: String? = null): FleetTransport {
         val s = store.load()
+        if (expected != null) require(!s.revoked && expected == "${s.deviceId}@${s.coordinatorSpkiSha256}")
         val url = s.coordinatorUrl
         val spki = s.coordinatorSpkiSha256
         if (url == null || spki == null) throw FleetTransportException(0, null, "This phone is not paired with a coordinator.")
@@ -319,6 +334,9 @@ internal class StoredCoordinatorTransport(
     override fun download(credential: String, artifactId: String) = current().download(credential, artifactId)
 
     override fun rotate(credential: String) = current().rotate(credential)
+
+    override fun trainingDemo(credential: String, pairing: String, runId: String, cancel: Boolean) =
+        current(pairing).trainingDemo(credential, pairing, runId, cancel)
 
     override fun trainingStatus(credential: String) = current().trainingStatus(credential)
 }

@@ -59,4 +59,22 @@ class NightSchoolPresentationTest {
         assertTrue(t.endsWith("Your PC sent an older status, so the last one is kept."), t)
         assertFalse(t.contains("/"), "no paths in the text")
     }
+
+    @Test
+    fun demoRequiresAnExplicitCapabilityAndCurrentStatus() {
+        val tracker = TrainingStatusTracker()
+        val json = """{"version":1,"configured":true,"receipt":null,"read_ms":1}"""
+        fun check(raw: String): NightSchoolUi {
+            val reply = ai.droidcommand.fleet.worker.TrainingStatusReply.parse(raw.toByteArray())
+            return NightSchoolUi(tracker.update("phone", reply, 10))
+        }
+        assertFalse(check(json).canControl)
+        val ready = check(json.dropLast(1) + ""","demo":true}""")
+        assertTrue(ready.canControl)
+        assertFalse(ready.copy(uncertain = true).canControl)
+        assertFalse(ready.copy(checking = true).canControl)
+        assertFalse(ready.copy(view = ready.view.copy(keptOlder = true)).canControl)
+        assertFalse(NightSchoolUi(tracker.connectionLost("phone")).canControl)
+        assertFalse(check(json).canControl)
+    }
 }

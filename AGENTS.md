@@ -46,6 +46,8 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ## Roadmap / Status
 
+- Night School can start or cancel a confirmed synthetic CPU demo on an explicitly enabled VictorLinux PC. Physical phone verification remains open.
+
 - Night School supports paired synthetic status and offline adapter reports. Physical pairing, start and cancel remain pending.
 
 - Training Center memory preview implemented. Verify the shorter context estimate and missing cache warning on two phones. Context changes remain manual.
@@ -132,6 +134,8 @@ Concrete work an agent can pick up. Re-check the default branch, open pull reque
 Keep this section current: check off or remove items when they ship, and add new ones as they come up.
 
 ## Changelog
+
+- 2026-12-30 — Night School can start or cancel a confirmed synthetic CPU demo on an explicitly enabled VictorLinux PC.
 
 - 2026-12-29 — Victorious merged #612 and integrated the separate read-only status file viewer. Fleet Guide users can check a paired synthetic run or open a saved adapter summary. Neither action starts training.
 

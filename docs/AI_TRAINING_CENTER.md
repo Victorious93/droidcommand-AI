@@ -5,7 +5,7 @@ PC, and one reviewed local training job. Keep the existing Models tab and
 inference policy. This preview opens from **Models → On this phone** and reuses the
 current model card and the existing on-device benchmark, including the RAM
 estimate shown before a test and the measured engine / speed / peak memory after
-an owner-started run. Only Check requests a synthetic training receipt from the paired PC. Opening a saved report does not query the coordinator. Neither action changes settings or routing.
+an owner-started run. Check requests a synthetic training receipt from the paired PC. Opening a saved report does not query the coordinator. Neither action changes settings or routing.
 
 | Section | Source of truth | What the phone should eventually do |
 | --- | --- | --- |
@@ -16,6 +16,10 @@ an owner-started run. Only Check requests a synthetic training receipt from the 
 | Model Advisor | VictorRoute placement preview and the VictorSMS local comparison tool | Compare candidates on the same task and rubric. Recommendation is not activation. |
 | Performance Dashboard | Exact model/runtime/dataset version and reports | Distinguish latency, memory, test quality, and training progress. Missing data stays unknown; do not compare phone measurements to PC runs as if identical. |
 | Fleet Training | The existing VictorLinux coordinator | Show which authorized worker will run the job and why. Do not give all paired devices training access. |
+
+## Paired CPU demo
+
+Night School can start or cancel a confirmed synthetic CPU demo on an explicitly enabled VictorLinux PC. Set `training_demo_device` to this phone's enrolled ID in the PC coordinator's config.json, unset `training_receipt_path` and restart. Tap Check, then Start CPU demo and confirm. Check again for progress or confirm cancellation. The PC fits a line to generated numbers for 30 steps. No messages or model weights leave the phone. A lost reply requires Check before retrying. The phone keeps the pending ID in memory while the view model lives. Physical device verification remains open.
 
 ## First end-to-end milestone
 

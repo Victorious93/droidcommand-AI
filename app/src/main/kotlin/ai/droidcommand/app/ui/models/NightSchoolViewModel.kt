@@ -10,12 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
-/**
- * Read-only Night School status from the paired PC. One request per tap of Check; it never starts, cancels or selects a
- * training run and sends nothing but the phone's own fleet credential. Not run on a device.
- */
+/** Demo commands require an explicit confirmation for the last checked pairing. */
 @HiltViewModel
 class NightSchoolViewModel @Inject constructor(private val controller: FleetWorkerController) : ViewModel() {
     private val _state = MutableStateFlow(NightSchoolUi())
@@ -25,11 +23,29 @@ class NightSchoolViewModel @Inject constructor(private val controller: FleetWork
         viewModelScope.launch(Dispatchers.IO) { _state.update { it.copy(view = controller.trainingStatusView) } }
     }
 
+    private var pending: Pair<String, String>? = null
+
+    fun confirm(target: NightSchoolUi) {
+        if (!target.canControl || target != _state.value) return
+        val pairing = target.view.pairing ?: return
+        val id = target.activeId ?: pending?.takeIf { it.first == pairing && it.second != target.view.receipt?.runId }?.second
+            ?: ("synthetic-demo" + UUID.randomUUID().toString().replace("-", "").take(28))
+        if (target.activeId == null) pending = pairing to id
+        _state.value = target.copy(checking = true)
+        viewModelScope.launch {
+            val next = runCatching {
+                kotlinx.coroutines.withContext(Dispatchers.IO) { controller.trainingDemo(pairing, id, target.activeId != null) }
+            }.getOrNull()
+            if (next != null) pending = null
+            _state.value = if (next == null) target.copy(uncertain = true) else NightSchoolUi(next)
+        }
+    }
+
     fun check() {
         if (_state.value.checking) return
-        _state.update { it.copy(checking = true) }
+        _state.update { it.copy(checking = true, uncertain = false) }
         viewModelScope.launch(Dispatchers.IO) {
-            val v = runCatching { controller.checkTrainingStatus() }.getOrElse { controller.trainingStatusView }
+            val v = runCatching { controller.checkTrainingStatus() }.getOrElse { controller.trainingStatusView.copy(connectionLost = true) }
             _state.update { it.copy(view = v, checking = false) }
         }
     }
