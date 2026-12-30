@@ -10,6 +10,8 @@ import ai.droidcommand.app.ui.components.PillTone
 import ai.droidcommand.app.ui.components.ScreenTitle
 import ai.droidcommand.app.ui.components.SectionLabel
 import ai.droidcommand.app.ui.components.pillColors
+import ai.droidcommand.app.ui.theme.DroidPrimaryButton
+import ai.droidcommand.app.ui.theme.DroidSecondaryButton
 import ai.droidcommand.app.ui.theme.DroidTextButton
 import ai.droidcommand.security.CheckResult
 import ai.droidcommand.security.PhoneHealthReview
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
@@ -33,11 +36,13 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import java.time.LocalDate
@@ -109,6 +116,17 @@ fun PhoneSecurityScreen(viewModel: PhoneSecurityViewModel = hiltViewModel()) {
                 }
             }
         }
+        SectionLabel("Check this")
+        DroidNote(
+            "Share a link, app, PDF or picture to Check this. It checks it on this phone first. With your own VirusTotal key it also " +
+                "looks up the file's fingerprint or the link; a whole file is uploaded only when you tap Upload.",
+        )
+        VirusTotalKeyRow(
+            saved = ui.virusTotalKeySaved,
+            problem = ui.virusTotalKeyProblem,
+            onSave = viewModel::saveVirusTotalKey,
+            onRemove = viewModel::removeVirusTotalKey,
+        )
         SectionLabel("Root and Island")
         DroidGroup {
             FindingRow(FleetSecurityRows.root(ui.root))
@@ -128,6 +146,36 @@ fun PhoneSecurityScreen(viewModel: PhoneSecurityViewModel = hiltViewModel()) {
     }
 }
 
+@Composable
+private fun VirusTotalKeyRow(saved: Boolean, problem: String?, onSave: (String) -> Unit, onRemove: () -> Unit) {
+    // Not saveable: a typed key must not land in the saved-instance bundle.
+    var input by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("phone_security_virustotal_key")) {
+        Text(
+            if (saved) "Your VirusTotal key is saved on this phone." else "No VirusTotal key saved. Get a free one from your VirusTotal account.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(if (saved) "Replace VirusTotal key" else "VirusTotal key") },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DroidPrimaryButton(onClick = {
+                onSave(input)
+                input = ""
+            }, enabled = input.isNotBlank()) { Text("Save") }
+            DroidSecondaryButton(onClick = onRemove, enabled = saved) { Text("Remove") }
+        }
+    }
+}
+
 private fun CheckResult.tone(): PillTone = when (this) {
     CheckResult.GOOD -> PillTone.Success
     CheckResult.ATTENTION -> PillTone.Warning
@@ -136,7 +184,7 @@ private fun CheckResult.tone(): PillTone = when (this) {
 }
 
 @Composable
-private fun FindingRow(f: PhoneSecurityFinding) {
+internal fun FindingRow(f: PhoneSecurityFinding) {
     val tint = pillColors(f.result.tone()).second
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).testTag("phone_security_${f.id}"),

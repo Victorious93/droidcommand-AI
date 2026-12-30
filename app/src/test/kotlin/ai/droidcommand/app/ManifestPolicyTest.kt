@@ -285,6 +285,7 @@ class ManifestPolicyTest {
                 ".automation.VictorTaskerPluginEditorActivity",
                 ".MainActivity",
                 ".ui.share.SharedTextPreviewActivity",
+                ".ui.phonesecurity.CheckThisActivity",
                 ".codeassist.CodeAssistActivity",
                 ".companionassist.CompanionAssistActivity",
                 ".companionexec.CompanionExecActivity",
@@ -338,6 +339,36 @@ class ManifestPolicyTest {
                 .filter { it.androidAttr("process") == ":share_preview" }
                 .map { it.androidAttr("name") },
         )
+    }
+
+    @Test
+    fun `Check this takes only one shared link, app, PDF or picture and talks only to VirusTotal`() {
+        val activity = application.children("activity").single {
+            it.androidAttr("name") == ".ui.phonesecurity.CheckThisActivity"
+        }
+        assertEquals("true", activity.androidAttr("exported"))
+        assertEquals("true", activity.androidAttr("excludeFromRecents"))
+        assertEquals("", activity.getAttributeNS(androidNs, "taskAffinity"))
+        val expectedTypes = listOf(listOf("text/plain"), listOf("application/vnd.android.package-archive", "application/pdf", "image/*"))
+        val filters = activity.children("intent-filter")
+        assertEquals(expectedTypes.size, filters.size)
+        filters.zip(expectedTypes).forEach { (filter, types) ->
+            val entries = (0 until filter.childNodes.length).map { filter.childNodes.item(it) }.filterIsInstance<Element>()
+            assertEquals(listOf("action", "category") + types.map { "data" }, entries.map { it.tagName })
+            assertEquals("android.intent.action.SEND", entries[0].androidAttr("name"))
+            assertEquals(types, entries.drop(2).map { it.androidAttr("mimeType") })
+            assertTrue(entries.all { it.attributes.length == 1 }, "No extra schemes, hosts, or filters")
+        }
+        val client = File(moduleDir, "src/main/kotlin/ai/droidcommand/app/phonesecurity/VirusTotalClient.kt").readText()
+        assertEquals(listOf("https://www.virustotal.com/api/v3/"), Regex("\"https?://[^\"]*\"").findAll(client).map { it.value.trim('"') }.toList())
+        assertTrue("instanceFollowRedirects = false" in client)
+        // Only the owner's tap sends a whole file: uploadFile is called from exactly one place, uploadOrScan.
+        val callers = File(moduleDir, "src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { "uploadFile(" in it.readText() }.map { it.name }.toSet()
+        assertEquals(setOf("VirusTotalClient.kt", "CheckThisViewModel.kt"), callers)
+        val vm = File(moduleDir, "src/main/kotlin/ai/droidcommand/app/ui/phonesecurity/CheckThisViewModel.kt").readText()
+        assertEquals(1, Regex("uploadFile\\(").findAll(vm).count())
+        assertTrue(vm.substringAfter("fun uploadOrScan()").contains("uploadFile("))
     }
 
     @Test
