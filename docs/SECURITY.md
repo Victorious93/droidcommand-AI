@@ -137,6 +137,13 @@ JVM-only core modules now:
   and mutual TLS (only `JdkHttpTransport` has them, and it cannot run on Android), response-size limits
   (`HttpUrlConnectionTransport` reads a whole body into memory), and cancellation of an in-flight request
   when a screen is left (it ends at the read timeout).
+- **Share-menu "Check this" — IMPLEMENTED 2026-12-30 (owner's go).** `CheckThisActivity` is an exported `SEND` target
+  for `text/plain`, APKs, PDFs and `image/*` only; it reads one content URI with a read-only grant, refuses pipes and
+  files over 32 MB, and keeps the bytes in memory only while open (`FLAG_SECURE`). With the owner's VirusTotal key
+  (encrypted vault, id `phone_security.virustotal_api_key`) it sends a SHA-256 or the link to
+  `https://www.virustotal.com/api/v3/` only, no redirects. A whole file goes out only from `uploadOrScan()` on the
+  Upload tap, under a generic file name. `ManifestPolicyTest` pins the filters, the single host and the single upload
+  call site.
 - **Package visibility — IMPLEMENTED 2026-10-15, CHANGED 2026-12-30.** Fleet and Shizuku checks ask Android about
   named packages (`<queries><package …>`); `ManifestPolicyTest` keeps that list in step with `FleetCatalog` plus the
   Shizuku/Sui manager packages (`moe.shizuku.privileged.api`, `rikka.sui`). The owner chose `QUERY_ALL_PACKAGES` on

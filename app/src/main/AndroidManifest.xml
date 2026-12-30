@@ -298,6 +298,29 @@
             </intent-filter>
         </activity>
 
+        <!-- Phone security "Check this" (owner's go, 2026-12-30): one shared link, Android app, PDF or picture is checked
+             on the phone, then looked up on VirusTotal with the owner's own key (fingerprint or link only). A whole
+             file goes to VirusTotal only on the Upload tap. No scheme, host or other action is accepted. -->
+        <activity
+            android:name=".ui.phonesecurity.CheckThisActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Check this"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".widget.StatusWidgetProvider"
             android:exported="true"

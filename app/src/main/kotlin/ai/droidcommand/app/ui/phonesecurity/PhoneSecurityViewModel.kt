@@ -2,7 +2,9 @@ package ai.droidcommand.app.ui.phonesecurity
 
 import ai.droidcommand.app.fleet.VictorSuiteBrokerClient
 import ai.droidcommand.app.phonesecurity.AndroidRiskyApps
+import ai.droidcommand.app.phonesecurity.VirusTotalKey
 import ai.droidcommand.app.root.VictorSuiteSuClientCheck
+import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.fleet.messenger.ExternalNodeCatalog
 import ai.droidcommand.fleet.messenger.FleetMessengerController
 import ai.droidcommand.fleet.messenger.IslandWipeState
@@ -37,6 +39,8 @@ data class PhoneSecurityUi(
     val islandBusy: Boolean = false,
     val apps: List<PhoneSecurityFinding>? = null,
     val appsBusy: Boolean = false,
+    val virusTotalKeySaved: Boolean = false,
+    val virusTotalKeyProblem: String? = null,
 )
 
 /**
@@ -50,9 +54,10 @@ class PhoneSecurityViewModel @Inject constructor(
     store: MutablePairedNodeStore,
     resolver: PackageIdentityResolver,
     gateway: PairedNodeGateway,
+    private val vault: EncryptedSecretsVault,
 ) : ViewModel() {
     private val launch = FleetMessengerController(store, resolver, gateway)
-    private val mutable = MutableStateFlow(PhoneSecurityUi())
+    private val mutable = MutableStateFlow(PhoneSecurityUi(virusTotalKeySaved = VirusTotalKey.read(vault) != null))
     val state: StateFlow<PhoneSecurityUi> = mutable.asStateFlow()
 
     fun checkRoot() {
@@ -62,6 +67,17 @@ class PhoneSecurityViewModel @Inject constructor(
             val report = VictorSuiteSuClientCheck { BrokerOneShot(VictorSuiteBrokerClient(context)) }.detect()
             mutable.update { it.copy(root = report, rootBusy = false) }
         }
+    }
+
+    /** Saves the owner's own VirusTotal key in the encrypted vault, for the share-menu Check this screen. */
+    fun saveVirusTotalKey(key: String) {
+        val problem = VirusTotalKey.save(vault, key)
+        mutable.update { it.copy(virusTotalKeySaved = VirusTotalKey.read(vault) != null, virusTotalKeyProblem = problem) }
+    }
+
+    fun removeVirusTotalKey() {
+        VirusTotalKey.remove(vault)
+        mutable.update { it.copy(virusTotalKeySaved = false, virusTotalKeyProblem = null) }
     }
 
     /** Lists installed apps on this phone only and reports the powers they hold; nothing is sent or changed. */
