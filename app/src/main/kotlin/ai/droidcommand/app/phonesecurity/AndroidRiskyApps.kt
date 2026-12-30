@@ -62,6 +62,17 @@ object AndroidRiskyApps {
         return Result(facts, notificationListReadable = listenersRaw != null)
     }
 
+    /** An app the owner installed (not preinstalled, not DroidCommand) and where Android keeps its main APK file. */
+    data class UserApp(val packageName: String, val label: String, val apkPath: String?)
+
+    /** The apps the known-bad check fingerprints. Reads only; the files are hashed by [AppFingerprints]. */
+    fun userApps(context: Context): List<UserApp> {
+        val pm = context.packageManager
+        return installed(pm).filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 && it.packageName != context.packageName }.map { a ->
+            UserApp(a.packageName, runCatching { pm.getApplicationLabel(a).toString() }.getOrDefault(a.packageName), a.sourceDir)
+        }
+    }
+
     private fun installed(pm: PackageManager): List<ApplicationInfo> = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))

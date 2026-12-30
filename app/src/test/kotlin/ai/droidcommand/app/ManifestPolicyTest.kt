@@ -372,6 +372,17 @@ class ManifestPolicyTest {
     }
 
     @Test
+    fun `known-bad and AdGuard checks talk only to MalwareBazaar and to AdGuard Home`() {
+        val clients = File(moduleDir, "src/main/kotlin/ai/droidcommand/app/phonesecurity/KnownBadClients.kt").readText()
+        assertEquals(listOf("https://mb-api.abuse.ch/api/v1/"), Regex("\"https?://[^\"]*\"").findAll(clients).map { it.value.trim('"') }.toList())
+        assertEquals(2, Regex("instanceFollowRedirects = false").findAll(clients).count())
+        // AdGuard Home is only read: no POST, PUT or DELETE to the owner's Pi.
+        val adGuard = clients.substringAfter("class AdGuardHomeClient").substringBefore("companion object")
+        assertEquals(listOf("\"GET\""), Regex("requestMethod = (\"[A-Z]+\")").findAll(adGuard).map { it.groupValues[1] }.toList())
+        assertTrue("KnownBad.cleartextAllowed(base, resolve)" in adGuard)
+    }
+
+    @Test
     fun `VictorTasker exposes only the Locale review trigger`() {
         val editor = application.children("activity").single {
             it.androidAttr("name") == ".automation.VictorTaskerPluginEditorActivity"
