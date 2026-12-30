@@ -90,6 +90,13 @@ object BlockedButtons {
         "activate this device admin app",
         "activate device admin app",
         "enable device admin",
+        // Adding a way to pay or a bank link (Pilot P0 item 3: ambiguous payment taps).
+        "add payment method",
+        "add credit card",
+        "add debit card",
+        "add bank account",
+        "link bank account",
+        "save card",
     )
 
     fun blockedLabel(raw: String): String? {

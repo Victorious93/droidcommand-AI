@@ -251,4 +251,30 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Access history"))
         assertFalse(BlockedButtons.isBlocked("Permission manager"))
     }
+
+    @Test
+    fun `payment method and bank link labels are blocked`() {
+        val labels = listOf(
+            "Add payment method", "ADD CREDIT CARD", "Add debit card", "Add bank account",
+            "Link bank account", "Save card", "  Add   payment  method ", "Confirm save card",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("add payment method", BlockedButtons.blockedLabel("  Add   payment  method "))
+        assertEquals("link bank account", BlockedButtons.blockedLabel("Link bank account"))
+    }
+
+    @Test
+    fun `look-alike labels for payment methods and bank links stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Add"))
+        assertFalse(BlockedButtons.isBlocked("Add to cart"))
+        assertFalse(BlockedButtons.isBlocked("Add friend"))
+        assertFalse(BlockedButtons.isBlocked("Payment methods"))
+        assertFalse(BlockedButtons.isBlocked("Credit card offers"))
+        assertFalse(BlockedButtons.isBlocked("Bank holidays"))
+        assertFalse(BlockedButtons.isBlocked("Card details"))
+        assertFalse(BlockedButtons.isBlocked("Save"))
+        assertFalse(BlockedButtons.isBlocked("Saved cards"))
+    }
 }
