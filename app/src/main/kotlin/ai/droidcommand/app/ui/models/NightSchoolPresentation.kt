@@ -21,18 +21,20 @@ object NightSchoolPresentation {
         val v = ui.view
         if (ui.checking) return "Checking your PC…"
         if (v.pairing == null) return "Tap Check to see training on your PC. This phone needs to be paired with it under Settings, Fleet worker."
+        val receipt = v.receipt
+        val checkedMs = v.checkedMs
         val main = when {
-            v.receipt != null -> stageText(v.receipt)
-            v.connectionLost && v.checkedMs == null -> "Couldn't reach your PC."
+            receipt != null -> stageText(receipt)
+            v.connectionLost && checkedMs == null -> "Couldn't reach your PC."
             v.configured == false -> "Your PC isn't sharing training status yet."
             v.reason == "no_receipt_yet" -> "No training run on your PC yet."
             v.reason != null -> "Your PC couldn't read its training status."
             else -> "No training status yet."
         }
         val note = when {
-            v.connectionLost && v.checkedMs != null -> "Couldn't reach your PC. Last status from ${time(v.checkedMs)}."
+            v.connectionLost && checkedMs != null -> "Couldn't reach your PC. Last status from ${time(checkedMs)}."
             v.keptOlder -> "Your PC sent an older status, so the last one is kept."
-            v.checkedMs != null -> "Checked ${time(v.checkedMs)}" + (v.updatedMs?.let { ", updated on the PC ${time(it)}." } ?: ".")
+            checkedMs != null -> "Checked ${time(checkedMs)}" + (v.updatedMs?.let { ", updated on the PC ${time(it)}." } ?: ".")
             else -> null
         }
         return if (note == null) main else "$main\n$note"
