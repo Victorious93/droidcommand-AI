@@ -175,4 +175,30 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Factory settings"))
         assertFalse(BlockedButtons.isBlocked("Data usage"))
     }
+
+    @Test
+    fun `clear data and empty trash labels are blocked`() {
+        val labels = listOf(
+            "Clear all data", "CLEAR DATA", "Clear storage", "Empty trash", "Empty recycle bin",
+            "Format SD card", "  Clear   data ", "Confirm clear data",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("clear data", BlockedButtons.blockedLabel("  Clear   data "))
+        assertEquals("empty trash", BlockedButtons.blockedLabel("Empty trash"))
+    }
+
+    @Test
+    fun `look-alike labels for clearing and trash stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Clear"))
+        assertFalse(BlockedButtons.isBlocked("Clear search"))
+        assertFalse(BlockedButtons.isBlocked("Clear cache"))
+        assertFalse(BlockedButtons.isBlocked("Clear filters"))
+        assertFalse(BlockedButtons.isBlocked("Empty"))
+        assertFalse(BlockedButtons.isBlocked("Trash"))
+        assertFalse(BlockedButtons.isBlocked("Empty state"))
+        assertFalse(BlockedButtons.isBlocked("Format"))
+        assertFalse(BlockedButtons.isBlocked("Data saver"))
+    }
 }

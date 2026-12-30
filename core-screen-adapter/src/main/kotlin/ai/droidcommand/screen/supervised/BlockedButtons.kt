@@ -69,6 +69,13 @@ object BlockedButtons {
         "wipe data",
         "wipe device",
         "reset phone",
+        // Clearing stored data and emptying the trash (Pilot P0 item 3: ambiguous destructive taps).
+        "clear all data",
+        "clear data",
+        "clear storage",
+        "empty trash",
+        "empty recycle bin",
+        "format sd card",
     )
 
     fun blockedLabel(raw: String): String? {
