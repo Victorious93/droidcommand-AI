@@ -5,7 +5,7 @@ PC, and one reviewed local training job. Keep the existing Models tab and
 inference policy. This preview opens from **Models → On this phone** and reuses the
 current model card and the existing on-device benchmark, including the RAM
 estimate shown before a test and the measured engine / speed / peak memory after
-an owner-started run. It makes no new PC request and changes no settings or routing.
+an owner-started run. Only Check requests a synthetic training receipt from the paired PC. Opening a saved report does not query the coordinator. Neither action changes settings or routing.
 
 | Section | Source of truth | What the phone should eventually do |
 | --- | --- | --- |
@@ -20,7 +20,10 @@ an owner-started run. It makes no new PC request and changes no settings or rout
 ## First end-to-end milestone
 
 On a test phone, use the paired-PC transport to show a read-only synthetic
-training receipt, including a disconnect and reconnect. Then, behind a
+training receipt, including a disconnect and reconnect. Built 30 Dec 2026, not yet
+run on a phone: the Night School row's Check button reads `GET /v1/training/receipt`
+from the paired coordinator ([VictorLinux #288](https://github.com/Victorious93/VictorLinux/pull/288))
+and keeps the last status, labeled, when the PC can't be reached. Then, behind a
 separate owner approval, start and cancel one synthetic CPU run. Only connect
 real owner-reviewed examples after the synthetic lifecycle passes. Training
 must never send or edit an SMS. A manual approval and rollback are required
@@ -76,4 +79,4 @@ Do not select the training JSONL or a chat export. The viewer accepts at most 64
 It shows the active adapter at export, training and exam counts, and each version's baseline and adapter loss.
 Reports are unverified snapshots. They do not prove task quality, current activity or approval.
 Clear the report or leave the panel to discard its in-memory copy. The source file remains on disk.
-This is a manual option while paired status and job controls are pending.
+The paired Check button reads a separate synthetic run. The two sources are independent and neither can start or cancel a job.

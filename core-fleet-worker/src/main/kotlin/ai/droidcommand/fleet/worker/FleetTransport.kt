@@ -27,6 +27,12 @@ interface FleetTransport {
 
     /** Protocol 1.1 live terminal stream. Default: unsupported (older transports/test fakes). */
     fun terminalExchange(credential: String, sessionId: String, body: JsonObject): JsonObject = throw FleetTransportException(0, null, "terminal stream not supported by this transport")
+
+    /**
+     * Read-only Training Center status (`GET /v1/training/receipt`): the raw reply body, at most
+     * [TrainingStatusReply.MAX_BYTES], for [TrainingStatusReply.parse]. Default: unsupported (older transports/test fakes).
+     */
+    fun trainingStatus(credential: String): ByteArray = throw FleetTransportException(0, null, "training status not supported by this transport")
 }
 
 /**
@@ -117,6 +123,31 @@ class HttpsFleetTransport(
             if (st != 200) fail(c, st)
             val out = ByteArrayOutputStream()
             c.inputStream.use { it.copyTo(out) }
+            return out.toByteArray()
+        } catch (e: FleetTransportException) {
+            throw e
+        } catch (e: IOException) {
+            throw FleetTransportException(0, null, "network: ${e.message}", e)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    override fun trainingStatus(credential: String): ByteArray {
+        val c = open("/v1/training/receipt", "GET", credential, null)
+        try {
+            val st = c.responseCode
+            if (st != 200) fail(c, st)
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            c.inputStream.use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > TrainingStatusReply.MAX_BYTES) throw FleetTransportException(st, "too_large", "training status reply too large")
+                }
+            }
             return out.toByteArray()
         } catch (e: FleetTransportException) {
             throw e

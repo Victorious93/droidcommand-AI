@@ -66,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -244,6 +245,8 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
             DroidNote("Select a supported on-device model in Models to run a phone speed test.")
         }
         PromptLab(state, viewModel)
+        SectionLabel("Night School · Paired PC")
+        NightSchoolRow()
         NightSchoolReportCard()
         SectionLabel("Not connected in this preview")
         DroidGroup {
@@ -271,6 +274,26 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
                 trailing = null,
             )
         }
+    }
+}
+
+/** Read-only status of the paired PC's training run. Check asks the PC once; nothing is started or changed. */
+@Composable
+private fun NightSchoolRow(viewModel: NightSchoolViewModel = hiltViewModel()) {
+    val ui by viewModel.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clock = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    DroidGroup {
+        DroidListRow(
+            title = "Training run on your PC",
+            subtitle = NightSchoolPresentation.subtitle(ui) { clock.format(java.util.Date(it)) },
+            modifier = Modifier.testTag("models_night_school_status"),
+            trailing = {
+                DroidTextButton(onClick = viewModel::check, enabled = !ui.checking, modifier = Modifier.testTag("models_night_school_check")) {
+                    Text("Check")
+                }
+            },
+        )
     }
 }
 

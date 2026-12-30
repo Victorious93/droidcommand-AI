@@ -46,8 +46,9 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ## Roadmap / Status
 
+- Night School supports paired synthetic status and offline adapter reports. Physical pairing, start and cancel remain pending.
+
 - Training Center memory preview implemented. Verify the shorter context estimate and missing cache warning on two phones. Context changes remain manual.
-- Night School report viewer available for manual status JSON. Paired transport and live job controls remain pending.
 
 ### Open tasks (from the previous AGENTS.md)
 
@@ -132,10 +133,11 @@ Keep this section current: check off or remove items when they ship, and add new
 
 ## Changelog
 
-- 2026-12-29 — Victorious added a read-only Night School report viewer. Local Kotlin tests and PC fixture import passed. Android CI and phone checks pending.
+- 2026-12-29 — Victorious merged #612 and integrated the separate read-only status file viewer. Fleet Guide users can check a paired synthetic run or open a saved adapter summary. Neither action starts training.
 
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
 
+- 2026-12-30 — Victorious: Training Center **Night School** row is live and read-only. Check asks the paired PC once (`GET /v1/training/receipt`, VictorLinux #288) with the phone's own fleet credential and pinned key, and shows the newest run as waiting, running (with progress), finished (its model stays off until it passes its check), failed or cancelled, with when it was checked and when the PC updated it. A lost connection keeps the last status, labeled; an older revision is not shown; another PC or a re-pair starts empty; unpair clears it. Nothing is started, cancelled or selected. `TrainingReceipt` / `TrainingStatusReply` / `TrainingStatusTracker` in `core-fleet-worker` decode TRAINING_RECEIPT v1 fail-closed (unknown or duplicate keys, non-synthetic, bad run ID, contradicting progress) and pass VictorLinux's shared vectors (copied to test resources). Tests: `TrainingReceiptTest` (7) and `NightSchoolPresentationTest` (7), compiled and run standalone with kotlinc 2.3.21 and checked with ktlint 1.0.1 (Gradle's Android plugin is unresolved here); the screen, view model and HTTPS call are compiled by CI only. Not run on a phone or against a real PC. Fleet Guide handoff: Models → On this phone → Training Center → Night School → Check.
 - 2026-12-29 — Claude (hourly fleet build): Pilot P0 item 3 (stop stalled runs), partial: the never-tap list (`BlockedButtons`) also covers checkout, bids, payments and top-ups (checkout, place bid, bid now, make payment, send payment, authorize payment, add funds, top up). A match hands control back instead of asking for approval. Whole-label or prefix/suffix match only, so Checkouts, Bidding rules, Payment history, Top upcoming and Funds overview stay tappable. Fleet Guide: Pilot now stops at more purchase and payment buttons. 2 JVM tests added in `BlockedButtonsTest` (7 pass); compiled and run standalone with kotlinc 2.2.0 and JUnit 4 against `BlockedButtons.kt` only, not through Gradle; not run on a device. README: no user-visible change beyond this.
 - 2026-12-29 — Claude (hourly fleet build): Pilot P0 item 3 (stop stalled runs), partial: the coding-agent (MCP) path now hands back after three executed steps in a row that each left the screen unchanged. Before this, `PhoneAgentBridge` made a fresh one-step `SupervisedRun` per step, so the existing unchanged-screen checks never fired for coding agents on the phone. The next proposal is refused before the owner is asked, logged as `hand_back`, and the session ends (the next read asks the owner again). 4 new JVM tests in `PhoneAgentBridgeTest` (all fail on the old code); 204 module tests pass when compiled and run standalone with kotlinc 2.3.21 and JUnit 4, not through Gradle (Android plugin unresolved here). Not run on a phone or with a real coding agent. README: no user-visible feature line (Pilot internals; see `docs/PILOT_ROADMAP.md`). Fleet Guide handoff: a coding agent that keeps tapping with no effect is now stopped after three steps; roadmap item 3 still open (not tied to verified outcomes).
 - 2026-12-29 — Victorious added a lower-bound warning and shorter context RAM preview to Models. No load, fallback or settings changes. Physical checks pending.

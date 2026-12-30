@@ -163,7 +163,7 @@ here unless the audit says what was actually run.
 | 💳 **Billing** | Entitlement logic (`core-billing`); Play Billing glue and UI not built |
 | ⌨️ **CLI** | Device-free Pilot/Forge entrypoint (`:cli`) |
 
-For a local PC training snapshot, open **Models → On this phone → Victorious AI Training Center → Night School**. [Report instructions](docs/AI_TRAINING_CENTER.md#night-school-status-file).
+**Night School** in Models → On this phone → Victorious AI Training Center has two read-only views. Check a paired PC for a synthetic run, or [open a saved status report](docs/AI_TRAINING_CENTER.md#night-school-status-file) to review adapter results offline.
 
 ## 📸 Screenshots
 

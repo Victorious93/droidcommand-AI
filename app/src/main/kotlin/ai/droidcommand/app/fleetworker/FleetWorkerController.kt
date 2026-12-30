@@ -176,6 +176,12 @@ class FleetWorkerController @Inject constructor(
 
     fun refresh() = engine.refresh()
 
+    /** Read-only Night School / training status from the paired PC; call off the main thread. */
+    fun checkTrainingStatus(): ai.droidcommand.fleet.worker.TrainingStatusTracker.View = engine.checkTrainingStatus()
+
+    /** The last-known training status for the current pairing, without asking the PC. */
+    val trainingStatusView: ai.droidcommand.fleet.worker.TrainingStatusTracker.View get() = engine.trainingStatus.view
+
     /**
      * Explicit owner-triggered, read-only diagnostics, safe even before pairing.
      * Uses a separate short-lived Binder client so the diagnostic cannot close

@@ -54,10 +54,10 @@ internal fun NightSchoolReportCard() {
             }
         }
     }
-    SectionLabel("Night School")
+    SectionLabel("Night School · Saved report")
     DroidCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DroidNote("Open a PC status JSON file. This snapshot may be out of date. It cannot start training or switch models.")
+            DroidNote("Open a saved PC status file to compare adapter results. This snapshot may be out of date or come from another PC.")
             DroidSecondaryButton(
                 onClick = { picker.launch(arrayOf("application/json", "text/plain")) },
                 enabled = !busy,
