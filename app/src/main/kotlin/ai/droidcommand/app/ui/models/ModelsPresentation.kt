@@ -119,6 +119,9 @@ internal object ModelsPresentation {
             lines += "Context (${precheck.contextTokens} tokens): about ${sizeLabel(it)}"
         }
         precheck.estimatedTotalBytes?.let { lines += "Together: about ${sizeLabel(it)}" }
+        if (precheck.usesCacheFloor) {
+            lines += "Cache details missing. Context memory is a lower bound. Reimport the GGUF to check for details."
+        }
         val head = precheck.headroomBytes
         val total = precheck.totalRamBytes
         if (head != null && total != null) {
@@ -126,13 +129,20 @@ internal object ModelsPresentation {
         }
         lines += when (precheck.verdict) {
             MemoryPrecheckVerdict.FITS ->
-                "Looks like this model can fit. This is an estimate, not a guarantee."
+                if (precheck.usesCacheFloor) {
+                    "Actual RAM use may be higher. Fit is uncertain."
+                } else {
+                    "Looks like this model can fit. This is an estimate, not a guarantee."
+                }
             MemoryPrecheckVerdict.TIGHT ->
                 "RAM looks tight, so the app may still be killed. This is an estimate, not a guarantee."
             MemoryPrecheckVerdict.TOO_LARGE ->
                 "This model looks too large for this phone. This is an estimate, not a guarantee. The model was not loaded."
             MemoryPrecheckVerdict.UNAVAILABLE ->
                 "Could not estimate memory for this model. This is not a claim that the model fits. The model was not loaded."
+        }
+        precheck.contextPreview?.let {
+            lines += "With a shorter context of ${it.tokens} tokens, estimated total RAM is ${sizeLabel(it.estimatedTotalBytes)}. Your settings are unchanged."
         }
         precheck.suggestion?.let { lines += it }
         return lines
