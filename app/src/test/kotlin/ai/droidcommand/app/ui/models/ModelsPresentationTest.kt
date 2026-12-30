@@ -200,6 +200,13 @@ class ModelsPresentationTest {
             allowWarmBenchmark = true,
             claimsFits = true,
         )
+        val uncertain = ModelsPresentation.memoryPrecheckLines(fit.copy(usesCacheFloor = true))
+        assertTrue(uncertain.any { it.contains("lower bound") })
+        assertFalse(uncertain.any { it.contains("can fit") })
+        val preview = ModelsPresentation.memoryPrecheckLines(
+            fit.copy(verdict = MemoryPrecheckVerdict.TIGHT, contextPreview = ai.droidcommand.llm.local.ContextPreview(1024, 123456789L)),
+        )
+        assertTrue(preview.any { it.contains("1024 tokens") && it.contains("unchanged") })
         val fitLines = ModelsPresentation.memoryPrecheckLines(fit)
         assertEquals("Estimate before load — not a guarantee", fitLines.first())
         assertTrue(fitLines.any { it.startsWith("Model: about") })

@@ -207,4 +207,29 @@ class LocalModelMemoryPrecheckTest {
             assertEquals(RamFitVerdict.TOO_BIG, fit.verdict)
         }
     }
+
+    @Test
+    fun `missing cache data labels the floor without changing load policy`() {
+        val result = LocalModelMemoryPrecheck.assess(request())
+        assertTrue(result.usesCacheFloor)
+        assertTrue(result.summary.contains("lower bound"))
+        assertNull(result.contextPreview)
+        assertTrue(result.allowLoad)
+        assertTrue(LocalModelMemoryPrecheck.assess(request(freeGb = null)).usesCacheFloor)
+    }
+
+    @Test
+    fun `preview picks largest comfortable smaller context without changing the current gate`() {
+        val input = request(fileMb = 256, contextTokens = 4096, totalGb = 4, freeGb = 2)
+            .copy(kvBytesPerToken = mb)
+        val result = LocalModelMemoryPrecheck.assess(input)
+        assertEquals(MemoryPrecheckVerdict.TOO_LARGE, result.verdict)
+        assertEquals(ContextPreview(1024, 1536 * mb), result.contextPreview)
+        assertFalse(result.allowLoad)
+        assertEquals(4096, result.contextTokens)
+        assertNull(LocalModelMemoryPrecheck.assess(input.copy(alreadyLoaded = true)).contextPreview)
+        assertNull(LocalModelMemoryPrecheck.assess(input.copy(availableRamBytes = 0)).contextPreview)
+        assertNull(LocalModelMemoryPrecheck.assess(input.copy(kvBytesPerToken = Long.MAX_VALUE)).contextPreview)
+        assertNull(LocalModelMemoryPrecheck.assess(input.copy(contextTokens = 1024)).contextPreview)
+    }
 }
