@@ -75,4 +75,28 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Top upcoming"))
         assertFalse(BlockedButtons.isBlocked("Funds overview"))
     }
+
+    @Test
+    fun `withdrawal, transfer and renewal labels are blocked`() {
+        val labels = listOf(
+            "Withdraw", "WITHDRAW", "Withdraw now", "Cash out", "Cash out now", "Transfer funds",
+            "Confirm transfer", "Renew subscription", "Renew subscription now",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("withdraw", BlockedButtons.blockedLabel("Withdraw now"))
+        assertEquals("confirm transfer", BlockedButtons.blockedLabel("  Confirm   Transfer "))
+    }
+
+    @Test
+    fun `look-alike labels for withdrawals, transfers and renewals stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Withdrawals"))
+        assertFalse(BlockedButtons.isBlocked("Withdrawal history"))
+        assertFalse(BlockedButtons.isBlocked("Cash outlook"))
+        assertFalse(BlockedButtons.isBlocked("Transfer history"))
+        assertFalse(BlockedButtons.isBlocked("Transferred files"))
+        assertFalse(BlockedButtons.isBlocked("Renewal date"))
+        assertFalse(BlockedButtons.isBlocked("Subscription renewal info"))
+    }
 }

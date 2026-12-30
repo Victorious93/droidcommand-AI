@@ -43,6 +43,12 @@ object BlockedButtons {
         "authorize payment",
         "add funds",
         "top up",
+        // Withdrawals, transfers and renewals (Pilot P0 item 3: ambiguous sends or purchases).
+        "withdraw",
+        "cash out",
+        "transfer funds",
+        "confirm transfer",
+        "renew subscription",
     )
 
     fun blockedLabel(raw: String): String? {
