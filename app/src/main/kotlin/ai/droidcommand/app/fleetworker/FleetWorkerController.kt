@@ -180,6 +180,8 @@ class FleetWorkerController @Inject constructor(
     fun checkTrainingStatus(): ai.droidcommand.fleet.worker.TrainingStatusTracker.View = engine.checkTrainingStatus()
 
     /** The last-known training status for the current pairing, without asking the PC. */
+    fun trainingDemo(pairing: String, runId: String, cancel: Boolean) = engine.trainingDemo(pairing, runId, cancel)
+
     val trainingStatusView: ai.droidcommand.fleet.worker.TrainingStatusTracker.View get() = engine.trainingStatus.view
 
     /**

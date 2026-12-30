@@ -33,6 +33,8 @@ interface FleetTransport {
      * [TrainingStatusReply.MAX_BYTES], for [TrainingStatusReply.parse]. Default: unsupported (older transports/test fakes).
      */
     fun trainingStatus(credential: String): ByteArray = throw FleetTransportException(0, null, "training status not supported by this transport")
+    fun trainingDemo(credential: String, pairing: String, runId: String, cancel: Boolean): ByteArray =
+        throw FleetTransportException(0, null, "demo unsupported")
 }
 
 /**
@@ -133,9 +135,23 @@ class HttpsFleetTransport(
         }
     }
 
-    override fun trainingStatus(credential: String): ByteArray {
-        val c = open("/v1/training/receipt", "GET", credential, null)
+    override fun trainingStatus(credential: String): ByteArray =
+        trainingReply(open("/v1/training/receipt?demo=1", "GET", credential, null))
+
+    override fun trainingDemo(credential: String, pairing: String, runId: String, cancel: Boolean): ByteArray {
+        require(Regex("synthetic-demo[a-f0-9]{28}").matches(runId))
+        val action = if (cancel) "cancel" else "start"
+        val body = """{"action":"$action","run_id":"$runId"}""".toByteArray()
+        return trainingReply(open("/v1/training/demo", "POST", credential, "application/json"), body)
+    }
+
+    private fun trainingReply(c: HttpsURLConnection, body: ByteArray? = null): ByteArray {
         try {
+            if (body != null) {
+                c.doOutput = true
+                c.setFixedLengthStreamingMode(body.size)
+                c.outputStream.use { it.write(body) }
+            }
             val st = c.responseCode
             if (st != 200) fail(c, st)
             val out = ByteArrayOutputStream()

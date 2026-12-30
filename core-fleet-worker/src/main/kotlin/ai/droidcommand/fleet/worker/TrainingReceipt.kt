@@ -102,11 +102,12 @@ data class TrainingStatusReply(
     val reason: String?,
     val readMs: Long,
     val updatedMs: Long?,
+    val demo: Boolean = false,
 ) {
     companion object {
         const val MAX_BYTES = 8192
         private val REASONS = setOf("no_receipt_yet", "unreadable", "too_large", "invalid")
-        private val FIELDS = setOf("version", "configured", "receipt", "read_ms", "reason", "updated_ms")
+        private val FIELDS = setOf("version", "configured", "receipt", "read_ms", "reason", "updated_ms", "demo")
 
         fun parse(body: ByteArray): TrainingStatusReply {
             require(body.size <= MAX_BYTES) { "Status reply too large" }
@@ -126,7 +127,9 @@ data class TrainingStatusReply(
                     ?: throw IllegalArgumentException("Invalid status reason")
             }
             require(configured == "true" || receipt == null) { "Unconfigured status has a receipt" }
-            return TrainingStatusReply(configured == "true", receipt, reason, millis(obj["read_ms"]) ?: throw IllegalArgumentException("Invalid status"), millis(obj["updated_ms"]))
+            val demo = obj["demo"]
+            require(demo == null || (demo == JsonPrimitive(true) && configured == "true"))
+            return TrainingStatusReply(configured == "true", receipt, reason, millis(obj["read_ms"]) ?: throw IllegalArgumentException("Invalid status"), millis(obj["updated_ms"]), demo != null)
         }
 
         private fun millis(e: JsonElement?): Long? {
@@ -152,6 +155,7 @@ class TrainingStatusTracker {
         val updatedMs: Long? = null,
         val connectionLost: Boolean = false,
         val keptOlder: Boolean = false,
+        val demo: Boolean = false,
     )
 
     @Volatile var view: View = View(null)
@@ -168,7 +172,7 @@ class TrainingStatusTracker {
             TrainingReceipt.accepts(last, incoming, last.runId) -> incoming to false
             else -> last to true
         }
-        view = View(pairing, reply.configured, receipt, reply.reason, nowMs, if (keptOlder) base.updatedMs else reply.updatedMs, false, keptOlder)
+        view = View(pairing, reply.configured, receipt, reply.reason, nowMs, if (keptOlder) base.updatedMs else reply.updatedMs, false, keptOlder, reply.demo)
         return view
     }
 

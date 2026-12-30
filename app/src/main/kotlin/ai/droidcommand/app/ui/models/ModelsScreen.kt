@@ -235,7 +235,7 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
     ) {
         DroidTextButton(onClick = onBack) { Text("Back to Models") }
         Text("Victorious AI Training Center", style = MaterialTheme.typography.headlineSmall)
-        DroidNote("Phone benchmarks are available. This screen cannot start PC training or read your messages.")
+        DroidNote("Phone benchmarks are available. The optional PC demo uses generated numbers and never reads your messages.")
         SectionLabel("Model Library")
         CurrentModelCard(state)
         SectionLabel("Performance Dashboard")
@@ -277,12 +277,36 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
     }
 }
 
-/** Read-only status of the paired PC's training run. Check asks the PC once; nothing is started or changed. */
+/** Check is read-only. The optional demo requires a separate confirmation. */
 @Composable
 private fun NightSchoolRow(viewModel: NightSchoolViewModel = hiltViewModel()) {
     val ui by viewModel.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val clock = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    var confirmation by remember { mutableStateOf<NightSchoolUi?>(null) }
+    confirmation?.let { target ->
+        val start = target.activeId == null
+        AlertDialog(
+            onDismissRequest = { confirmation = null },
+            title = { Text(if (start) "Start CPU demo?" else "Cancel this demo?") },
+            text = {
+                Text(
+                    if (start) {
+                        "Your paired PC will train on generated numbers for 30 steps. Your messages and current model stay untouched."
+                    } else {
+                        "Stop the selected demo on your paired PC. Completed steps will remain in its history."
+                    },
+                )
+            },
+            confirmButton = {
+                DroidTextButton(onClick = {
+                    confirmation = null
+                    viewModel.confirm(target)
+                }) { Text(if (start) "Start" else "Stop demo") }
+            },
+            dismissButton = { DroidTextButton(onClick = { confirmation = null }) { Text("Go back") } },
+        )
+    }
     DroidGroup {
         DroidListRow(
             title = "Training run on your PC",
@@ -294,6 +318,11 @@ private fun NightSchoolRow(viewModel: NightSchoolViewModel = hiltViewModel()) {
                 }
             },
         )
+        if (ui.canControl) {
+            DroidTextButton(onClick = { confirmation = ui }) {
+                Text(if (ui.activeId == null) "Start CPU demo" else "Cancel CPU demo")
+            }
+        }
     }
 }
 
