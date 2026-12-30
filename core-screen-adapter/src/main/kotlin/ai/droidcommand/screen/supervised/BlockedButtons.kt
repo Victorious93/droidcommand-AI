@@ -34,6 +34,15 @@ object BlockedButtons {
         "donate now",
         "send money",
         "transfer money",
+        // Checkout, bids, payments and top-ups (Pilot P0 item 3: ambiguous sends or purchases).
+        "checkout",
+        "place bid",
+        "bid now",
+        "make payment",
+        "send payment",
+        "authorize payment",
+        "add funds",
+        "top up",
     )
 
     fun blockedLabel(raw: String): String? {

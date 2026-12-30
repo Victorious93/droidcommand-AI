@@ -300,7 +300,7 @@ private fun actionKey(a: PhoneAction): Any = when (a) {
  * What "the screen did not change" means: same app, same labelled elements. Capture time and screenshot path are
  * ignored, and so is the system status-bar clock, which ticks every minute and says nothing about progress.
  */
-private data class ScreenKey(val packageName: String, val elements: List<LabeledElement>) {
+internal data class ScreenKey(val packageName: String, val elements: List<LabeledElement>) {
     companion object {
         fun of(o: ScreenObservation) = ScreenKey(o.packageName, o.elements.filterNot(::isStatusBarClock))
     }
