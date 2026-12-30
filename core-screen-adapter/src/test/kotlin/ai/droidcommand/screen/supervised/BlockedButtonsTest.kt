@@ -55,4 +55,24 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Donations"))
         assertFalse(BlockedButtons.isBlocked("Subscriptions"))
     }
+
+    @Test
+    fun `checkout, bid, payment and top-up labels are blocked`() {
+        val labels = listOf(
+            "Checkout", "Proceed to checkout", "Place bid", "Bid now", "Make payment",
+            "Send payment", "Authorize payment", "Add funds", "Top up", "Top up now",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+    }
+
+    @Test
+    fun `look-alike labels for checkout, bids and top-ups stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Checkouts"))
+        assertFalse(BlockedButtons.isBlocked("Bidding rules"))
+        assertFalse(BlockedButtons.isBlocked("Payment history"))
+        assertFalse(BlockedButtons.isBlocked("Top upcoming"))
+        assertFalse(BlockedButtons.isBlocked("Funds overview"))
+    }
 }
