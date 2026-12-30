@@ -1,7 +1,6 @@
 package ai.droidcommand.app.ui.models
 
 import ai.droidcommand.app.fleetworker.FleetWorkerController
-import ai.droidcommand.fleet.worker.TrainingStatusTracker
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel

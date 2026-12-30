@@ -209,40 +209,51 @@ internal object StrictJson {
 
     /** Scans [text] once, tracking each object's keys, and throws on a repeated key. Nesting is bounded. */
     fun rejectDuplicateKeys(text: String) {
-        val stack = ArrayList<Pair<Boolean, MutableSet<String>?>>() // (isObject, keys)
+        // One entry per open object or array: the keys seen so far, or null for an array.
+        val stack = ArrayList<MutableSet<String>?>()
         var expectKey = false
         var i = 0
         while (i < text.length) {
-            when (val ch = text[i]) {
+            when (text[i]) {
                 '{' -> {
                     require(stack.size < 32) { "Too deep" }
-                    stack.add(true to HashSet()); expectKey = true
+                    stack.add(HashSet())
+                    expectKey = true
                 }
                 '[' -> {
                     require(stack.size < 32) { "Too deep" }
-                    stack.add(false to null); expectKey = false
+                    stack.add(null)
+                    expectKey = false
                 }
-                '}', ']' -> { if (stack.isNotEmpty()) stack.removeAt(stack.size - 1); expectKey = false }
-                ',' -> expectKey = stack.lastOrNull()?.first == true
+                '}', ']' -> {
+                    if (stack.isNotEmpty()) stack.removeAt(stack.size - 1)
+                    expectKey = false
+                }
+                ',' -> expectKey = stack.lastOrNull() != null
                 ':' -> expectKey = false
                 '"' -> {
-                    val sb = StringBuilder()
+                    val raw = StringBuilder()
                     i++
                     while (i < text.length && text[i] != '"') {
-                        if (text[i] == '\\' && i + 1 < text.length) { sb.append(text[i]); i++ }
-                        sb.append(text[i]); i++
+                        if (text[i] == '\\' && i + 1 < text.length) {
+                            raw.append(text[i])
+                            i++
+                        }
+                        raw.append(text[i])
+                        i++
                     }
-                    if (expectKey) {
-                        // Compare decoded keys so "a" and "\u0061" count as the same field.
-                        val key = runCatching { FleetProtocol.json.parseToJsonElement("\"$sb\"").let { (it as JsonPrimitive).content } }.getOrElse { sb.toString() }
-                        val keys = stack.last().second!!
-                        require(keys.add(key)) { "Duplicate key" }
+                    val keys = stack.lastOrNull()
+                    if (expectKey && keys != null) {
+                        require(keys.add(decodedKey(raw.toString()))) { "Duplicate key" }
                         expectKey = false
                     }
                 }
-                else -> if (ch.isWhitespace()) Unit
             }
             i++
         }
     }
+
+    /** Compares decoded keys, so "a" and its escaped spelling count as the same field. */
+    private fun decodedKey(raw: String): String =
+        runCatching { (FleetProtocol.json.parseToJsonElement("\"$raw\"") as JsonPrimitive).content }.getOrElse { raw }
 }
