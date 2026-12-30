@@ -83,6 +83,13 @@ object BlockedButtons {
         "cancel subscription",
         "cancel order",
         "cancel booking",
+        // Granting access and device-admin rights (Pilot P0 item 3: ambiguous permission taps).
+        "grant access",
+        "grant permission",
+        "grant all permissions",
+        "activate this device admin app",
+        "activate device admin app",
+        "enable device admin",
     )
 
     fun blockedLabel(raw: String): String? {
