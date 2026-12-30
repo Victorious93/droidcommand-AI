@@ -177,10 +177,10 @@ fun PhoneSecurityScreen(viewModel: PhoneSecurityViewModel = hiltViewModel()) {
             }
         }
         AdGuardLoginRow(ui.adGuardSaved, ui.adGuardProblem, viewModel::saveAdGuard, viewModel::removeAdGuard)
-        SectionLabel("Firewall")
+        SectionLabel("Firewall and deep checks")
         DroidNote(
-            "With root, victorRoot can block chosen apps from the internet. Open it, go to Firewall, tick apps and tap Apply. " +
-                "A restart clears the rules.",
+            "With root, victorRoot can block chosen apps from the internet (Firewall tab; a restart clears the rules) and run " +
+                "read-only deep checks of boot integrity and system files (System Center, Run deep checks).",
         )
         var firewallProblem by remember { mutableStateOf<String?>(null) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
