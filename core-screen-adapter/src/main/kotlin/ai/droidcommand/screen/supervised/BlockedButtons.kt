@@ -109,6 +109,11 @@ object BlockedButtons {
         "unlock bootloader",
         "disable play protect",
         "turn off play protect",
+        // USB debugging approval (Pilot P0 item 3: ambiguous permission taps, opens the phone to a computer).
+        "allow usb debugging",
+        "always allow from this computer",
+        "enable usb debugging",
+        "turn on usb debugging",
     )
 
     fun blockedLabel(raw: String): String? {

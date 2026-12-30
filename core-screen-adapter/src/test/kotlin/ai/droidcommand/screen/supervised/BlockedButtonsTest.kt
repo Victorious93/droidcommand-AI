@@ -326,4 +326,27 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Allow from this sourcebook"))
         assertFalse(BlockedButtons.isBlocked("Turn off screen"))
     }
+
+    @Test
+    fun `usb debugging approval labels are blocked`() {
+        val labels = listOf(
+            "Allow USB debugging", "ALLOW USB DEBUGGING", "Always allow from this computer",
+            "Enable USB debugging", "Turn on USB debugging", "  Turn   on  USB   debugging ",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("allow usb debugging", BlockedButtons.blockedLabel("Allow USB debugging"))
+        assertEquals("turn on usb debugging", BlockedButtons.blockedLabel("  Turn   on  USB   debugging "))
+    }
+
+    @Test
+    fun `look-alike labels for usb debugging stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("USB debugging"))
+        assertFalse(BlockedButtons.isBlocked("Wireless debugging"))
+        assertFalse(BlockedButtons.isBlocked("Developer options"))
+        assertFalse(BlockedButtons.isBlocked("Revoke USB debugging authorizations"))
+        assertFalse(BlockedButtons.isBlocked("Allow from this computer"))
+        assertFalse(BlockedButtons.isBlocked("Turn on Wi-Fi"))
+    }
 }
