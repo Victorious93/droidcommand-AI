@@ -79,7 +79,7 @@ fun PhoneSecurityScreen(viewModel: PhoneSecurityViewModel = hiltViewModel()) {
     ) {
         ScreenTitle("Phone security")
         DroidNote(
-            "This page only reads and changes nothing. Apps, root and Island are checked only when you tap; root and Island go through VictorSuite and VictorLaunch.",
+            "This page only reads and changes nothing. Apps, known malware, AdGuard, root and Island are checked only when you tap.",
             icon = Icons.Filled.Shield,
         )
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -121,12 +121,62 @@ fun PhoneSecurityScreen(viewModel: PhoneSecurityViewModel = hiltViewModel()) {
             "Share a link, app, PDF or picture to Check this. It checks it on this phone first. With your own VirusTotal key it also " +
                 "looks up the file's fingerprint or the link; a whole file is uploaded only when you tap Upload.",
         )
-        VirusTotalKeyRow(
+        SecretKeyRow(
+            tag = "phone_security_virustotal_key",
+            name = "VirusTotal key",
+            hint = "Get a free one from your VirusTotal account.",
             saved = ui.virusTotalKeySaved,
             problem = ui.virusTotalKeyProblem,
             onSave = viewModel::saveVirusTotalKey,
             onRemove = viewModel::removeVirusTotalKey,
         )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            SectionLabel("Known malware", modifier = Modifier.weight(1f))
+            DroidTextButton(
+                onClick = viewModel::checkKnownBad,
+                enabled = ui.abuseChKeySaved && ui.knownBadProgress == null,
+                modifier = Modifier.testTag("phone_security_check_known_bad"),
+            ) { Text(ui.knownBadProgress ?: "Check apps") }
+        }
+        DroidNote(
+            "Checks each app you installed against MalwareBazaar's list of known malware. Only each app's fingerprint " +
+                "(SHA-256) is sent, with your own abuse.ch key; the apps stay on this phone.",
+        )
+        ui.knownBad?.let { found ->
+            DroidGroup {
+                found.forEachIndexed { i, f ->
+                    if (i > 0) DroidRowDivider()
+                    FindingRow(f)
+                }
+            }
+        }
+        SecretKeyRow(
+            tag = "phone_security_abusech_key",
+            name = "abuse.ch Auth-Key",
+            hint = "Get a free one from your abuse.ch account.",
+            saved = ui.abuseChKeySaved,
+            problem = ui.abuseChKeyProblem,
+            onSave = viewModel::saveAbuseChKey,
+            onRemove = viewModel::removeAbuseChKey,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            SectionLabel("AdGuard Home", modifier = Modifier.weight(1f))
+            DroidTextButton(
+                onClick = viewModel::checkAdGuard,
+                enabled = ui.adGuardSaved && !ui.adGuardBusy,
+                modifier = Modifier.testTag("phone_security_check_adguard"),
+            ) { Text(if (ui.adGuardBusy) "Asking AdGuard…" else "Check AdGuard") }
+        }
+        DroidNote("Shows what AdGuard Home on your Pi blocked. It only reads AdGuard's status and stats and changes nothing there.")
+        ui.adGuard?.let { found ->
+            DroidGroup {
+                found.forEachIndexed { i, f ->
+                    if (i > 0) DroidRowDivider()
+                    FindingRow(f)
+                }
+            }
+        }
+        AdGuardLoginRow(ui.adGuardSaved, ui.adGuardProblem, viewModel::saveAdGuard, viewModel::removeAdGuard)
         SectionLabel("Root and Island")
         DroidGroup {
             FindingRow(FleetSecurityRows.root(ui.root))
@@ -147,12 +197,20 @@ fun PhoneSecurityScreen(viewModel: PhoneSecurityViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun VirusTotalKeyRow(saved: Boolean, problem: String?, onSave: (String) -> Unit, onRemove: () -> Unit) {
+private fun SecretKeyRow(
+    tag: String,
+    name: String,
+    hint: String,
+    saved: Boolean,
+    problem: String?,
+    onSave: (String) -> Unit,
+    onRemove: () -> Unit,
+) {
     // Not saveable: a typed key must not land in the saved-instance bundle.
     var input by remember { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("phone_security_virustotal_key")) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag(tag)) {
         Text(
-            if (saved) "Your VirusTotal key is saved on this phone." else "No VirusTotal key saved. Get a free one from your VirusTotal account.",
+            if (saved) "Your $name is saved on this phone." else "No $name saved. $hint",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -162,7 +220,7 @@ private fun VirusTotalKeyRow(saved: Boolean, problem: String?, onSave: (String) 
             onValueChange = { input = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text(if (saved) "Replace VirusTotal key" else "VirusTotal key") },
+            label = { Text(if (saved) "Replace $name" else name) },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         )
@@ -171,6 +229,40 @@ private fun VirusTotalKeyRow(saved: Boolean, problem: String?, onSave: (String) 
                 onSave(input)
                 input = ""
             }, enabled = input.isNotBlank()) { Text("Save") }
+            DroidSecondaryButton(onClick = onRemove, enabled = saved) { Text("Remove") }
+        }
+    }
+}
+
+@Composable
+private fun AdGuardLoginRow(saved: Boolean, problem: String?, onSave: (String, String, String) -> Unit, onRemove: () -> Unit) {
+    // Not saveable, so the password never lands in the saved-instance bundle.
+    var address by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("phone_security_adguard_login")) {
+        Text(
+            if (saved) "Your AdGuard Home login is saved on this phone." else "Enter your AdGuard Home address and login, for example 192.168.1.2:3000.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        OutlinedTextField(value = address, onValueChange = { address = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Address") })
+        OutlinedTextField(value = user, onValueChange = { user = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("User name") })
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Password") },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DroidPrimaryButton(onClick = {
+                onSave(address, user, password)
+                password = ""
+            }, enabled = address.isNotBlank() && user.isNotBlank() && password.isNotEmpty()) { Text("Save") }
             DroidSecondaryButton(onClick = onRemove, enabled = saved) { Text("Remove") }
         }
     }

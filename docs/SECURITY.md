@@ -137,6 +137,14 @@ JVM-only core modules now:
   and mutual TLS (only `JdkHttpTransport` has them, and it cannot run on Android), response-size limits
   (`HttpUrlConnectionTransport` reads a whole body into memory), and cancellation of an in-flight request
   when a screen is left (it ends at the read timeout).
+- **Known malware and AdGuard Home — IMPLEMENTED 2026-12-30 (owner's go).** On a tap, `AppFingerprints` hashes the
+  main APK of each app the owner installed and `MalwareBazaarClient` sends only that SHA-256 to
+  `https://mb-api.abuse.ch/api/v1/` with the owner's abuse.ch Auth-Key, one request at a time, stopping at the first
+  key or limit error. `AdGuardHomeClient` sends GET `/control/status` and `/control/stats` with HTTP Basic auth to the
+  address the owner saved; plain http is allowed only to a private, link-local, loopback, 100.64/10 or unique-local
+  address, checked again (name resolved) before every request. Keys and the AdGuard login live in the encrypted vault;
+  the input fields don't use saveable state. `ManifestPolicyTest` pins the single public host, no redirects and
+  GET-only to AdGuard.
 - **Share-menu "Check this" — IMPLEMENTED 2026-12-30 (owner's go).** `CheckThisActivity` is an exported `SEND` target
   for `text/plain`, APKs, PDFs and `image/*` only; it reads one content URI with a read-only grant, refuses pipes and
   files over 32 MB, and keeps the bytes in memory only while open (`FLAG_SECURE`). With the owner's VirusTotal key
