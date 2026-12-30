@@ -104,6 +104,11 @@ object BlockedButtons {
         "call 911",
         "call 112",
         "call 999",
+        // Sideloading and switching off phone protection (Pilot P0 item 3: ambiguous permission taps).
+        "allow from this source",
+        "unlock bootloader",
+        "disable play protect",
+        "turn off play protect",
     )
 
     fun blockedLabel(raw: String): String? {
