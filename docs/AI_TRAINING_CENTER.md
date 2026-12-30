@@ -59,3 +59,20 @@ Use Models → On this phone as the entry point. Keep benchmark runs explicit an
 - [ ] On two phones verify both prompts, model switching, cancellation, unavailable models, clearing results and session reset. Compare the [six fleet tasks](https://github.com/Victorious93/fleet-manifest/blob/main/docs/specs/MOBILE_AI.md) independently. The short exercises do not certify offline isolation or tool accuracy. Record first-token latency, decode rate, peak process memory, thermal state, task completion and incorrect tool use separately. Exclude warm-up from timings, keep failed attempts in the completion rate.
 - [ ] Pass task-specific evidence to VictorRoute only after provider policy checks. Keep manual overrides and distinguish phone-only, trusted PC and approved cloud results. Refuse a forbidden destination even if it benchmarks faster.
 - [ ] Publish anonymized measurements with reproduction steps and a list of unsupported tasks. Never export prompts, conversations, file paths, device identifiers or tokens.
+
+## Night School status file
+
+On the PC, use the VictorSMS trainer with the idle module from [#251](https://github.com/Victorious93/victorsms/pull/251).
+With the trainer environment active in pc/ and VPE_ROOT set to the private registry, run
+
+```bash
+umask 077
+python -m persona.idle --root "$VPE_ROOT" status > night-school-status.json
+```
+
+Transfer the status file privately. In Models → On this phone → Victorious AI Training Center → Night School, open the report.
+Do not select the training JSONL or a chat export. The viewer accepts at most 64 KiB and 200 versions.
+It shows the active adapter at export, training and exam counts, and each version's baseline and adapter loss.
+Reports are unverified snapshots. They do not prove task quality, current activity or approval.
+Clear the report or leave the panel to discard its in-memory copy. The source file remains on disk.
+This is a manual option while paired status and job controls are pending.

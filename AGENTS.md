@@ -46,6 +46,8 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ## Roadmap / Status
 
+- Night School report viewer available for manual status JSON. Paired transport and live job controls remain pending.
+
 ### Open tasks (from the previous AGENTS.md)
 
 - 2026-12-28 — Owner approved 50-product competitive review follow-through. Use `docs/RIVAL_FEATURE_PLAN.md` grouped priorities and existing Pilot/Training Center/Fleet milestones. Release and physical acceptance first; do not duplicate VictorBots or VictorLinux ownership.
@@ -128,6 +130,8 @@ Concrete work an agent can pick up. Re-check the default branch, open pull reque
 Keep this section current: check off or remove items when they ship, and add new ones as they come up.
 
 ## Changelog
+
+- 2026-12-29 — Victorious added a read-only Night School report viewer. Local Kotlin tests and PC fixture import passed. Android CI and phone checks pending.
 
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
 
@@ -1148,4 +1152,3 @@ Whenever you add a feature, add new code, or merge a PR that changes behavior in
 2. Record the change for the Fleet Guide handbook (the offline fleet to-do manual maintained by the Fleet Guide bot), so the handbook stays current.
 
 Shared fleet standard: [victorious-fleet CLAUDE.md](https://github.com/Victorious93/victorious-fleet/blob/main/CLAUDE.md) and [fleet-manifest ROADMAP.md](https://github.com/Victorious93/fleet-manifest/blob/main/ROADMAP.md).
-

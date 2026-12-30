@@ -244,6 +244,7 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
             DroidNote("Select a supported on-device model in Models to run a phone speed test.")
         }
         PromptLab(state, viewModel)
+        NightSchoolReportCard()
         SectionLabel("Not connected in this preview")
         DroidGroup {
             DroidListRow(
@@ -255,12 +256,6 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
             DroidListRow(
                 title = "Teach Mode",
                 subtitle = "Review examples in VictorSMS. This screen does not import them.",
-                trailing = null,
-            )
-            DroidRowDivider()
-            DroidListRow(
-                title = "Night School",
-                subtitle = "PC training and its progress are not connected here.",
                 trailing = null,
             )
             DroidRowDivider()
