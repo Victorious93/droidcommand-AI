@@ -135,6 +135,8 @@ Keep this section current: check off or remove items when they ship, and add new
 
 ## Changelog
 
+- 2026-12-30 (USB debugging labels) — Pilot now hands back at Allow USB debugging, Always allow from this computer, Enable USB debugging and Turn on USB debugging instead of tapping them; the owner taps them. Fleet Guide: Pilot stops at these buttons. README: no change. 2 JVM tests in `BlockedButtonsTest` (29 pass), compiled and run standalone with kotlinc 2.0.21 (Gradle lib folder), JUnit 4 and a small `kotlin.test` shim; not through Gradle, not on a device.
+
 - 2026-12-30 (sideload and protection labels) — Pilot now hands back at Allow from this source, Unlock bootloader, Disable Play Protect and Turn off Play Protect instead of tapping them; the owner taps them. Fleet Guide: Pilot stops at these buttons. README: no change. Standalone kotlinc run only, not Gradle, not on a device.
 
 - 2026-12-30 — Night School can start or cancel a confirmed synthetic CPU demo on an explicitly enabled VictorLinux PC.
