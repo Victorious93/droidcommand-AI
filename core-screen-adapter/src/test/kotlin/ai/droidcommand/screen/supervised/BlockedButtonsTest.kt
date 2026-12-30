@@ -227,4 +227,28 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Cancel download"))
         assertFalse(BlockedButtons.isBlocked("Booking history"))
     }
+
+    @Test
+    fun `grant access and device admin labels are blocked`() {
+        val labels = listOf(
+            "Grant access", "GRANT PERMISSION", "Grant all permissions", "Activate this device admin app",
+            "Activate device admin app", "Enable device admin", "  Grant   access ", "Confirm grant access",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("grant access", BlockedButtons.blockedLabel("  Grant   access "))
+        assertEquals("enable device admin", BlockedButtons.blockedLabel("Enable device admin"))
+    }
+
+    @Test
+    fun `look-alike labels for granting and device admin stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Grant"))
+        assertFalse(BlockedButtons.isBlocked("Permissions"))
+        assertFalse(BlockedButtons.isBlocked("Access"))
+        assertFalse(BlockedButtons.isBlocked("Activate"))
+        assertFalse(BlockedButtons.isBlocked("Device admin apps"))
+        assertFalse(BlockedButtons.isBlocked("Access history"))
+        assertFalse(BlockedButtons.isBlocked("Permission manager"))
+    }
 }
