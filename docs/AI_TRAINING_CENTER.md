@@ -20,7 +20,10 @@ an owner-started run. It makes no new PC request and changes no settings or rout
 ## First end-to-end milestone
 
 On a test phone, use the paired-PC transport to show a read-only synthetic
-training receipt, including a disconnect and reconnect. Then, behind a
+training receipt, including a disconnect and reconnect. Built 30 Dec 2026, not yet
+run on a phone: the Night School row's Check button reads `GET /v1/training/receipt`
+from the paired coordinator ([VictorLinux #288](https://github.com/Victorious93/VictorLinux/pull/288))
+and keeps the last status, labeled, when the PC can't be reached. Then, behind a
 separate owner approval, start and cancel one synthetic CPU run. Only connect
 real owner-reviewed examples after the synthetic lifecycle passes. Training
 must never send or edit an SMS. A manual approval and rollback are required
