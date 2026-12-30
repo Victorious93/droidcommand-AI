@@ -72,7 +72,7 @@ fun PhoneSecurityScreen(viewModel: PhoneSecurityViewModel = hiltViewModel()) {
     ) {
         ScreenTitle("Phone security")
         DroidNote(
-            "This page only reads. It changes nothing and needs no extra permission. Root and Island are checked through VictorSuite and VictorLaunch only when you tap.",
+            "This page only reads and changes nothing. Apps, root and Island are checked only when you tap; root and Island go through VictorSuite and VictorLaunch.",
             icon = Icons.Filled.Shield,
         )
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -90,6 +90,23 @@ fun PhoneSecurityScreen(viewModel: PhoneSecurityViewModel = hiltViewModel()) {
             health.forEachIndexed { i, f ->
                 if (i > 0) DroidRowDivider()
                 FindingRow(f)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            SectionLabel("Apps", modifier = Modifier.weight(1f))
+            DroidTextButton(onClick = viewModel::checkApps, enabled = !ui.appsBusy, modifier = Modifier.testTag("phone_security_check_apps")) {
+                Text(if (ui.appsBusy) "Checking…" else "Check apps")
+            }
+        }
+        val apps = ui.apps
+        if (apps == null) {
+            DroidNote("Check apps lists the apps on this phone and the powers they hold. The list stays on this phone.")
+        } else {
+            DroidGroup {
+                apps.forEachIndexed { i, f ->
+                    if (i > 0) DroidRowDivider()
+                    FindingRow(f)
+                }
             }
         }
         SectionLabel("Root and Island")

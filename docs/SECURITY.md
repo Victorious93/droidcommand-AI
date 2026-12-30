@@ -137,10 +137,12 @@ JVM-only core modules now:
   and mutual TLS (only `JdkHttpTransport` has them, and it cannot run on Android), response-size limits
   (`HttpUrlConnectionTransport` reads a whole body into memory), and cancellation of an in-flight request
   when a screen is left (it ends at the read timeout).
-- **Package visibility — IMPLEMENTED 2026-10-15.** The app asks Android about named packages
-  (`<queries><package …>`), never `QUERY_ALL_PACKAGES`. `ManifestPolicyTest` keeps the list in step with
-  `FleetCatalog` plus the Shizuku/Sui manager packages (`moe.shizuku.privileged.api`, `rikka.sui`)
-  and fails if the broad permission appears.
+- **Package visibility — IMPLEMENTED 2026-10-15, CHANGED 2026-12-30.** Fleet and Shizuku checks ask Android about
+  named packages (`<queries><package …>`); `ManifestPolicyTest` keeps that list in step with `FleetCatalog` plus the
+  Shizuku/Sui manager packages (`moe.shizuku.privileged.api`, `rikka.sui`). The owner chose `QUERY_ALL_PACKAGES` on
+  2026-12-30 for the Phone security risky-apps check only: `ManifestPolicyTest` fails if any file other than
+  `AndroidRiskyApps.kt` calls the list-everything APIs, or if that reader gains a network, launch or change call. The
+  app list stays on the phone.
 
 ### Secrets
 - Provider credentials in Android Keystore-backed encrypted storage
