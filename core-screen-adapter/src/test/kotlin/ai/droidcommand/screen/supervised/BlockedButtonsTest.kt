@@ -99,4 +99,28 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Renewal date"))
         assertFalse(BlockedButtons.isBlocked("Subscription renewal info"))
     }
+
+    @Test
+    fun `form and post submission labels are blocked`() {
+        val labels = listOf(
+            "Submit", "SUBMIT", "Submit form", "Submit feedback", "Publish", "Publish now", "Tweet", "  Tweet   now ",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("submit", BlockedButtons.blockedLabel("Submit feedback"))
+        assertEquals("publish", BlockedButtons.blockedLabel("Publish now"))
+        assertEquals("tweet", BlockedButtons.blockedLabel("  Tweet   now "))
+    }
+
+    @Test
+    fun `look-alike labels for submissions stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Submitted"))
+        assertFalse(BlockedButtons.isBlocked("Submissions"))
+        assertFalse(BlockedButtons.isBlocked("Published posts"))
+        assertFalse(BlockedButtons.isBlocked("Publishing options"))
+        assertFalse(BlockedButtons.isBlocked("Publisher"))
+        assertFalse(BlockedButtons.isBlocked("Tweets"))
+        assertFalse(BlockedButtons.isBlocked("Retweeted by"))
+    }
 }
