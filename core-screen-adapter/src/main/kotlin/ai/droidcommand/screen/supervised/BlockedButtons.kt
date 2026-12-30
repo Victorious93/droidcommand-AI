@@ -97,6 +97,13 @@ object BlockedButtons {
         "add bank account",
         "link bank account",
         "save card",
+        // Emergency calls and alerts (Pilot P0 item 3: ambiguous sends, a real call to emergency services).
+        "emergency call",
+        "emergency sos",
+        "call emergency services",
+        "call 911",
+        "call 112",
+        "call 999",
     )
 
     fun blockedLabel(raw: String): String? {

@@ -277,4 +277,29 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Save"))
         assertFalse(BlockedButtons.isBlocked("Saved cards"))
     }
+
+    @Test
+    fun `emergency call and alert labels are blocked`() {
+        val labels = listOf(
+            "Emergency call", "EMERGENCY SOS", "Call emergency services", "Call 911", "Call 112", "Call 999",
+            "  Call   911 ", "Make emergency call", "Hold to call 911",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("call 911", BlockedButtons.blockedLabel("  Call   911 "))
+        assertEquals("emergency call", BlockedButtons.blockedLabel("Emergency call"))
+    }
+
+    @Test
+    fun `look-alike labels for emergency calls stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Call"))
+        assertFalse(BlockedButtons.isBlocked("Call history"))
+        assertFalse(BlockedButtons.isBlocked("Call back"))
+        assertFalse(BlockedButtons.isBlocked("Emergency contacts"))
+        assertFalse(BlockedButtons.isBlocked("Emergency information"))
+        assertFalse(BlockedButtons.isBlocked("Emergency alerts"))
+        assertFalse(BlockedButtons.isBlocked("Call 9111"))
+        assertFalse(BlockedButtons.isBlocked("Call 1120"))
+    }
 }
