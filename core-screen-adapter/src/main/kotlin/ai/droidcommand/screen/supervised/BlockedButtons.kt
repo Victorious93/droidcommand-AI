@@ -76,6 +76,13 @@ object BlockedButtons {
         "empty trash",
         "empty recycle bin",
         "format sd card",
+        // Closing accounts and cancelling subscriptions or orders (Pilot P0 item 3: ambiguous destructive taps).
+        "close account",
+        "close my account",
+        "deactivate account",
+        "cancel subscription",
+        "cancel order",
+        "cancel booking",
     )
 
     fun blockedLabel(raw: String): String? {

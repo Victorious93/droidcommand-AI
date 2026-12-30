@@ -201,4 +201,30 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Format"))
         assertFalse(BlockedButtons.isBlocked("Data saver"))
     }
+
+    @Test
+    fun `close account and cancel subscription labels are blocked`() {
+        val labels = listOf(
+            "Close account", "CLOSE MY ACCOUNT", "Deactivate account", "Cancel subscription",
+            "Cancel order", "Cancel booking", "  Cancel   order ", "Confirm cancel subscription",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("cancel order", BlockedButtons.blockedLabel("  Cancel   order "))
+        assertEquals("close my account", BlockedButtons.blockedLabel("Close my account"))
+    }
+
+    @Test
+    fun `look-alike labels for closing and cancelling stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Cancel"))
+        assertFalse(BlockedButtons.isBlocked("Close"))
+        assertFalse(BlockedButtons.isBlocked("Account"))
+        assertFalse(BlockedButtons.isBlocked("Account settings"))
+        assertFalse(BlockedButtons.isBlocked("Switch account"))
+        assertFalse(BlockedButtons.isBlocked("Subscription details"))
+        assertFalse(BlockedButtons.isBlocked("Order history"))
+        assertFalse(BlockedButtons.isBlocked("Cancel download"))
+        assertFalse(BlockedButtons.isBlocked("Booking history"))
+    }
 }
