@@ -245,8 +245,9 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
             DroidNote("Select a supported on-device model in Models to run a phone speed test.")
         }
         PromptLab(state, viewModel)
-        SectionLabel("Night School")
+        SectionLabel("Night School · Paired PC")
         NightSchoolRow()
+        NightSchoolReportCard()
         SectionLabel("Not connected in this preview")
         DroidGroup {
             DroidListRow(
