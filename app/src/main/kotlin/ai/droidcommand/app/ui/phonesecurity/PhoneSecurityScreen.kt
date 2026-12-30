@@ -177,6 +177,19 @@ fun PhoneSecurityScreen(viewModel: PhoneSecurityViewModel = hiltViewModel()) {
             }
         }
         AdGuardLoginRow(ui.adGuardSaved, ui.adGuardProblem, viewModel::saveAdGuard, viewModel::removeAdGuard)
+        SectionLabel("Firewall")
+        DroidNote(
+            "With root, victorRoot can block chosen apps from the internet. Open it, go to Firewall, tick apps and tap Apply. " +
+                "A restart clears the rules.",
+        )
+        var firewallProblem by remember { mutableStateOf<String?>(null) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            DroidTextButton(
+                onClick = { firewallProblem = if (VictorRootLauncher.open(context)) null else "victorRoot isn't installed on this phone." },
+                modifier = Modifier.testTag("phone_security_open_firewall"),
+            ) { Text("Open victorRoot") }
+            firewallProblem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        }
         SectionLabel("Root and Island")
         DroidGroup {
             FindingRow(FleetSecurityRows.root(ui.root))
