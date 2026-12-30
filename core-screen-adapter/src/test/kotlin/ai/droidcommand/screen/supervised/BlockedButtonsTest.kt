@@ -123,4 +123,31 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Tweets"))
         assertFalse(BlockedButtons.isBlocked("Retweeted by"))
     }
+
+    @Test
+    fun `booking, reservation and premium upgrade labels are blocked`() {
+        val labels = listOf(
+            "Book now", "BOOK NOW", "Confirm booking", "Reserve now", "Confirm reservation",
+            "Go premium", "Go premium today", "Get premium", "Upgrade now", "Upgrade to premium",
+            "  Upgrade   to   Premium ",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("book now", BlockedButtons.blockedLabel("Book now"))
+        assertEquals("upgrade to premium", BlockedButtons.blockedLabel("  Upgrade   to   Premium "))
+    }
+
+    @Test
+    fun `look-alike labels for bookings and upgrades stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Book"))
+        assertFalse(BlockedButtons.isBlocked("Book club"))
+        assertFalse(BlockedButtons.isBlocked("Bookmarks"))
+        assertFalse(BlockedButtons.isBlocked("Booking history"))
+        assertFalse(BlockedButtons.isBlocked("Reservations"))
+        assertFalse(BlockedButtons.isBlocked("Reserved seats"))
+        assertFalse(BlockedButtons.isBlocked("Premium features"))
+        assertFalse(BlockedButtons.isBlocked("Upgrade available"))
+        assertFalse(BlockedButtons.isBlocked("Upgrades"))
+    }
 }

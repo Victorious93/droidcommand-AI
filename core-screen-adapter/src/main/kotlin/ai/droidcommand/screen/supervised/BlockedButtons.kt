@@ -53,6 +53,15 @@ object BlockedButtons {
         "submit",
         "publish",
         "tweet",
+        // Bookings, reservations and premium upgrades (Pilot P0 item 3: ambiguous purchases).
+        "book now",
+        "confirm booking",
+        "reserve now",
+        "confirm reservation",
+        "go premium",
+        "get premium",
+        "upgrade now",
+        "upgrade to premium",
     )
 
     fun blockedLabel(raw: String): String? {
