@@ -302,4 +302,28 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Call 9111"))
         assertFalse(BlockedButtons.isBlocked("Call 1120"))
     }
+
+    @Test
+    fun `sideload and phone protection labels are blocked`() {
+        val labels = listOf(
+            "Allow from this source", "ALLOW FROM THIS SOURCE", "Unlock bootloader", "Disable Play Protect",
+            "Turn off Play Protect", "  Turn   off  Play Protect ", "Yes, unlock bootloader",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("unlock bootloader", BlockedButtons.blockedLabel("Unlock bootloader"))
+        assertEquals("turn off play protect", BlockedButtons.blockedLabel("  Turn   off  Play Protect "))
+    }
+
+    @Test
+    fun `look-alike labels for sideloading and phone protection stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Play Protect"))
+        assertFalse(BlockedButtons.isBlocked("Play Protect certification"))
+        assertFalse(BlockedButtons.isBlocked("Scan apps with Play Protect"))
+        assertFalse(BlockedButtons.isBlocked("Bootloader version"))
+        assertFalse(BlockedButtons.isBlocked("Unlock phone"))
+        assertFalse(BlockedButtons.isBlocked("Allow from this sourcebook"))
+        assertFalse(BlockedButtons.isBlocked("Turn off screen"))
+    }
 }

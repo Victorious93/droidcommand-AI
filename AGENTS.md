@@ -135,6 +135,8 @@ Keep this section current: check off or remove items when they ship, and add new
 
 ## Changelog
 
+- 2026-12-30 (sideload and protection labels) — Pilot now hands back at Allow from this source, Unlock bootloader, Disable Play Protect and Turn off Play Protect instead of tapping them; the owner taps them. Fleet Guide: Pilot stops at these buttons. README: no change. Standalone kotlinc run only, not Gradle, not on a device.
+
 - 2026-12-30 — Night School can start or cancel a confirmed synthetic CPU demo on an explicitly enabled VictorLinux PC.
 
 - 2026-12-29 — Victorious merged #612 and integrated the separate read-only status file viewer. Fleet Guide users can check a paired synthetic run or open a saved adapter summary. Neither action starts training.
