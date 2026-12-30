@@ -1,6 +1,7 @@
 package ai.droidcommand.app.ui.phonesecurity
 
 import ai.droidcommand.app.fleet.VictorSuiteBrokerClient
+import ai.droidcommand.app.phonesecurity.AndroidRiskyApps
 import ai.droidcommand.app.root.VictorSuiteSuClientCheck
 import ai.droidcommand.fleet.messenger.ExternalNodeCatalog
 import ai.droidcommand.fleet.messenger.FleetMessengerController
@@ -12,6 +13,8 @@ import ai.droidcommand.fleet.messenger.PackageIdentityResolver
 import ai.droidcommand.fleet.messenger.PairedNodeGateway
 import ai.droidcommand.fleet.worker.BrokerOneShot
 import ai.droidcommand.root.SuClientReport
+import ai.droidcommand.security.PhoneSecurityFinding
+import ai.droidcommand.security.RiskyAppsReview
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -32,6 +35,8 @@ data class PhoneSecurityUi(
     val island: IslandWipeState? = null,
     val islandProblem: String? = null,
     val islandBusy: Boolean = false,
+    val apps: List<PhoneSecurityFinding>? = null,
+    val appsBusy: Boolean = false,
 )
 
 /**
@@ -56,6 +61,17 @@ class PhoneSecurityViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val report = VictorSuiteSuClientCheck { BrokerOneShot(VictorSuiteBrokerClient(context)) }.detect()
             mutable.update { it.copy(root = report, rootBusy = false) }
+        }
+    }
+
+    /** Lists installed apps on this phone only and reports the powers they hold; nothing is sent or changed. */
+    fun checkApps() {
+        if (mutable.value.appsBusy) return
+        mutable.update { it.copy(appsBusy = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = AndroidRiskyApps.read(context)
+            val findings = RiskyAppsReview.review(r.apps, context.packageName, r.notificationListReadable)
+            mutable.update { it.copy(apps = findings, appsBusy = false) }
         }
     }
 

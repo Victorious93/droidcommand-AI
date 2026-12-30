@@ -5,6 +5,10 @@
     <!-- Every LLM provider call and web-search lookup goes over HTTPS via core-remote's
          HttpUrlConnectionTransport (JdkHttpTransport needs java.net.http, which Android does not ship). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Phone security, risky-apps check only (owner's choice, 2026-12-30): AndroidRiskyApps lists installed apps to show
+         which were installed outside the Play Store or hold accessibility, device admin, notification, install or
+         draw-over powers. The list stays on the phone. ManifestPolicyTest keeps every other file off the list APIs. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
     <!-- Granted only to an allowlisted privileged DroidCommand build in VictoriousOS; stock Android ignores it. -->
     <uses-permission android:name="os.victorious.permission.BIND_SYSTEM" />
 
@@ -114,8 +118,8 @@
         </intent>
 
         <!-- Tools > Fleet reports whether each of these is installed (PackageFleetProbe). Keep this list in step with
-             FleetCatalog; ManifestPolicyTest fails when a catalog package is missing. Named packages only: the broad
-             QUERY_ALL_PACKAGES permission is deliberately not requested. -->
+             FleetCatalog; ManifestPolicyTest fails when a catalog package is missing. Named packages only here; the broad
+             QUERY_ALL_PACKAGES permission above is for the Phone security risky-apps check alone. -->
         <package android:name="ai.hackerai.companion" />
         <package android:name="ai.pentestswarm.companion" />
         <package android:name="com.termux" />

@@ -82,9 +82,19 @@ class ManifestPolicyTest {
     }
 
     @Test
-    fun `the app does not ask to see every installed package`() {
+    fun `only the Phone security risky-apps check lists every installed package`() {
+        // The owner chose QUERY_ALL_PACKAGES on 2026-12-30 for this one check. Every other screen keeps using named
+        // <queries> packages, so no other source file may call the list-everything APIs.
         val permissions = manifest.children("uses-permission").map { it.androidAttr("name") }
-        assertFalse("android.permission.QUERY_ALL_PACKAGES" in permissions)
+        assertTrue("android.permission.QUERY_ALL_PACKAGES" in permissions)
+        val listApis = listOf("getInstalledApplications(", "getInstalledPackages(", "getChangedPackages(")
+        val users = File(moduleDir, "src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { f -> f.readText().let { t -> listApis.any { it in t } } }.map { it.name }.toSet()
+        assertEquals(setOf("AndroidRiskyApps.kt"), users)
+        val reader = File(moduleDir, "src/main/kotlin/ai/droidcommand/app/phonesecurity/AndroidRiskyApps.kt").readText()
+        for (bad in listOf("java.net", "HttpURLConnection", "OkHttp", "startActivity", "setApplicationEnabledSetting", "deletePackage", "ProcessBuilder", "Runtime.getRuntime")) {
+            assertFalse(bad in reader, "AndroidRiskyApps only reads: found $bad")
+        }
     }
 
     @Test
