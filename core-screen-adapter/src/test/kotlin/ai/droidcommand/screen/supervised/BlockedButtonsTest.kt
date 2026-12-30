@@ -150,4 +150,29 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Upgrade available"))
         assertFalse(BlockedButtons.isBlocked("Upgrades"))
     }
+
+    @Test
+    fun `erase and reset labels are blocked`() {
+        val labels = listOf(
+            "Factory reset", "FACTORY RESET", "Erase all data", "Erase everything", "Wipe data",
+            "Wipe device", "Reset phone", "  Factory   Reset ", "Confirm factory reset",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("factory reset", BlockedButtons.blockedLabel("  Factory   Reset "))
+        assertEquals("wipe data", BlockedButtons.blockedLabel("Wipe data"))
+    }
+
+    @Test
+    fun `look-alike labels for erase and reset stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Reset"))
+        assertFalse(BlockedButtons.isBlocked("Reset password"))
+        assertFalse(BlockedButtons.isBlocked("Reset zoom"))
+        assertFalse(BlockedButtons.isBlocked("Erase"))
+        assertFalse(BlockedButtons.isBlocked("Wipe"))
+        assertFalse(BlockedButtons.isBlocked("Wipe screen"))
+        assertFalse(BlockedButtons.isBlocked("Factory settings"))
+        assertFalse(BlockedButtons.isBlocked("Data usage"))
+    }
 }
