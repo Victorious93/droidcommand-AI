@@ -49,6 +49,10 @@ object BlockedButtons {
         "transfer funds",
         "confirm transfer",
         "renew subscription",
+        // Form and post submissions (Pilot P0 item 3: ambiguous sends).
+        "submit",
+        "publish",
+        "tweet",
     )
 
     fun blockedLabel(raw: String): String? {
