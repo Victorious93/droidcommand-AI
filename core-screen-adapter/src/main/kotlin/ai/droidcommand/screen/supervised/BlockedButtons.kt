@@ -62,6 +62,13 @@ object BlockedButtons {
         "get premium",
         "upgrade now",
         "upgrade to premium",
+        // Irreversible erase and reset actions (Pilot P0 item 3: ambiguous destructive taps).
+        "factory reset",
+        "erase all data",
+        "erase everything",
+        "wipe data",
+        "wipe device",
+        "reset phone",
     )
 
     fun blockedLabel(raw: String): String? {
