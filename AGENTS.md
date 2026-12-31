@@ -137,7 +137,7 @@ Keep this section current: check off or remove items when they ship, and add new
 
 ## Changelog
 
-- 31 December 2026 · Victorious · Fleet Guide handoff — From Models → On this phone → Training Center, tap Open Teach Mode progress. An updated VictorSMS shows approved training and exam counts by profile. No messages, profile names or results are exchanged. If needed, finish VictorSMS setup first and reopen the screen.
+- 31 December 2026 · Victorious · Fleet Guide handoff — From Models → On this phone → Training Center, tap Open Teach Mode progress or choose the VoIP edition. An updated VictorSMS shows approved training and exam counts by profile. No messages, profile names or results are exchanged. If needed, finish VictorSMS setup first and reopen the screen.
 
 - 2026-12-30 (USB debugging labels) — Pilot now hands back at Allow USB debugging, Always allow from this computer, Enable USB debugging and Turn on USB debugging instead of tapping them; the owner taps them. Fleet Guide: Pilot stops at these buttons. README: no change. 2 JVM tests in `BlockedButtonsTest` (29 pass), compiled and run standalone with kotlinc 2.0.21 (Gradle lib folder), JUnit 4 and a small `kotlin.test` shim; not through Gradle, not on a device.
 - 2026-12-30 (reset and account labels) — Pilot now hands back at Reset all settings, Reset network settings, Reset app preferences, Reset device and Remove account instead of tapping them; the owner taps them. Fleet Guide: Pilot stops at these buttons. README: no change. 2 JVM tests in `BlockedButtonsTest`, compiled and run standalone with kotlinc 2.0.21; not through Gradle, not on a device.

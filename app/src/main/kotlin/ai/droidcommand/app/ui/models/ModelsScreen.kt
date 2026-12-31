@@ -252,20 +252,22 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
         val smsContext = androidx.compose.ui.platform.LocalContext.current
         var progressUnavailable by remember { mutableStateOf(false) }
         DroidNote("Check training and exam counts in VictorSMS. Your examples stay there unless you export them yourself.")
-        DroidTextButton(
-            onClick = {
-                val request = android.content.Intent("com.victorious.sms.action.TEACH_PROGRESS").setPackage("com.victorious.sms")
-                progressUnavailable = try {
-                    smsContext.startActivity(request)
-                    false
-                } catch (_: android.content.ActivityNotFoundException) {
-                    true
-                } catch (_: SecurityException) {
-                    true
-                }
-            },
-        ) {
+        fun openProgress(packageName: String) {
+            val request = android.content.Intent("com.victorious.sms.action.TEACH_PROGRESS").setPackage(packageName)
+            progressUnavailable = try {
+                smsContext.startActivity(request)
+                false
+            } catch (_: android.content.ActivityNotFoundException) {
+                true
+            } catch (_: SecurityException) {
+                true
+            }
+        }
+        DroidTextButton(onClick = { openProgress("com.victorious.sms") }) {
             Text("Open Teach Mode progress")
+        }
+        DroidTextButton(onClick = { openProgress("com.victorious.sms.voip") }) {
+            Text("Open in VictorSMS VoIP edition")
         }
         if (progressUnavailable) {
             DroidNote("Could not open Teach Mode. Install or update VictorSMS, then try Settings → Teach Mode progress there.")
