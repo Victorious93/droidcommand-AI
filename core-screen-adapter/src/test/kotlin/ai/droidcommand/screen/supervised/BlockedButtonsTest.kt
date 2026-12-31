@@ -349,4 +349,30 @@ class BlockedButtonsTest {
         assertFalse(BlockedButtons.isBlocked("Allow from this computer"))
         assertFalse(BlockedButtons.isBlocked("Turn on Wi-Fi"))
     }
+
+    @Test
+    fun `reset settings and remove account labels are blocked`() {
+        val labels = listOf(
+            "Reset all settings", "RESET NETWORK SETTINGS", "Reset app preferences",
+            "Reset device", "Remove account", "  Remove   Account ",
+        )
+        for (label in labels) {
+            assertTrue(BlockedButtons.isBlocked(label), label)
+        }
+        assertEquals("reset all settings", BlockedButtons.blockedLabel("Reset all settings"))
+        assertEquals("remove account", BlockedButtons.blockedLabel("  Remove   Account "))
+    }
+
+    @Test
+    fun `look-alike labels for resets and accounts stay allowed`() {
+        assertFalse(BlockedButtons.isBlocked("Reset"))
+        assertFalse(BlockedButtons.isBlocked("Reset zoom"))
+        assertFalse(BlockedButtons.isBlocked("Reset password"))
+        assertFalse(BlockedButtons.isBlocked("Network settings"))
+        assertFalse(BlockedButtons.isBlocked("App preferences"))
+        assertFalse(BlockedButtons.isBlocked("Devices"))
+        assertFalse(BlockedButtons.isBlocked("Account"))
+        assertFalse(BlockedButtons.isBlocked("Add account"))
+        assertFalse(BlockedButtons.isBlocked("Accounts"))
+    }
 }

@@ -114,6 +114,12 @@ object BlockedButtons {
         "always allow from this computer",
         "enable usb debugging",
         "turn on usb debugging",
+        // Resetting settings and removing accounts (Pilot P0 item 3: ambiguous destructive taps).
+        "reset all settings",
+        "reset network settings",
+        "reset app preferences",
+        "reset device",
+        "remove account",
     )
 
     fun blockedLabel(raw: String): String? {
