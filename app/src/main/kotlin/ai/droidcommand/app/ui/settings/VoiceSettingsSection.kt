@@ -38,7 +38,7 @@ fun VoiceSettingsSection(viewModel: VoiceSettingsViewModel = hiltViewModel()) {
     DroidCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Victor Assistant", style = MaterialTheme.typography.titleMedium)
-            Note("Choose DroidCommand AI as your digital assistant if listed. The assistant gesture opens Chat. Tap the mic to speak.")
+            Note("Choose DroidCommand AI as your digital assistant if listed. The gesture opens Victor Assistant. Choose Open Chat to use the mic.")
             DroidSecondaryButton(
                 onClick = {
                     val hint = "Open Android Settings and search for Digital assistant app."

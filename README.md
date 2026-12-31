@@ -372,6 +372,8 @@ The shell-route guard (`scripts/ci/check_app_shell_routes.py`) fails the build i
 ### Fleet Guide — Victor Assistant
 
 In DroidCommand AI, go to Settings → Voice → Victor Assistant → Open default apps.
-Select Digital assistant app and choose DroidCommand AI if available. Use the phone’s assistant gesture to open Chat, then type or tap the mic.
+Select Digital assistant app and choose DroidCommand AI if available. Use the phone’s assistant gesture to open the Victor Assistant panel. If you previously chose the old Chat entry, select DroidCommand AI again.
+With an imported GGUF, choose a model and tap **Ask locally**. Each question stands alone. The panel has no tools or screen access.
+**Open Chat** opens regular Chat for voice or other providers. Panel text does not transfer. Close, swipe down or press Back to dismiss.
 This shortcut ignores supplied commands and does not start listening. Existing wake word settings are separate.
 To switch back, choose your previous assistant in Android’s Default apps. VictorLaunch is optional and its Ask dialog still works separately.

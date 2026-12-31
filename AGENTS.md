@@ -47,7 +47,7 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 ## Roadmap / Status
 
 
-- Victor Assistant opens Chat from Android Assist. Verify chooser visibility, cold and warm gestures, and switching back on stock Android and Infinity X. Keep VictorLaunch optional.
+- Victor Assistant opens a floating local question panel from Android Assist, with full Chat available separately. Verify chooser visibility, cold and warm gestures, and switching back on stock Android and Infinity X. Keep VictorLaunch optional.
 - [Certain] Teach Mode progress handoff implemented. Verify first launch, locked state, missing app and manual export on a phone.
 
 - Night School can start or cancel a confirmed synthetic CPU demo on an explicitly enabled VictorLinux PC. Physical phone verification remains open.
@@ -138,6 +138,8 @@ Concrete work an agent can pick up. Re-check the default branch, open pull reque
 Keep this section current: check off or remove items when they ship, and add new ones as they come up.
 
 ## Changelog
+
+- 2026-12-31 — Added the Victor Assistant panel, local GGUF replies, Chat shortcut and emulator dismissal check. Verify gestures and local replies on hardware.
 
 
 - 2026-12-31 — Added the Victor Assistant entry to Chat and a Default apps shortcut under Voice. Device checks pending.
