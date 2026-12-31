@@ -1,5 +1,7 @@
 # DroidCommand AI — user manual
 
+From Models → On this phone → Training Center, tap Open Teach Mode progress. An updated VictorSMS shows approved training and exam counts by profile. No messages, profile names or results are exchanged. If needed, finish VictorSMS setup first and reopen the screen.
+
 This is the full manual. **Part 1** is for everyone who uses the app: what each screen does, how to make
 helper bots, and how the safety rules work. **Part 2** is the technical reference for remote control and the
 fleet (the engineering contract is `docs/specs/REMOTE_CONTROL.md`).
