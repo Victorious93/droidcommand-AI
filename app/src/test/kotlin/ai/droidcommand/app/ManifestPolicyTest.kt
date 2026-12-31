@@ -275,6 +275,20 @@ class ManifestPolicyTest {
     }
 
     @Test
+    fun `assistant panel advertises only assist and stays out of recents`() {
+        val panel = application.children("activity").single {
+            it.androidAttr("name") == ".ui.chat.AssistantPanelActivity"
+        }
+        assertEquals("true", panel.androidAttr("excludeFromRecents"))
+        assertTrue(panel.hasAttributeNS(androidNs, "taskAffinity"))
+        assertEquals("", panel.getAttributeNS(androidNs, "taskAffinity"))
+        val filter = panel.children("intent-filter").single()
+        assertEquals("android.intent.action.ASSIST", filter.children("action").single().androidAttr("name"))
+        assertEquals("android.intent.category.DEFAULT", filter.children("category").single().androidAttr("name"))
+        assertTrue(filter.children("data").isEmpty())
+    }
+
+    @Test
     fun `exported components match the reviewed security inventory including VictorTasker requests`() {
         val exported = listOf("activity", "service", "receiver", "provider")
             .flatMap { application.children(it) }
@@ -283,6 +297,7 @@ class ManifestPolicyTest {
         assertEquals(
             listOf(
                 ".automation.VictorTaskerPluginEditorActivity",
+                ".ui.chat.AssistantPanelActivity",
                 ".MainActivity",
                 ".ui.share.SharedTextPreviewActivity",
                 ".ui.phonesecurity.CheckThisActivity",
