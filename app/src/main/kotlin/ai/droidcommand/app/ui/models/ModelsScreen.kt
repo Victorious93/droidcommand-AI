@@ -248,17 +248,35 @@ private fun TrainingCenterPanel(state: ModelsUiState, viewModel: ModelsViewModel
         SectionLabel("Night School · Paired PC")
         NightSchoolRow()
         NightSchoolReportCard()
+        SectionLabel("Teach Mode")
+        val smsContext = androidx.compose.ui.platform.LocalContext.current
+        var progressUnavailable by remember { mutableStateOf(false) }
+        DroidNote("Check training and exam counts in VictorSMS. Your examples stay there unless you export them yourself.")
+        fun openProgress(packageName: String) {
+            val request = android.content.Intent("com.victorious.sms.action.TEACH_PROGRESS").setPackage(packageName)
+            progressUnavailable = try {
+                smsContext.startActivity(request)
+                false
+            } catch (_: android.content.ActivityNotFoundException) {
+                true
+            } catch (_: SecurityException) {
+                true
+            }
+        }
+        DroidTextButton(onClick = { openProgress("com.victorious.sms") }) {
+            Text("Open Teach Mode progress")
+        }
+        DroidTextButton(onClick = { openProgress("com.victorious.sms.voip") }) {
+            Text("Open in VictorSMS VoIP edition")
+        }
+        if (progressUnavailable) {
+            DroidNote("Could not open Teach Mode. Install or update VictorSMS, then try Settings → Teach Mode progress there.")
+        }
         SectionLabel("Not connected in this preview")
         DroidGroup {
             DroidListRow(
                 title = "Persona Studio",
                 subtitle = "Personas are managed separately from models.",
-                trailing = null,
-            )
-            DroidRowDivider()
-            DroidListRow(
-                title = "Teach Mode",
-                subtitle = "Review examples in VictorSMS. This screen does not import them.",
                 trailing = null,
             )
             DroidRowDivider()

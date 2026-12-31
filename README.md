@@ -163,6 +163,8 @@ here unless the audit says what was actually run.
 | 💳 **Billing** | Entitlement logic (`core-billing`); Play Billing glue and UI not built |
 | ⌨️ **CLI** | Device-free Pilot/Forge entrypoint (`:cli`) |
 
+From Models → On this phone → Training Center, tap Open Teach Mode progress or choose the VoIP edition. An updated VictorSMS shows approved training and exam counts by profile. No messages, profile names or results are exchanged. If needed, finish VictorSMS setup first and reopen the screen.
+
 **Night School** in Models → On this phone → Victorious AI Training Center supports an optional CPU demo. Night School can start or cancel a confirmed synthetic CPU demo on an explicitly enabled VictorLinux PC. Check a paired PC for a synthetic run, or [open a saved status report](docs/AI_TRAINING_CENTER.md#night-school-status-file) to review adapter results offline.
 
 ## 📸 Screenshots

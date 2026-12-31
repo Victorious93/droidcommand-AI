@@ -11,7 +11,7 @@ an owner-started run. Check requests a synthetic training receipt from the paire
 | --- | --- | --- |
 | Model Library | DroidCommand Models and the approved PC model list | Clearly distinguish on-device from PC-hosted models. Reuse existing imports and explicit selection; no automatic downloads or switch. |
 | Persona Studio | DroidCommand persona storage, separately scoped from model IDs | Edit a persona without changing the model or granting permissions. |
-| Teach Mode | VictorSMS owner-reviewed examples | Show reviewed/export-ready counts. VictorSMS keeps the raw examples and authorization. No inbox scan or automatic import. |
+| Teach Mode | VictorSMS owner-reviewed examples | The owner can open the local progress screen in updated VictorSMS using a package-scoped action with no extras or result. Counts, review and export stay inside VictorSMS. VictorSMS keeps the raw examples and authorization. No inbox scan or automatic import. |
 | Night School | VictorLinux training job lifecycle and the PC persona trainer | Propose, approve, start, monitor, and cancel a bounded local run from the phone. |
 | Model Advisor | VictorRoute placement preview and the VictorSMS local comparison tool | Compare candidates on the same task and rubric. Recommendation is not activation. |
 | Performance Dashboard | Exact model/runtime/dataset version and reports | Distinguish latency, memory, test quality, and training progress. Missing data stays unknown; do not compare phone measurements to PC runs as if identical. |
