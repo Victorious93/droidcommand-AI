@@ -366,3 +366,10 @@ under GPL-3.0's Bison exception; see [`third_party/vulkan-shaderc/NOTICE.md`](th
 `.github/workflows/security-scan.yml` scans for committed secrets (gitleaks, full git history) and known-vulnerable dependencies (osv-scanner, plus direct Gradle dependencies) on every pull request, on pushes to `main` and weekly. It is report-only: findings show as warnings and in the run summary, with secret values redacted, and never block a merge.
 
 The shell-route guard (`scripts/ci/check_app_shell_routes.py`) fails the build if `:app` wires a shell path that bypasses VictorSuite. It reads past comments, including code that follows the end of a multi-line block comment (Python tests in `scripts/ci/`; CI only, no app change).
+
+### Fleet Guide — Victor Assistant
+
+In DroidCommand AI, go to Settings → Voice → Victor Assistant → Open default apps.
+Select Digital assistant app and choose DroidCommand AI if available. Use the phone’s assistant gesture to open Chat, then type or tap the mic.
+This shortcut ignores supplied commands and does not start listening. Existing wake word settings are separate.
+To switch back, choose your previous assistant in Android’s Default apps. VictorLaunch is optional and its Ask dialog still works separately.

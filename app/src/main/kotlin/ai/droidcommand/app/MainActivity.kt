@@ -135,6 +135,8 @@ class MainActivity : ComponentActivity() {
 
     private fun offerQuickAction(intent: Intent?) {
         QuickActionInbox.offer(QuickAction.fromIntentAction(intent?.action))
+        // Assist is navigation only. Ignore any caller-supplied command flags.
+        if (intent?.action == Intent.ACTION_ASSIST) return
         QuickCommandInbox.offer(intent?.getBooleanExtra(QuickCommandInbox.EXTRA, false) == true)
     }
 

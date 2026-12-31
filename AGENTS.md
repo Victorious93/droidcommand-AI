@@ -46,6 +46,8 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ## Roadmap / Status
 
+- Victor Assistant opens Chat from Android Assist. Verify chooser visibility, cold and warm gestures, and switching back on stock Android and Infinity X. Keep VictorLaunch optional.
+
 - Night School can start or cancel a confirmed synthetic CPU demo on an explicitly enabled VictorLinux PC. Physical phone verification remains open.
 
 - Night School supports paired synthetic status and offline adapter reports. Physical pairing, start and cancel remain pending.
@@ -134,6 +136,8 @@ Concrete work an agent can pick up. Re-check the default branch, open pull reque
 Keep this section current: check off or remove items when they ship, and add new ones as they come up.
 
 ## Changelog
+
+- 2026-12-31 — Added the Victor Assistant entry to Chat and a Default apps shortcut under Voice. Device checks pending.
 
 - 2026-12-30 (USB debugging labels) — Pilot now hands back at Allow USB debugging, Always allow from this computer, Enable USB debugging and Turn on USB debugging instead of tapping them; the owner taps them. Fleet Guide: Pilot stops at these buttons. README: no change. 2 JVM tests in `BlockedButtonsTest` (29 pass), compiled and run standalone with kotlinc 2.0.21 (Gradle lib folder), JUnit 4 and a small `kotlin.test` shim; not through Gradle, not on a device.
 - 2026-12-30 (reset and account labels) — Pilot now hands back at Reset all settings, Reset network settings, Reset app preferences, Reset device and Remove account instead of tapping them; the owner taps them. Fleet Guide: Pilot stops at these buttons. README: no change. 2 JVM tests in `BlockedButtonsTest`, compiled and run standalone with kotlinc 2.0.21; not through Gradle, not on a device.
