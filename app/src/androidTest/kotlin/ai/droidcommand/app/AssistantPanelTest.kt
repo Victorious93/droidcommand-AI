@@ -27,6 +27,7 @@ class AssistantPanelTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(Intent.EXTRA_TEXT, "ignored caller payload")
         assertEquals(AssistantPanelActivity::class.java.name, intent.resolveActivity(context.packageManager)?.className)
+        intent.setClass(context, AssistantPanelActivity::class.java)
         ActivityScenario.launch<AssistantPanelActivity>(intent).use { scenario ->
             compose.onNodeWithText("Victor Assistant").assertExists()
             compose.onNodeWithText("ignored caller payload", substring = true).assertDoesNotExist()

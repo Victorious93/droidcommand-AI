@@ -67,7 +67,7 @@ class AssistantPanelActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         // Only the gesture is useful. Never turn caller extras into a prompt.
-        setIntent(Intent())
+        intent.replaceExtras(null as Bundle?)
         setContent {
             DroidCommandTheme {
                 val scope = rememberCoroutineScope()
