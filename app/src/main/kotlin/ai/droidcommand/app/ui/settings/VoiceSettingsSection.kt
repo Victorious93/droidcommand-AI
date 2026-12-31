@@ -5,6 +5,10 @@ import ai.droidcommand.app.ui.components.SectionLabel
 import ai.droidcommand.app.ui.theme.DroidPrimaryButton
 import ai.droidcommand.app.ui.theme.DroidSecondaryButton
 import ai.droidcommand.voice.TtsEngineChoice
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -28,7 +33,26 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 fun VoiceSettingsSection(viewModel: VoiceSettingsViewModel = hiltViewModel()) {
     val ui by viewModel.state.collectAsState()
     val s = ui.settings
+    val context = LocalContext.current
     SectionLabel("Voice")
+    DroidCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Victor Assistant", style = MaterialTheme.typography.titleMedium)
+            Note("Choose DroidCommand AI as your digital assistant if listed. The assistant gesture opens Chat. Tap the mic to speak.")
+            DroidSecondaryButton(
+                onClick = {
+                    val hint = "Open Android Settings and search for Digital assistant app."
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
+                    } catch (_: SecurityException) {
+                        Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
+                    }
+                },
+            ) { Text("Open default apps") }
+        }
+    }
     DroidCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Spoken replies", style = MaterialTheme.typography.titleMedium)

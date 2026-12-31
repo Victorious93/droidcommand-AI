@@ -1,5 +1,6 @@
 package ai.droidcommand.app.shortcuts
 
+import android.content.Intent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +17,8 @@ enum class QuickAction(val intentAction: String, val shortcutId: String, val lab
     ;
 
     companion object {
-        fun fromIntentAction(action: String?): QuickAction? = entries.firstOrNull { it.intentAction == action }
+        fun fromIntentAction(action: String?): QuickAction? =
+            if (action == Intent.ACTION_ASSIST) CHAT else entries.firstOrNull { it.intentAction == action }
     }
 }
 
