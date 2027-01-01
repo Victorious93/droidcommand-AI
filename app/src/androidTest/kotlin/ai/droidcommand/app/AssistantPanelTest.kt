@@ -31,6 +31,8 @@ class AssistantPanelTest {
         ActivityScenario.launch<AssistantPanelActivity>(intent).use { scenario ->
             compose.onNodeWithText("Victor Assistant").assertExists()
             compose.onNodeWithText("ignored caller payload", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("Stop mic").assertDoesNotExist()
+            compose.onNodeWithText("Listening for wake word", substring = true).assertDoesNotExist()
             compose.onNodeWithText("Close").performClick()
             compose.waitUntil(10_000) { scenario.state == Lifecycle.State.DESTROYED }
         }
