@@ -8,6 +8,7 @@ import ai.droidcommand.screen.supervised.ExcludedPackages
 import ai.droidcommand.screen.supervised.HandBackDetector
 import ai.droidcommand.screen.supervised.PendingStep
 import ai.droidcommand.screen.supervised.PerformResult
+import ai.droidcommand.screen.supervised.PhoneAction
 import ai.droidcommand.screen.supervised.PhoneScreenAccess
 import ai.droidcommand.screen.supervised.PhoneStepExecutor
 import ai.droidcommand.screen.supervised.ScreenKey
@@ -37,6 +38,24 @@ interface OwnerApprover {
 
 /** What a tool call returns to the coding agent. [refused] marks an MCP tool error. */
 data class BridgeReply(val text: String, val refused: Boolean = false)
+
+/**
+ * How one bridge differs from another. The defaults are the coding-agent bridge, where the owner taps Allow on every
+ * session and step. Dock mode changes them (see [DockTapRules] and [DockController]).
+ */
+data class BridgeMode(
+    /** Written to the step log in the approval column for a step that was allowed to run. */
+    val approvalLabel: String = "allowed",
+    /** Told to the agent with every screen read. */
+    val stepNote: String = "Each step needs the owner's Allow on the phone.",
+    val offMessage: () -> String = { PhoneAgentBridge.OFF_MESSAGE },
+    /** Extra reason to hand a planned step back to the owner, on top of [HandBackDetector]. */
+    val refuseStep: (PhoneAction, ScreenObservation) -> String? = { _, _ -> null },
+    val onScreenShared: () -> Unit = {},
+    val onHandBack: () -> Unit = {},
+    /** Press Home when DroidCommand itself is in front, instead of only refusing. */
+    val leaveOwnApp: Boolean = false,
+)
 
 /**
  * Lets a coding agent on this phone (Claude Code in Termux, through [PhoneMcpProtocol]) read the screen and propose
@@ -69,6 +88,7 @@ class PhoneAgentBridge(
     private val executor: PhoneStepExecutor = PhoneStepExecutor(access, nowMs, sleep),
     private val stopped: () -> Boolean = { false },
     private val onSessionOpened: () -> Unit = {},
+    private val mode: BridgeMode = BridgeMode(),
 ) {
     private val lock = ReentrantLock()
     private val generation = AtomicLong()
@@ -117,7 +137,7 @@ class PhoneAgentBridge(
                 BridgeReply(STOPPED_MESSAGE, refused = true)
             } else if (!enabled()) {
                 session = null
-                BridgeReply(OFF_MESSAGE, refused = true)
+                BridgeReply(mode.offMessage(), refused = true)
             } else {
                 block()
             }
@@ -132,10 +152,17 @@ class PhoneAgentBridge(
             "The owner did not allow $client to see this phone's screen. Nothing was read. Do not retry unless they ask you to.",
             refused = true,
         )
-        if (!enabled() || s.generation != generation.get()) return BridgeReply(OFF_MESSAGE, refused = true)
+        if (!enabled() || s.generation != generation.get()) return BridgeReply(mode.offMessage(), refused = true)
         s.lastObservation = null
         s.lastCallMs = nowMs()
-        val observation = when (val c = captureAwayFromOwnApp()) {
+        var first = captureAwayFromOwnApp()
+        if (mode.leaveOwnApp && first is CaptureResult.Ok && ExcludedPackages.isOwnApp(first.observation.packageName)) {
+            // The owner left DroidCommand in front (for example right after turning dock mode on). Home is harmless.
+            access.perform(PhoneAction.Home("Leave DroidCommand"), SupervisedLimits.EXECUTE_TIMEOUT_MS)
+            sleep(SETTLE_POLL_MS)
+            first = captureAwayFromOwnApp()
+        }
+        val observation = when (val c = first) {
             is CaptureResult.Failed -> return BridgeReply("Could not read the screen: ${c.reason}", refused = true)
             is CaptureResult.Ok -> c.observation
         }
@@ -148,14 +175,16 @@ class PhoneAgentBridge(
         }
         HandBackDetector.inspect(observation)?.let { finding ->
             s.lastObservation = null
+            mode.onHandBack()
             return BridgeReply("${finding.reason} The screen is not shown to you. Tell the owner this step is theirs.", refused = true)
         }
-        if (!enabled() || s.generation != generation.get()) return BridgeReply(OFF_MESSAGE, refused = true)
+        if (!enabled() || s.generation != generation.get()) return BridgeReply(mode.offMessage(), refused = true)
         s.lastObservation = observation
         s.observedAtMs = nowMs()
+        mode.onScreenShared()
         return BridgeReply(
             buildString {
-                appendLine("Steps used: ${s.steps} of ${SupervisedLimits.MAX_STEPS}. Each step needs the owner's Allow on the phone.")
+                appendLine("Steps used: ${s.steps} of ${SupervisedLimits.MAX_STEPS}. ${mode.stepNote}")
                 append(SecretRedaction.protectPrompt(observation.labelledForModel()))
             },
         )
@@ -177,7 +206,10 @@ class PhoneAgentBridge(
         gate.start("Requested by $client")
         when (val seen = gate.ingestObservation(observed)) {
             is AfterObservation.AskModel -> Unit
-            is AfterObservation.HandBack -> return BridgeReply("${seen.reason} Tell the owner this step is theirs.", refused = true)
+            is AfterObservation.HandBack -> {
+                mode.onHandBack()
+                return BridgeReply("${seen.reason} Tell the owner this step is theirs.", refused = true)
+            }
             else -> return BridgeReply("The step could not start: ${seen.describe()}", refused = true)
         }
         val pending = when (val plan = gate.ingestModelFields(fields, observed)) {
@@ -188,10 +220,18 @@ class PhoneAgentBridge(
             }
             is AfterPlan.HandBack -> {
                 log(s, "hand_back", "hand_back", "not run")
+                mode.onHandBack()
                 return BridgeReply("${plan.reason} Tell the owner this step is theirs.", refused = true)
             }
             is AfterPlan.Invalid -> return BridgeReply("That step is not valid: ${plan.reason}", refused = true)
             else -> return BridgeReply("The step could not be planned: ${plan.describe()}", refused = true)
+        }
+
+        mode.refuseStep(pending.action, observed)?.let { reason ->
+            gate.stop(reason)
+            log(s, pending.action.auditSummary(), "hand_back", "not run")
+            mode.onHandBack()
+            return BridgeReply("$reason Tell the owner this step is theirs.", refused = true)
         }
 
         // Three steps in a row each left the screen as it was: nothing is working. Hand back before the owner is asked
@@ -200,6 +240,7 @@ class PhoneAgentBridge(
             gate.stop("Three steps did not change the screen")
             log(s, pending.action.auditSummary(), "hand_back", "not run")
             session = null
+            mode.onHandBack()
             return BridgeReply(
                 "Three steps in a row did not change the screen. Check the app and do this step yourself. The session ended; nothing more was done.",
                 refused = true,
@@ -232,7 +273,7 @@ class PhoneAgentBridge(
         when (val ok = gate.approve(pending.id)) {
             is ApproveDecision.Run -> Unit
             is ApproveDecision.Denied -> {
-                log(s, pending.action.auditSummary(), "allowed", "not run: ${ok.reason}")
+                log(s, pending.action.auditSummary(), mode.approvalLabel, "not run: ${ok.reason}")
                 return BridgeReply("Allowed, but not run: ${ok.reason}", refused = true)
             }
         }
@@ -245,12 +286,12 @@ class PhoneAgentBridge(
             is PerformResult.Ok -> {
                 s.lastRanScreen = ScreenKey.of(observed)
                 gate.executed(true, result.detail)
-                log(s, action.auditSummary(), "allowed", "ok: ${result.detail}")
+                log(s, action.auditSummary(), mode.approvalLabel, "ok: ${result.detail}")
                 BridgeReply("Done: ${action.auditSummary()} (${result.detail}). Read the screen again before the next step.")
             }
             is PerformResult.Failed -> {
                 gate.executed(false, result.reason)
-                log(s, action.auditSummary(), "allowed", "failed: ${result.reason}")
+                log(s, action.auditSummary(), mode.approvalLabel, "failed: ${result.reason}")
                 BridgeReply("The step failed: ${result.reason}", refused = true)
             }
         }

@@ -20,4 +20,6 @@ interface IPrivilegedShell {
     String installApk(in ParcelFileDescriptor apk, String expectedSha256, String packageName) = 6;
 
     String pmRevoke(String packageName, String permission) = 7;
+
+    String setDisplayPower(boolean on) = 8;
 }

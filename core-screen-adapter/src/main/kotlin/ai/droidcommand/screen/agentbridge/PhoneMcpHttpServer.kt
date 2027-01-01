@@ -16,13 +16,17 @@ import java.security.MessageDigest
  *
  * Who may call: a request must carry `Authorization: Bearer <token>` matching [token] (compared in constant time).
  * Any app on the phone can open a loopback socket, so the token is the boundary; the owner hands it to Claude Code
- * themselves. A request with an `Origin` header, or a `Host` other than this loopback address, is refused, so a web
+ * themselves. Dock mode has a second key that the owner gives their dock computer; that computer reaches this port
+ * only through `adb forward`. A request with an `Origin` header, or a `Host` other than this loopback address, is refused, so a web
  * page in a browser on the phone cannot reach it through DNS rebinding (the MCP transport rules ask for this).
  */
 class PhoneMcpHttpServer(
     private val protocol: PhoneMcpProtocol,
     private val token: () -> String,
     private val port: Int = DEFAULT_PORT,
+    /** Dock mode's own protocol, reached only with [dockToken]. Both keys use the same loopback port. */
+    private val dockProtocol: PhoneMcpProtocol? = null,
+    private val dockToken: () -> String = { "" },
 ) {
     private val lock = Any()
     private var socket: ServerSocket? = null
@@ -93,15 +97,19 @@ class PhoneMcpHttpServer(
         if (r.headers.containsKey("origin")) return McpHttpReply(403, null)
         val host = r.headers["host"].orEmpty().lowercase()
         if (host != "$HOST:$boundPort" && host != "localhost:$boundPort") return McpHttpReply(403, null)
-        if (!authorized(r.headers["authorization"])) return McpHttpReply(401, null)
+        val header = r.headers["authorization"]
+        val target = when {
+            authorized(header, token()) -> protocol
+            dockProtocol != null && authorized(header, dockToken()) -> dockProtocol
+            else -> return McpHttpReply(401, null)
+        }
         return when (r.method) {
-            "POST" -> protocol.handle(r.body)
+            "POST" -> target.handle(r.body)
             else -> McpHttpReply(405, null) // no SSE stream (GET) and no sessions to DELETE
         }
     }
 
-    private fun authorized(header: String?): Boolean {
-        val expected = token()
+    private fun authorized(header: String?, expected: String): Boolean {
         if (expected.length < MIN_TOKEN_CHARS || header == null) return false
         val given = header.removePrefix("Bearer ").removePrefix("bearer ").trim()
         return MessageDigest.isEqual(given.toByteArray(), expected.toByteArray())

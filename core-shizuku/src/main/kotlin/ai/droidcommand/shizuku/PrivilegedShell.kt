@@ -44,6 +44,10 @@ interface PrivilegedShell {
     fun pmRevoke(packageName: String, permission: String): PrivilegedResult =
         PrivilegedResult.Failure("Revoking a permission is not available here")
 
+    /** Turns only the display panel off or on; the device stays awake. Used by dock mode. Shells that can't refuse. */
+    fun setDisplayPower(on: Boolean): PrivilegedResult =
+        PrivilegedResult.Failure("Turning the display panel off is not available here")
+
     companion object {
         const val DEFAULT_TIMEOUT_MS = 30_000L
     }

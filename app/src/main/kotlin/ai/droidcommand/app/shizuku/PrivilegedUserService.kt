@@ -61,6 +61,10 @@ class PrivilegedUserService @Keep constructor() : IPrivilegedShell.Stub() {
         PrivilegedResultCodec.encode(PrivilegedProcessRunner.pmRevoke(packageName, permission))
     }
 
+    override fun setDisplayPower(on: Boolean): String = onWorker(15_000) {
+        PrivilegedResultCodec.encode(DisplayPower.set(on))
+    }
+
     private fun onWorker(timeoutMs: Long, block: () -> String): String {
         return try {
             worker.submit(block).get(timeoutMs.coerceAtLeast(1_000L) + 5_000L, TimeUnit.MILLISECONDS)
