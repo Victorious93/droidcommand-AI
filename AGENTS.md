@@ -143,6 +143,8 @@ Keep this section current: check off or remove items when they ship, and add new
 
 ## Changelog
 
+- 2027-01-01 — DroidCommand now looks for rustdeskV under its own app ID (`com.victorious.rustdeskv`), not stock RustDesk's. The Fleet list can now see it. Pairing is done with rustdeskV's `rustdeskv` command (rustdeskV PR #9). Not checked on a phone.
+
 - 2026-12-31 — Added optional VictorLaunch Music buttons and local matching for typed or dictated music commands.
 
 - 2026-12-31 — Added voice controls and bounded follow-ups to Victor Assistant. No microphone start on launch or automatic prompt submission.
