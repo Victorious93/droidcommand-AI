@@ -46,6 +46,8 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ## Roadmap / Status
 
+- [Certain] Apprentice Mode supports reviewed typed examples and local practice. See [the teaching plan](docs/VICTOR_ASSISTANT.md#apprentice-mode). Verify real-device privacy and model behavior. Keep automated actions separate from lesson approval.
+
 - [Certain] Victor Assistant Memory Vault has four owner-edited topics and one-question local use. Follow [the personal AI plan](docs/VICTOR_ASSISTANT.md) for the approved next milestones. Verify model changes, deletion, locked-device handling and isolation from Chat policy on hardware.
 
 - Victor Assistant offers four confirmed music controls for a verified VictorLaunch queue. Check paired APKs, disabled add-on and missing queue on a phone.
@@ -144,6 +146,8 @@ Concrete work an agent can pick up. Re-check the default branch, open pull reque
 Keep this section current: check off or remove items when they ship, and add new ones as they come up.
 
 ## Changelog
+
+- 2027-01-01 — Victorious added Apprentice Mode with typed examples, clarification prompts, a review gate, encrypted lessons, corrections, deletion and tool-free local rehearsal. Added JVM and Android checks and updated the Fleet Guide.
 
 - 2027-01-01 — Victorious added the encrypted Victor Assistant Memory Vault, local note review, storage and panel tests, Fleet Guide steps and the approved personal AI roadmap. Physical verification pending.
 

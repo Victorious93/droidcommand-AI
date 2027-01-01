@@ -1,6 +1,7 @@
 package ai.droidcommand.app.ui.chat
 
 import ai.droidcommand.agent.Role
+import ai.droidcommand.config.Demonstration
 import ai.droidcommand.config.MemoryTopic
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,5 +45,24 @@ class PanelRequestTest {
         assertNull(memoryRequest("hi", MemoryTopic.ABOUT, "x".repeat(481)))
         val ordinary = requireNotNull(panelRequest(question))
         assertEquals(question, ordinary.messages.single().content)
+    }
+
+    @Test
+    fun rehearsalIsAnIsolatedTextOnlyTurn() {
+        val sample = Demonstration("Inspect a change", "Diff", "Read it\nCheck CI", "Summary", "Ask if tests are missing", "Read only")
+        val request = requireNotNull(rehearsalRequest(sample, "A single change with no tests"))
+        val turn = request.messages.single()
+        assertTrue(request.tools.isEmpty())
+        assertEquals(Role.USER, turn.role)
+        assertTrue("1. Read it\n2. Check CI" in turn.content)
+        assertTrue(sample.askWhen in turn.content)
+        assertTrue(sample.access in turn.content)
+        assertTrue(sample.name !in request.systemPrompt.orEmpty())
+        assertTrue(turn.content.endsWith("A single change with no tests"))
+        assertNull(rehearsalRequest(sample, ""))
+        assertNull(rehearsalRequest(sample.copy(access = ""), "Test"))
+        assertNull(rehearsalRequest(sample, "token=" + "synthetic-example"))
+        assertNull(rehearsalRequest(sample, "z".repeat(481)))
+        assertEquals("next", requireNotNull(panelRequest("next")).messages.single().content)
     }
 }
