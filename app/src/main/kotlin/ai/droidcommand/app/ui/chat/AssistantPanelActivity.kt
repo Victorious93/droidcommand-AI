@@ -8,6 +8,8 @@ import ai.droidcommand.app.shortcuts.QuickAction
 import ai.droidcommand.app.ui.components.rememberDraft
 import ai.droidcommand.app.ui.theme.DroidCommandTheme
 import ai.droidcommand.app.voice.VoiceRuntime
+import ai.droidcommand.config.AssistantMemory
+import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.llm.LlmRequest
 import ai.droidcommand.llm.LlmResponse
 import ai.droidcommand.llm.ModelInputGuard
@@ -18,6 +20,7 @@ import ai.droidcommand.llm.routing.RouteNeed
 import ai.droidcommand.llm.routing.RouteResolver
 import ai.droidcommand.llm.routing.RoutedProvider
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
@@ -96,6 +99,11 @@ class AssistantPanelActivity : ComponentActivity() {
     @Inject
     lateinit var resolver: RouteResolver
 
+    @Inject
+    lateinit var vault: EncryptedSecretsVault
+
+    private fun unlocked(): Boolean = getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
+
     private fun answer(id: String, policy: InferencePolicy, request: LlmRequest): String? {
         if (resolver.routeSettingsUnresolved() || inference.policy() != policy) return null
         val provider = if (id == ROUTED) {
@@ -122,6 +130,7 @@ class AssistantPanelActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 val focus = LocalFocusManager.current
                 var input by rememberDraft()
+                var memoryOpen by remember { mutableStateOf(false) }
                 var history by remember { mutableStateOf(emptyList<PanelTurn>()) }
                 var policy by remember { mutableStateOf(InferencePolicy.MANUAL) }
                 var wakeReady by remember { mutableStateOf(false) }
@@ -144,7 +153,10 @@ class AssistantPanelActivity : ComponentActivity() {
                 }
                 DisposableEffect(audio) {
                     val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_PAUSE) audio.stop()
+                        if (event == Lifecycle.Event.ON_PAUSE) {
+                            audio.stop()
+                            memoryOpen = false
+                        }
                     }
                     lifecycle.addObserver(observer)
                     onDispose {
@@ -184,6 +196,18 @@ class AssistantPanelActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (memoryOpen) {
+                            val local = selected?.takeIf { it != ROUTED && policy.permits(ProviderType.LOCAL) }
+                            AssistantMemoryPanel(
+                                memory = remember { AssistantMemory(vault) },
+                                localLabel = models.firstOrNull { it.first == local }?.second,
+                                askLocal = { request ->
+                                    if (local == null || !unlocked()) null else answer(local, policy, request)
+                                },
+                                close = { memoryOpen = false },
+                            )
+                            return@Column
+                        }
                         Text("Victor Assistant", style = MaterialTheme.typography.headlineSmall)
                         Text("Review dictation before sending. Chat opens separately.")
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -197,6 +221,15 @@ class AssistantPanelActivity : ComponentActivity() {
                             }) { Text("Open Chat") }
                             TextButton(onClick = { finish() }) { Text("Close") }
                         }
+                        TextButton(enabled = !busy, onClick = {
+                            audio.stop()
+                            focus.clearFocus()
+                            if (unlocked()) {
+                                memoryOpen = true
+                            } else {
+                                result = "Unlock this phone to open Memory Vault."
+                            }
+                        }) { Text("Memory Vault") }
                         val music = musicAction(input)
                         PanelMusic(enabled = !busy && !voice.listening, suggested = music) {
                             audio.stop()

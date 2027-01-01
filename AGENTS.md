@@ -46,6 +46,8 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ## Roadmap / Status
 
+- [Certain] Victor Assistant Memory Vault has four owner-edited topics and one-question local use. Follow [the personal AI plan](docs/VICTOR_ASSISTANT.md) for the approved next milestones. Verify model changes, deletion, locked-device handling and isolation from Chat policy on hardware.
+
 - Victor Assistant offers four confirmed music controls for a verified VictorLaunch queue. Check paired APKs, disabled add-on and missing queue on a phone.
 
 - Victor Assistant supports foreground dictation, optional installed wake word, spoken replay and three turns of context with local or configured Chat policy routing. Check audio, Voice ID and PC/cloud routing on hardware.
@@ -142,6 +144,8 @@ Concrete work an agent can pick up. Re-check the default branch, open pull reque
 Keep this section current: check off or remove items when they ship, and add new ones as they come up.
 
 ## Changelog
+
+- 2027-01-01 — Victorious added the encrypted Victor Assistant Memory Vault, local note review, storage and panel tests, Fleet Guide steps and the approved personal AI roadmap. Physical verification pending.
 
 - 2026-12-31 — Added optional VictorLaunch Music buttons and local matching for typed or dictated music commands.
 

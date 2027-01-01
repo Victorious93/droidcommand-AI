@@ -390,3 +390,9 @@ Start a queue in VictorLaunch → Widgets → Music and enable its DroidCommand 
 Open Victor Assistant and tap Music for Play, Pause, Previous and Next. No language model is required.
 You can also type or dictate “pause music”, “resume music”, “next track” or “previous song” and tap the matching VictorLaunch button.
 Only the selected action goes to a verified launcher. Recognition alone never changes playback.
+
+### Fleet Guide — Victor Assistant Memory Vault
+
+Open **Victor Assistant → Memory Vault** on an unlocked phone. Choose a topic, review your text and tap **Save note**. You can edit it or choose **Forget this note → Delete note**. To use a saved note for one question, select an imported local model first, reopen that topic and tap **Ask locally with this note**. These notes stay separate from regular Chat memory, cloud routing, bot permissions and training. The current version stores one short note per topic on this phone.
+
+[Personal assistant plan and verification checklist](docs/VICTOR_ASSISTANT.md) covers Apprentice Mode, Skill Library, Personality Studio, Dream Mode, Night School and continuity across devices. These follow-up milestones are planned.
