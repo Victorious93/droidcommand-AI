@@ -373,7 +373,13 @@ The shell-route guard (`scripts/ci/check_app_shell_routes.py`) fails the build i
 
 In DroidCommand AI, go to Settings → Voice → Victor Assistant → Open default apps.
 Select Digital assistant app and choose DroidCommand AI if available. Use the phone’s assistant gesture to open the Victor Assistant panel. If you previously chose the old Chat entry, select DroidCommand AI again.
-With an imported GGUF, choose a model and tap **Ask locally**. Each question stands alone. The panel has no tools or screen access.
-**Open Chat** opens regular Chat for voice or other providers. Panel text does not transfer. Close, swipe down or press Back to dismiss.
+Choose a permitted imported GGUF and tap **Ask locally**, or choose **Chat policy** if configured in Chat → Options → Where replies come from.
+Check the displayed policy before sending. It can route your question and up to three recent exchanges to a PC or cloud provider.
+The panel has no tools or screen access. Switching models, New chat and closing the panel clear the in-memory exchanges.
+
+Tap **Dictate** and review the text before tapping Ask. Android speech recognition may use the network. Voice ID still applies when enabled.
+With the wake model installed, **Enable wake word** listens while the panel is visible. Stop mic or leaving the panel stops panel listening.
+Use **Read aloud** to hear the last reply and **Stop speech** to interrupt it.
+**Open Chat** opens regular Chat for more options. Panel text does not transfer. Close, swipe down or press Back to dismiss.
 This shortcut ignores supplied commands and does not start listening. Existing wake word settings are separate.
 To switch back, choose your previous assistant in Android’s Default apps. VictorLaunch is optional and its Ask dialog still works separately.
