@@ -197,6 +197,11 @@ class AssistantPanelActivity : ComponentActivity() {
                             }) { Text("Open Chat") }
                             TextButton(onClick = { finish() }) { Text("Close") }
                         }
+                        val music = musicAction(input)
+                        PanelMusic(enabled = !busy && !voice.listening, suggested = music) {
+                            audio.stop()
+                            focus.clearFocus()
+                        }
                         val id = selected
                         if (id != null) {
                             Text("Up to three recent exchanges • Cleared on close", color = MaterialTheme.colorScheme.primary)
@@ -228,45 +233,47 @@ class AssistantPanelActivity : ComponentActivity() {
                                     }) { Text("New chat") }
                                 }
                             }
-                            Text("Dictation uses Android speech recognition, which may use a network.", style = MaterialTheme.typography.bodySmall)
-                            Row {
-                                TextButton(enabled = !busy, onClick = {
-                                    when {
-                                        voice.listening || wake.enabled -> audio.stop()
-                                        audio.permitted() -> audio.listen(false)
-                                        else -> {
-                                            wakeRequested = false
-                                            permission.launch(Manifest.permission.RECORD_AUDIO)
-                                        }
+                        }
+                        Text("Dictation uses Android speech recognition, which may use a network.", style = MaterialTheme.typography.bodySmall)
+                        Row {
+                            TextButton(enabled = !busy, onClick = {
+                                when {
+                                    voice.listening || wake.enabled -> audio.stop()
+                                    audio.permitted() -> audio.listen(false)
+                                    else -> {
+                                        wakeRequested = false
+                                        permission.launch(Manifest.permission.RECORD_AUDIO)
                                     }
-                                }) { Text(if (voice.listening || wake.enabled) "Stop mic" else "Dictate") }
-                                if (wakeReady && !voice.listening && !wake.enabled) {
-                                    TextButton(enabled = !busy, onClick = {
-                                        if (audio.permitted()) {
-                                            audio.listen(true)
-                                        } else {
-                                            wakeRequested = true
-                                            permission.launch(Manifest.permission.RECORD_AUDIO)
-                                        }
-                                    }) { Text("Enable wake word") }
                                 }
+                            }) { Text(if (voice.listening || wake.enabled) "Stop mic" else "Dictate") }
+                            if (wakeReady && !voice.listening && !wake.enabled) {
+                                TextButton(enabled = !busy, onClick = {
+                                    if (audio.permitted()) {
+                                        audio.listen(true)
+                                    } else {
+                                        wakeRequested = true
+                                        permission.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                }) { Text("Enable wake word") }
                             }
-                            if (wake.listeningForWakeWord) Text("Listening for wake word while this panel is open")
-                            if (voice.listening) Text(voice.partial.ifBlank { "Listening…" })
-                            (voice.error ?: wake.error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            OutlinedTextField(
-                                value = input,
-                                onValueChange = {
-                                    input = it
-                                    result = ""
-                                },
-                                enabled = !busy,
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Ask a question") },
-                                maxLines = 4,
-                                isError = input.length > 2000,
-                                supportingText = { Text("${input.length}/2000") },
-                            )
+                        }
+                        if (wake.listeningForWakeWord) Text("Listening for wake word while this panel is open")
+                        if (voice.listening) Text(voice.partial.ifBlank { "Listening…" })
+                        (voice.error ?: wake.error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = {
+                                input = it
+                                result = ""
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(if (id == null) "Music command" else "Question or music command") },
+                            maxLines = 4,
+                            isError = input.length > 2000,
+                            supportingText = { Text("${input.length}/2000") },
+                        )
+                        if (id != null && music == null) {
                             Button(
                                 enabled = !busy && !voice.listening && input.isNotBlank() && input.length <= 2000,
                                 onClick = {

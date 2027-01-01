@@ -33,6 +33,10 @@ class AssistantPanelTest {
             compose.onNodeWithText("ignored caller payload", substring = true).assertDoesNotExist()
             compose.onNodeWithText("Stop mic").assertDoesNotExist()
             compose.onNodeWithText("Listening for wake word", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("Music").performClick()
+            compose.onNodeWithText("Pause").assertExists()
+            compose.onNodeWithText("Next").assertExists()
+            compose.onNodeWithText("Hide controls").performClick()
             compose.onNodeWithText("Close").performClick()
             compose.waitUntil(10_000) { scenario.state == Lifecycle.State.DESTROYED }
         }
