@@ -46,6 +46,8 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ## Roadmap / Status
 
+- Victor Assistant offers four confirmed music controls for a verified VictorLaunch queue. Check paired APKs, disabled add-on and missing queue on a phone.
+
 - Victor Assistant supports foreground dictation, optional installed wake word, spoken replay and three turns of context with local or configured Chat policy routing. Check audio, Voice ID and PC/cloud routing on hardware.
 
 
@@ -140,6 +142,8 @@ Concrete work an agent can pick up. Re-check the default branch, open pull reque
 Keep this section current: check off or remove items when they ship, and add new ones as they come up.
 
 ## Changelog
+
+- 2026-12-31 — Added optional VictorLaunch Music buttons and local matching for typed or dictated music commands.
 
 - 2026-12-31 — Added voice controls and bounded follow-ups to Victor Assistant. No microphone start on launch or automatic prompt submission.
 

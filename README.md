@@ -383,3 +383,10 @@ Use **Read aloud** to hear the last reply and **Stop speech** to interrupt it.
 **Open Chat** opens regular Chat for more options. Panel text does not transfer. Close, swipe down or press Back to dismiss.
 This shortcut ignores supplied commands and does not start listening. Existing wake word settings are separate.
 To switch back, choose your previous assistant in Android’s Default apps. VictorLaunch is optional and its Ask dialog still works separately.
+
+### Fleet Guide — Victor Assistant music controls
+
+Start a queue in VictorLaunch → Widgets → Music and enable its DroidCommand assistant add-on.
+Open Victor Assistant and tap Music for Play, Pause, Previous and Next. No language model is required.
+You can also type or dictate “pause music”, “resume music”, “next track” or “previous song” and tap the matching VictorLaunch button.
+Only the selected action goes to a verified launcher. Recognition alone never changes playback.
