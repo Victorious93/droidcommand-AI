@@ -43,7 +43,7 @@ object FleetExtraApps {
     /** applicationId of the `Victorious93/ShizukuV` manager (`BridgeIdentity.APPLICATION_ID` in that repo). */
     const val SHIZUKUV_PACKAGE = "com.victorious.shizukuv"
 
-    /** The Victorious RustDesk fork keeps RustDesk's applicationId. Same constant `core-remote-pc` already uses. */
+    /** The Victorious RustDesk fork has its own applicationId. Same constant `core-remote-pc` already uses. */
     const val RUSTDESKV_PACKAGE = RustDeskContract.PACKAGE
 
     private const val INBOUND_ABOUT =
@@ -121,8 +121,8 @@ object FleetExtraApps {
         packageName = RUSTDESKV_PACKAGE,
         role = "Remote desktop (your RustDesk build)",
         link = FleetExtraLink.NO_HUB_LINK,
-        about = "rustdeskV is your RustDesk build. DroidCommand's My PC tile only hands a peer id to this installed " +
-            "app (rustdesk://<id>); the session, keys and passwords stay inside rustdeskV. There is nothing to pair here.",
+        about = "rustdeskV is your RustDesk build. Sessions, keys and passwords stay inside rustdeskV. Pair your devices " +
+            "with its rustdeskv command in Termux; there is nothing to pair here.",
     )
 
     val all: List<FleetExtraApp> = listOf(

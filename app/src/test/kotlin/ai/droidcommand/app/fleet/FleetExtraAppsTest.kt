@@ -30,7 +30,7 @@ class FleetExtraAppsTest {
         assertEquals("com.victorious.bots", FleetExtraApps.VICTORBOTS.packageName)
         assertEquals("com.victorious.shizukuv", FleetExtraApps.SHIZUKUV.packageName)
         assertEquals(RustDeskContract.PACKAGE, FleetExtraApps.RUSTDESKV.packageName)
-        assertEquals("com.carriez.flutter_hbb", FleetExtraApps.RUSTDESKV.packageName)
+        assertEquals("com.victorious.rustdeskv", FleetExtraApps.RUSTDESKV.packageName)
     }
 
     @Test

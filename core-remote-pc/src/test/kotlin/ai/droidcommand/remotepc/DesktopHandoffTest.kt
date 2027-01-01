@@ -16,9 +16,13 @@ class DesktopHandoffTest {
 
     @Test fun `pinned and current app produces an explicit VIEW intent with only the peer id`() {
         val p = DesktopHandoff.plan(link, app(), trust(cert))
-        assertEquals(DesktopLaunchPlan.Ready("android.intent.action.VIEW", "rustdesk://123456789", "com.carriez.flutter_hbb"), p)
+        assertEquals(DesktopLaunchPlan.Ready("android.intent.action.VIEW", "rustdesk://123456789", "com.victorious.rustdeskv"), p)
         assertFalse(p.toString().contains("123456789"), "plan text must not leak the peer id")
         assertFalse((p as DesktopLaunchPlan.Ready).uri.contains("password") || p.uri.contains("?") || p.uri.contains("key="))
+    }
+
+    @Test fun `stock RustDesk is not taken for rustdeskV`() {
+        assertEquals(DesktopLaunchPlan.WrongPackage("com.carriez.flutter_hbb"), DesktopHandoff.plan(link, app(pkg = "com.carriez.flutter_hbb"), trust(cert)))
     }
 
     @Test fun `ids accepted by rustdesk are accepted, hostile ones are refused before anything else`() {

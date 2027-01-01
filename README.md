@@ -391,6 +391,12 @@ Open Victor Assistant and tap Music for Play, Pause, Previous and Next. No langu
 You can also type or dictate “pause music”, “resume music”, “next track” or “previous song” and tap the matching VictorLaunch button.
 Only the selected action goes to a verified launcher. Recognition alone never changes playback.
 
+### Fleet Guide — rustdeskV pairing
+
+DroidCommand detects rustdeskV by its own app ID (`com.victorious.rustdeskv`). To pair the phone with a PC or another
+device, use the `rustdeskv` command in Termux ([rustdeskV command line guide](https://github.com/Victorious93/rustdeskV/blob/master/docs/COMMAND_LINE.md)).
+DroidCommand does not pair for you and holds no rustdeskV password. Not checked on a phone.
+
 ### Fleet Guide — Victor Assistant Memory Vault
 
 Open **Victor Assistant → Memory Vault** on an unlocked phone. Choose a topic, review your text and tap **Save note**. You can edit it or choose **Forget this note → Delete note**. To use a saved note for one question, select an imported local model first, reopen that topic and tap **Ask locally with this note**. These notes stay separate from regular Chat memory, cloud routing, bot permissions and training. The current version stores one short note per topic on this phone.

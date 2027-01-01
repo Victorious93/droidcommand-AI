@@ -5,8 +5,9 @@ package ai.droidcommand.remotepc
  * engine, relay, or protocol. DroidCommand only builds a validated, explicit hand-off to the installed app; the session
  * itself (rendezvous, keys, self-hosted server settings, passwords) stays inside rustdeskV.
  *
- * Verified from rustdeskV source (not from a README): `flutter/android/app/src/main/AndroidManifest.xml` declares the exported
- * `MainActivity` of package `com.carriez.flutter_hbb` with `ACTION_VIEW` on scheme `rustdesk`; `flutter/lib/common.dart`
+ * Verified from rustdeskV source (not from a README): `flutter/android/app/build.gradle` sets applicationId
+ * `com.victorious.rustdeskv` (stock RustDesk is `com.carriez.flutter_hbb`); `flutter/android/app/src/main/AndroidManifest.xml`
+ * declares the exported `MainActivity` with `ACTION_VIEW` on scheme `rustdesk`; `flutter/lib/common.dart`
  * `handleUriLink` treats `rustdesk://<peer-id>` as "connect to this peer" and ignores `rustdesk://config` and a `password`
  * query unless the owner enabled the matching app option. So the contract is `VIEW rustdesk://<id>` — nothing else is sent.
  *
@@ -15,7 +16,7 @@ package ai.droidcommand.remotepc
  * answering on its SSH port says nothing about whether a desktop session will start.
  */
 object RustDeskContract {
-    const val PACKAGE = "com.carriez.flutter_hbb"
+    const val PACKAGE = "com.victorious.rustdeskv"
     const val SCHEME = "rustdesk"
     const val ACTION_VIEW = "android.intent.action.VIEW"
 
