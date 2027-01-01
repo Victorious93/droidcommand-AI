@@ -43,6 +43,8 @@ object KaiCapabilityCopy {
                         "After a supervised run, save the steps and play them back later with no AI. You still approve each step. Off until you turn it on."
                     AssistantCapability.AGENT_PHONE_CONTROL ->
                         "Claude Code in VictorSuite can read this phone's screen and propose one step at a time. You allow the session and every step on the phone, and the screen's text goes to that agent's AI provider. Needs DroidCommand screen control in Accessibility. Off until you turn it on."
+                    AssistantCapability.DOCK_MODE ->
+                        "A computer on the USB cable (your Pi dock) can read this screen and run ordinary taps, typing and scrolling without asking you each time. The screen's text goes to it and to the AI it uses. With Shizuku the panel goes dark and the phone stays awake while plugged in. Passwords, sign-in codes, payments and buttons like Send or Publish stay yours. Press the power button or unplug to take the screen back. Needs Supervised phone control and DroidCommand screen control in Accessibility. Off until you turn it on."
                     AssistantCapability.QUICK_OFFLINE_COMMANDS ->
                         "Short phrases like turn on the flashlight run on this phone, offline, after you tap Do it. Off until you turn it on."
                     AssistantCapability.FASTER_ENGINE ->
@@ -82,6 +84,7 @@ object KaiCapabilityCopy {
         AssistantCapability.RECORD_AND_REPLAY -> "Record and replay"
         AssistantCapability.TRUSTED_AUTONOMY -> "Trusted autonomy"
         AssistantCapability.AGENT_PHONE_CONTROL -> "Phone control for coding agents"
+        AssistantCapability.DOCK_MODE -> "Dock mode"
         AssistantCapability.SKILL_SCRIPTS -> "Skill scripts"
         AssistantCapability.SKILL_FILE_IMPORT -> "Skill file import"
         AssistantCapability.KAI_BUILD -> "Kai Build"

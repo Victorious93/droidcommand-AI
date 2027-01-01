@@ -28,6 +28,7 @@ enum class AssistantCapability(val wireName: String) {
     SUPERVISED_PHONE_CONTROL("supervisedPhoneControlEnabled"),
     RECORD_AND_REPLAY("recordAndReplayEnabled"),
     AGENT_PHONE_CONTROL("agentPhoneControlEnabled"),
+    DOCK_MODE("dockModeEnabled"),
     KAI_BUILD("kaiBuildEnabled"),
     BRAIN("brainEnabled"),
     BOT_MAKER("botMakerEnabled"),
@@ -59,6 +60,8 @@ data class AssistantCapabilitySettings(
     val supervisedPhoneControlEnabled: Boolean = false,
     val recordAndReplayEnabled: Boolean = false,
     val agentPhoneControlEnabled: Boolean = false,
+    /** A dock computer on the USB cable may run ordinary phone steps without per-step approval. Default off. */
+    val dockModeEnabled: Boolean = false,
     val kaiBuildEnabled: Boolean = false,
     val brainEnabled: Boolean = false,
     val botMakerEnabled: Boolean = false,
@@ -91,6 +94,7 @@ data class AssistantCapabilitySettings(
         AssistantCapability.SUPERVISED_PHONE_CONTROL -> supervisedPhoneControlEnabled
         AssistantCapability.RECORD_AND_REPLAY -> recordAndReplayEnabled
         AssistantCapability.AGENT_PHONE_CONTROL -> agentPhoneControlEnabled
+        AssistantCapability.DOCK_MODE -> dockModeEnabled
         AssistantCapability.KAI_BUILD -> kaiBuildEnabled
         AssistantCapability.BRAIN -> brainEnabled
         AssistantCapability.BOT_MAKER -> botMakerEnabled
@@ -128,6 +132,7 @@ data class AssistantCapabilitySettings(
             AssistantCapability.SUPERVISED_PHONE_CONTROL -> copy(supervisedPhoneControlEnabled = enabled)
             AssistantCapability.RECORD_AND_REPLAY -> copy(recordAndReplayEnabled = enabled)
             AssistantCapability.AGENT_PHONE_CONTROL -> copy(agentPhoneControlEnabled = enabled)
+            AssistantCapability.DOCK_MODE -> copy(dockModeEnabled = enabled)
             AssistantCapability.KAI_BUILD -> copy(kaiBuildEnabled = enabled)
             AssistantCapability.BRAIN -> copy(brainEnabled = enabled)
             AssistantCapability.BOT_MAKER -> copy(botMakerEnabled = enabled)
@@ -182,6 +187,7 @@ data class AssistantCapabilitySettings(
                 supervisedPhoneControlEnabled = reader.optionalBoolean(ConfigKeys.SUPERVISED_PHONE_CONTROL_ENABLED),
                 recordAndReplayEnabled = reader.optionalBoolean(ConfigKeys.RECORD_AND_REPLAY_ENABLED),
                 agentPhoneControlEnabled = reader.optionalBoolean(ConfigKeys.AGENT_PHONE_CONTROL_ENABLED),
+                dockModeEnabled = reader.optionalBoolean(ConfigKeys.DOCK_MODE_ENABLED),
                 kaiBuildEnabled = reader.optionalBoolean(ConfigKeys.KAI_BUILD_ENABLED),
                 brainEnabled = reader.optionalBoolean(ConfigKeys.BRAIN_ENABLED),
                 botMakerEnabled = reader.optionalBoolean(ConfigKeys.BOT_MAKER_ENABLED),

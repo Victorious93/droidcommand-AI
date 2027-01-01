@@ -148,6 +148,12 @@ class SettingsViewModel @Inject constructor(
         refreshCapabilities()
     }
 
+    fun setDockModeEnabled(enabled: Boolean) {
+        capabilityStore.save(capabilityStore.load().copy(dockModeEnabled = enabled))
+        phoneAgent.sync()
+        refreshCapabilities()
+    }
+
     fun setTrustedAutonomyEnabled(enabled: Boolean) {
         capabilityStore.save(capabilityStore.load().copy(trustedAutonomyEnabled = enabled))
         refreshCapabilities()

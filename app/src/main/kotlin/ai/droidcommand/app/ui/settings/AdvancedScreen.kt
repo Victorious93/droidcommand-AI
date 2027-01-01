@@ -428,6 +428,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
         AssistantCapability.TRUSTED_AUTONOMY to "Trusted autonomy",
         AssistantCapability.RECORD_AND_REPLAY to "Record and replay",
         AssistantCapability.AGENT_PHONE_CONTROL to "Phone control for coding agents",
+        AssistantCapability.DOCK_MODE to "Dock mode",
         AssistantCapability.QUICK_OFFLINE_COMMANDS to "Quick offline commands",
         AssistantCapability.FASTER_ENGINE to "Faster engine (LiteRT-LM)",
         AssistantCapability.MODEL_SHELF to "Model shelf",
@@ -481,6 +482,7 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                                 AssistantCapability.RECORD_AND_REPLAY -> viewModel.setRecordAndReplayEnabled(on)
                                 AssistantCapability.TRUSTED_AUTONOMY -> viewModel.setTrustedAutonomyEnabled(on)
                                 AssistantCapability.AGENT_PHONE_CONTROL -> viewModel.setAgentPhoneControlEnabled(on)
+                                AssistantCapability.DOCK_MODE -> viewModel.setDockModeEnabled(on)
                                 AssistantCapability.QUICK_OFFLINE_COMMANDS -> viewModel.setQuickOfflineCommandsEnabled(on)
                                 AssistantCapability.FASTER_ENGINE -> viewModel.setFasterEngineEnabled(on)
                                 AssistantCapability.MODEL_SHELF -> viewModel.setModelShelfEnabled(on)
@@ -497,6 +499,9 @@ private fun BuiltInFeaturesSection(viewModel: SettingsViewModel, checkInNotice: 
                         },
                     )
                 }
+            }
+            if (settings.dockModeEnabled) {
+                DockModeControls()
             }
             if (settings.fasterEngineEnabled) {
                 Text(

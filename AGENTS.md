@@ -46,6 +46,8 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ## Roadmap / Status
 
+- Dock mode (2027-01-01, `docs/DOCK_MODE.md`): implemented, not device-verified. Check on a phone: panel off and on (Android 15+ and older), reading and tapping while dark, power button pause, USB report, stay-awake restore, and `pyra-phone` from the Pi.
+
 - [Certain] Victor Assistant Memory Vault has four owner-edited topics and one-question local use. Follow [the personal AI plan](docs/VICTOR_ASSISTANT.md) for the approved next milestones. Verify model changes, deletion, locked-device handling and isolation from Chat policy on hardware.
 
 - Victor Assistant offers four confirmed music controls for a verified VictorLaunch queue. Check paired APKs, disabled add-on and missing queue on a phone.
@@ -144,6 +146,8 @@ Concrete work an agent can pick up. Re-check the default branch, open pull reque
 Keep this section current: check off or remove items when they ship, and add new ones as they come up.
 
 ## Changelog
+
+- 2027-01-01 — Victorious added Dock mode (off by default): a computer on the USB cable runs ordinary phone steps with a separate dock key and no per-step tap, panel off and phone awake through Shizuku; the existing hand-back rules stay, with extra ones for dock mode. Core logic tests and ktlint pass on the JVM; Android code is compiled by CI only; not run on a phone. Fleet Guide handoff: Advanced → Built-in features → Dock mode → Copy dock key; power button or unplug takes the screen back.
 
 - 2027-01-01 — Victorious added the encrypted Victor Assistant Memory Vault, local note review, storage and panel tests, Fleet Guide steps and the approved personal AI roadmap. Physical verification pending.
 

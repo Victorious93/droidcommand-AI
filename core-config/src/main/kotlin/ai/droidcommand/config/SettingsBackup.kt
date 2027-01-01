@@ -251,6 +251,7 @@ object SettingsBackup {
         AssistantCapability.SUPERVISED_PHONE_CONTROL -> "supervised phone control"
         AssistantCapability.RECORD_AND_REPLAY -> "record and replay"
         AssistantCapability.AGENT_PHONE_CONTROL -> "phone control for coding agents"
+        AssistantCapability.DOCK_MODE -> "dock mode"
         AssistantCapability.KAI_BUILD -> "Kai Build"
         AssistantCapability.BRAIN -> "Brain notes"
         AssistantCapability.BOT_MAKER -> "Helper bots"
