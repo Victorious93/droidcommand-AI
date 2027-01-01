@@ -395,4 +395,10 @@ Only the selected action goes to a verified launcher. Recognition alone never ch
 
 Open **Victor Assistant → Memory Vault** on an unlocked phone. Choose a topic, review your text and tap **Save note**. You can edit it or choose **Forget this note → Delete note**. To use a saved note for one question, select an imported local model first, reopen that topic and tap **Ask locally with this note**. These notes stay separate from regular Chat memory, cloud routing, bot permissions and training. The current version stores one short note per topic on this phone.
 
-[Personal assistant plan and verification checklist](docs/VICTOR_ASSISTANT.md) covers Apprentice Mode, Skill Library, Personality Studio, Dream Mode, Night School and continuity across devices. These follow-up milestones are planned.
+[Personal assistant plan and verification checklist](docs/VICTOR_ASSISTANT.md) covers Apprentice Mode and the planned Skill Library, Personality Studio, Dream Mode, Night School and continuity across devices.
+
+### Fleet Guide — Apprentice Mode
+
+In **Victor Assistant → Apprentice Mode**, tap **Teach a task** or **Try a pull request example**. Describe the inputs, up to eight ordered steps, desired result, stop rule and access needed. Check the preview. **Reject and discard** drops the draft. **Save reviewed lesson** keeps an encrypted lesson on this phone. Open a saved lesson to correct it, remove it or practice on a fictional example using an imported local model. There is no background capture, tool execution or model training in this flow.
+
+[Apprentice Mode walkthrough and limits](docs/VICTOR_ASSISTANT.md#apprentice-mode)

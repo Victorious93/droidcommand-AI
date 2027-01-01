@@ -8,6 +8,7 @@ import ai.droidcommand.app.shortcuts.QuickAction
 import ai.droidcommand.app.ui.components.rememberDraft
 import ai.droidcommand.app.ui.theme.DroidCommandTheme
 import ai.droidcommand.app.voice.VoiceRuntime
+import ai.droidcommand.config.ApprenticeBook
 import ai.droidcommand.config.AssistantMemory
 import ai.droidcommand.config.EncryptedSecretsVault
 import ai.droidcommand.llm.LlmRequest
@@ -83,6 +84,8 @@ internal fun panelRequest(input: String, history: List<PanelTurn> = emptyList())
     )
 }
 
+private enum class PrivatePanel { MEMORY, APPRENTICE }
+
 private const val ROUTED = "assistant:policy"
 
 @AndroidEntryPoint
@@ -130,7 +133,7 @@ class AssistantPanelActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 val focus = LocalFocusManager.current
                 var input by rememberDraft()
-                var memoryOpen by remember { mutableStateOf(false) }
+                var privatePanel by remember { mutableStateOf<PrivatePanel?>(null) }
                 var history by remember { mutableStateOf(emptyList<PanelTurn>()) }
                 var policy by remember { mutableStateOf(InferencePolicy.MANUAL) }
                 var wakeReady by remember { mutableStateOf(false) }
@@ -155,7 +158,7 @@ class AssistantPanelActivity : ComponentActivity() {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_PAUSE) {
                             audio.stop()
-                            memoryOpen = false
+                            privatePanel = null
                         }
                     }
                     lifecycle.addObserver(observer)
@@ -192,20 +195,33 @@ class AssistantPanelActivity : ComponentActivity() {
                     onDismissRequest = { finish() },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 ) {
+                    val scroll = rememberScrollState()
                     Column(
-                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                        modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (memoryOpen) {
+                        val page = privatePanel
+                        if (page != null) {
                             val local = selected?.takeIf { it != ROUTED && policy.permits(ProviderType.LOCAL) }
-                            AssistantMemoryPanel(
-                                memory = remember { AssistantMemory(vault) },
-                                localLabel = models.firstOrNull { it.first == local }?.second,
-                                askLocal = { request ->
-                                    if (local == null || !unlocked()) null else answer(local, policy, request)
-                                },
-                                close = { memoryOpen = false },
-                            )
+                            val label = models.firstOrNull { it.first == local }?.second
+                            val askLocal: (LlmRequest) -> String? = { request ->
+                                if (local == null || !unlocked()) null else answer(local, policy, request)
+                            }
+                            when (page) {
+                                PrivatePanel.MEMORY -> AssistantMemoryPanel(
+                                    memory = remember { AssistantMemory(vault) },
+                                    localLabel = label,
+                                    askLocal = askLocal,
+                                    close = { privatePanel = null },
+                                )
+                                PrivatePanel.APPRENTICE -> ApprenticePanel(
+                                    book = remember { ApprenticeBook(vault) },
+                                    scroll = scroll,
+                                    localLabel = label,
+                                    askLocal = askLocal,
+                                    close = { privatePanel = null },
+                                )
+                            }
                             return@Column
                         }
                         Text("Victor Assistant", style = MaterialTheme.typography.headlineSmall)
@@ -221,15 +237,19 @@ class AssistantPanelActivity : ComponentActivity() {
                             }) { Text("Open Chat") }
                             TextButton(onClick = { finish() }) { Text("Close") }
                         }
-                        TextButton(enabled = !busy, onClick = {
+                        fun openPrivatePanel(target: PrivatePanel) {
                             audio.stop()
                             focus.clearFocus()
                             if (unlocked()) {
-                                memoryOpen = true
+                                privatePanel = target
                             } else {
-                                result = "Unlock this phone to open Memory Vault."
+                                result = "Unlock this phone to access private assistant features."
                             }
-                        }) { Text("Memory Vault") }
+                        }
+                        Row {
+                            TextButton(enabled = !busy, onClick = { openPrivatePanel(PrivatePanel.MEMORY) }) { Text("Memory Vault") }
+                            TextButton(enabled = !busy, onClick = { openPrivatePanel(PrivatePanel.APPRENTICE) }) { Text("Apprentice Mode") }
+                        }
                         val music = musicAction(input)
                         PanelMusic(enabled = !busy && !voice.listening, suggested = music) {
                             audio.stop()

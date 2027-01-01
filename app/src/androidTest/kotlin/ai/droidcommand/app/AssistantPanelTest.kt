@@ -4,6 +4,7 @@ import ai.droidcommand.app.ui.chat.AssistantPanelActivity
 import android.content.Intent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,6 +23,11 @@ import org.junit.runner.RunWith
 class AssistantPanelTest {
     @get:Rule
     val compose = createEmptyComposeRule()
+
+    private fun tap(label: String) {
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(label).performScrollTo().performClick()
+    }
 
     @Test
     fun opensWithoutCallerTextAndCloses() {
@@ -47,6 +53,34 @@ class AssistantPanelTest {
             compose.onNodeWithText("All notes").performScrollTo().performClick()
             compose.onNodeWithText("Back to assistant").performScrollTo().performClick()
             compose.onNodeWithText("Unsaved lesson", substring = true).assertDoesNotExist()
+            tap("Apprentice Mode")
+            tap("Try a pull request example")
+            compose.onNodeWithText("ignored caller payload", substring = true).assertDoesNotExist()
+            tap("Review lesson")
+            compose.onNodeWithText("2. Check the results against the latest commit.").assertExists()
+            tap("Reject and discard")
+            compose.onNodeWithText("Saved lessons · 0/12").assertExists()
+            tap("Try a pull request example")
+            tap("Review lesson")
+            tap("Save reviewed lesson")
+            tap("Review a pull request")
+            tap("Correct lesson")
+            compose.onNodeWithTag("lesson-stop").performScrollTo().performTextReplacement("Stop when CI is missing.")
+            tap("Review lesson")
+            compose.onNodeWithText("Stop when CI is missing.").assertExists()
+            tap("Save correction")
+            tap("Review a pull request")
+            compose.onNodeWithText("Revision 2 · Practice only").assertExists()
+            tap("Remove lesson")
+            tap("Keep lesson")
+            tap("Remove lesson")
+            tap("Delete lesson")
+            tap("Back to assistant")
+            tap("Apprentice Mode")
+            tap("Teach a task")
+            tap("Stop and discard")
+            compose.onNodeWithText("Saved lessons · 0/12").assertExists()
+            tap("Back to assistant")
             compose.onNodeWithText("Music").performScrollTo().performClick()
             compose.onNodeWithText("Pause").assertExists()
             compose.onNodeWithText("Next").assertExists()
