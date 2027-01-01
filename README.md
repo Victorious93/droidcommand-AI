@@ -396,3 +396,9 @@ Only the selected action goes to a verified launcher. Recognition alone never ch
 DroidCommand detects rustdeskV by its own app ID (`com.victorious.rustdeskv`). To pair the phone with a PC or another
 device, use the `rustdeskv` command in Termux ([rustdeskV command line guide](https://github.com/Victorious93/rustdeskV/blob/master/docs/COMMAND_LINE.md)).
 DroidCommand does not pair for you and holds no rustdeskV password. Not checked on a phone.
+
+### Fleet Guide — Victor Assistant Memory Vault
+
+Open **Victor Assistant → Memory Vault** on an unlocked phone. Choose a topic, review your text and tap **Save note**. You can edit it or choose **Forget this note → Delete note**. To use a saved note for one question, select an imported local model first, reopen that topic and tap **Ask locally with this note**. These notes stay separate from regular Chat memory, cloud routing, bot permissions and training. The current version stores one short note per topic on this phone.
+
+[Personal assistant plan and verification checklist](docs/VICTOR_ASSISTANT.md) covers Apprentice Mode, Skill Library, Personality Studio, Dream Mode, Night School and continuity across devices. These follow-up milestones are planned.

@@ -1,6 +1,7 @@
 package ai.droidcommand.app.ui.chat
 
 import ai.droidcommand.agent.Role
+import ai.droidcommand.config.MemoryTopic
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -27,5 +28,21 @@ class PanelRequestTest {
         assertEquals(listOf(1000, 1500, 4), long.messages.map { it.content.length })
         assertTrue(request.tools.isEmpty())
         assertEquals(1, requireNotNull(panelRequest("new chat")).messages.size)
+    }
+
+    @Test
+    fun oneReviewedNoteStaysInASingleToolFreeUserTurn() {
+        val marker = "private note about the project"
+        val question = "What is my focus?"
+        val request = requireNotNull(memoryRequest(question, MemoryTopic.PROJECT, marker))
+        assertTrue(request.tools.isEmpty())
+        assertEquals(Role.USER, request.messages.single().role)
+        assertTrue(marker in request.messages.single().content)
+        assertTrue(request.messages.single().content.endsWith(question))
+        assertTrue(marker !in request.systemPrompt.orEmpty())
+        assertNull(memoryRequest(" ", MemoryTopic.ABOUT, marker))
+        assertNull(memoryRequest("hi", MemoryTopic.ABOUT, "x".repeat(481)))
+        val ordinary = requireNotNull(panelRequest(question))
+        assertEquals(question, ordinary.messages.single().content)
     }
 }
